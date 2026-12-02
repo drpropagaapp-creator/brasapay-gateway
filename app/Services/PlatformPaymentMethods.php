@@ -18,6 +18,7 @@ class PlatformPaymentMethods
         'pix_auto',
         'apple_pay',
         'google_pay',
+        'picpay',
         'open_finance',
         'paypal',
     ];
@@ -88,8 +89,9 @@ class PlatformPaymentMethods
             ['key' => 'card', 'label' => 'Cartão de crédito', 'hint' => 'Checkout com cartão'],
             ['key' => 'boleto', 'label' => 'Boleto', 'hint' => 'Boleto bancário'],
             ['key' => 'pix_auto', 'label' => 'PIX automático', 'hint' => 'Assinaturas com débito recorrente'],
-            ['key' => 'apple_pay', 'label' => 'Apple Pay', 'hint' => 'Wallet via CajuPay ou Stripe (qualquer dispositivo)'],
-            ['key' => 'google_pay', 'label' => 'Google Pay', 'hint' => 'Wallet via CajuPay ou Stripe (qualquer dispositivo)'],
+            ['key' => 'apple_pay', 'label' => 'Apple Pay', 'hint' => 'Carteira via Cakto (página da Cakto), CajuPay ou Stripe'],
+            ['key' => 'google_pay', 'label' => 'Google Pay', 'hint' => 'Carteira via Cakto (página da Cakto), CajuPay ou Stripe'],
+            ['key' => 'picpay', 'label' => 'PicPay', 'hint' => 'Pela página da Cakto (Cakto em primeiro na ordem de carteira)'],
             ['key' => 'open_finance', 'label' => 'Open Finance', 'hint' => 'Pagamento autorizado no app do banco'],
             ['key' => 'paypal', 'label' => 'PayPal', 'hint' => 'Carteira PayPal (não altera PIX/cartão das outras adquirentes)'],
         ];

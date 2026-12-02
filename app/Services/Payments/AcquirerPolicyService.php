@@ -20,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  */
 class AcquirerPolicyService
 {
-    private const WALLET_GATEWAYS = ['cajupay', 'stripe'];
+    private const WALLET_GATEWAYS = ['cakto', 'cajupay', 'stripe'];
 
     /** @var array<int, array<string, array{mode: string, gateways: list<string>}>> */
     private array $cache = [];

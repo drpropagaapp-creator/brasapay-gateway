@@ -511,6 +511,10 @@ class PaymentService
      */
     public function getFirstAvailableWalletGateway(?int $tenantId, ?Product $product = null): ?string
     {
+        // Cakto em primeiro: as carteiras saem pela página da Cakto, não pela carteira nativa.
+        if ($this->caktoHostedWalletsFirst($tenantId, $product)) {
+            return null;
+        }
         $policy = app(AcquirerPolicyService::class);
         $allowed = ['cajupay', 'stripe'];
         $slugs = $this->getGatewayOrderForMethod($tenantId, 'wallet', $product);
@@ -541,6 +545,49 @@ class PaymentService
         }
 
         return null;
+    }
+
+    /**
+     * Métodos que o checkout hospedado da Cakto cobra (o comprador sai para pay.cakto.com.br).
+     *
+     * @var list<string>
+     */
+    public const CAKTO_HOSTED_METHODS = ['cakto_apple_pay', 'cakto_google_pay', 'cakto_picpay'];
+
+    /**
+     * Carteiras (Apple Pay, Google Pay, PicPay) pela Cakto: só quando 'cakto' vem antes de
+     * Stripe/CajuPay na ordem de carteira e a credencial Cakto está pronta (chaves + produto base).
+     */
+    public function caktoHostedWalletsFirst(?int $tenantId, ?Product $product = null): bool
+    {
+        $order = $this->getGatewayOrderForMethod($tenantId, 'wallet', $product);
+        foreach ($order as $slug) {
+            if ($slug === 'cakto') {
+                return $this->caktoHostedCredentials($tenantId) !== null;
+            }
+            if (in_array($slug, ['stripe', 'cajupay'], true)) {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function caktoHostedCredentials(?int $tenantId): ?array
+    {
+        if (! GatewayRegistry::isAllowedAcquirer('cakto') || ! GatewayPluginRequirement::isUnlocked('cakto')) {
+            return null;
+        }
+        $credential = GatewayCredential::resolveForPayment($tenantId, 'cakto');
+        if ($credential === null || ! $credential->is_connected) {
+            return null;
+        }
+        $credentials = $credential->getDecryptedCredentials();
+
+        return \App\Gateways\Cakto\CaktoDriver::isReadyForCharges($credentials) ? $credentials : null;
     }
 
     /**
@@ -754,6 +801,27 @@ class PaymentService
             $productOnly['payment_methods_enabled'] ?? [],
             fn (): bool => ($this->globallyAvailablePaymentMethodKeys($product, $plan)['card'] ?? false) === true
         );
+
+        if ($this->caktoHostedWalletsFirst($tenantId, $product)) {
+            // Carteiras pelo checkout hospedado da Cakto: o comprador paga em pay.cakto.com.br.
+            foreach ([
+                'apple_pay' => ['id' => 'cakto_apple_pay', 'label' => 'Apple Pay'],
+                'google_pay' => ['id' => 'cakto_google_pay', 'label' => 'Google Pay'],
+                'picpay' => ['id' => 'cakto_picpay', 'label' => 'PicPay'],
+            ] as $toggle => $row) {
+                if (($enabled[$toggle] ?? true) === false) {
+                    continue;
+                }
+                $methods[] = $row + [
+                    'gateway_slug' => 'cakto',
+                    'gateway_name' => $row['label'],
+                    'wallet_via' => 'Cakto',
+                    'hosted' => true,
+                ];
+            }
+
+            return $methods;
+        }
 
         $walletSlug = $this->getFirstAvailableWalletGateway($tenantId, $product);
         if ($walletSlug !== null) {
