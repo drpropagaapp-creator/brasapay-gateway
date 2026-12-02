@@ -17,6 +17,8 @@ const props = defineProps({
     orderBumpsTotalBrl: { type: Number, default: 0 },
     shippingAmountBrl: { type: Number, default: 0 },
     requiresShipping: { type: Boolean, default: false },
+    /** Taxa de serviço do processador no cartão (Cakto): {fixed, percent} ou null. */
+    serviceFee: { type: Object, default: null },
     t: { type: Function, default: (k) => k },
     displayCurrency: { type: String, default: 'BRL' },
     priceInCurrency: { type: Function, default: (v) => v },
@@ -45,6 +47,7 @@ const hasReviews = computed(() => (props.config?.reviews ?? []).length > 0);
                 :order-bumps-total-brl="orderBumpsTotalBrl"
                 :requires-shipping="requiresShipping"
                 :shipping-amount-brl="shippingAmountBrl"
+                :service-fee="serviceFee"
                 :t="t"
                 :display-currency="displayCurrency"
                 :price-in-currency="priceInCurrency"
