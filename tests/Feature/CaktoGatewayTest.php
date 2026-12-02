@@ -124,7 +124,7 @@ class CaktoGatewayTest extends TestCase
         $this->assertFalse(CaktoWebhookController::verifySignature($body, $ts, $sig, 'whsec', 1763400000 + 3600), 'Entrega antiga é recusada.');
     }
 
-    public function test_taxa_de_servico_do_comprador_fica_embutida_na_oferta(): void
+    public function test_taxa_de_servico_e_paga_pelo_comprador_sobre_o_preco_cheio(): void
     {
         Http::fake([
             'api.cakto.com.br/public_api/token/' => Http::response(['access_token' => 'tkn', 'expires_in' => 3600]),
@@ -132,8 +132,8 @@ class CaktoGatewayTest extends TestCase
                 ['name' => 'Taxa de serviço', 'amount' => '0.99', 'percentage' => 0, 'paymentMethod' => null, 'refundable' => true],
                 ['name' => 'Outra só no pix', 'amount' => '2.00', 'percentage' => 0, 'paymentMethod' => 'pix', 'refundable' => true],
             ]]),
-            'api.cakto.com.br/public_api/offers/' => Http::response(['id' => 'OFF891', 'price' => '8.91'], 201),
-            'api.cakto.com.br/public_api/payments/' => Http::response(['id' => 'ord-9', 'status' => 'paid', 'amount' => '9.90'], 201),
+            'api.cakto.com.br/public_api/offers/' => Http::response(['id' => 'OFF990', 'price' => '9.90'], 201),
+            'api.cakto.com.br/public_api/payments/' => Http::response(['id' => 'ord-9', 'status' => 'paid', 'amount' => '10.89'], 201),
         ]);
 
         $driver = new CaktoDriver;
@@ -141,20 +141,12 @@ class CaktoGatewayTest extends TestCase
 
         $r = $driver->createCardPayment($this->creds, 9.90, $this->consumer(), '801', $this->cardPayload());
 
-        // Comprador paga R$ 9,90: oferta de R$ 8,91 + R$ 0,99 da Cakto.
-        Http::assertSent(fn (HttpRequest $req) => str_ends_with($req->url(), '/public_api/offers/') && (float) $req['price'] === 8.91);
-        $this->assertSame('OFF891', DB::table('cakto_offers')->where('amount_cents', 891)->value('offer_id'));
-        $this->assertSame(8.91, $r['metadata']['cakto_offer_price']);
-
-        // Abaixo do mínimo da oferta (R$ 5,00 + taxa): recusa antes de cobrar.
-        try {
-            $driver->createCardPayment($this->creds, 5.50, $this->consumer(), '802', $this->cardPayload(['card_token' => 'tok_x']));
-            $this->fail('Deveria recusar.');
-        } catch (\RuntimeException $e) {
-            $this->assertStringContainsString('R$ 5,99', $e->getMessage());
-        }
-        $this->assertSame(0.0, CaktoDriver::offerPriceForTotal(0.99, ['fixed' => 0.99, 'percent' => 0]));
-        $this->assertSame(10.0, CaktoDriver::offerPriceForTotal(11.0, ['fixed' => 0.0, 'percent' => 10]));
+        // Oferta pelo preço cheio; a Cakto soma R$ 0,99 e o comprador paga R$ 10,89.
+        Http::assertSent(fn (HttpRequest $req) => str_ends_with($req->url(), '/public_api/offers/') && (float) $req['price'] === 9.9);
+        $this->assertSame('OFF990', DB::table('cakto_offers')->where('amount_cents', 990)->value('offer_id'));
+        $this->assertSame(9.9, $r['metadata']['cakto_offer_price']);
+        $this->assertSame(10.89, $r['metadata']['cakto_buyer_total']);
+        $this->assertSame(11.99, CaktoDriver::buyerTotalWithServiceFee(10.0, ['fixed' => 0.99, 'percent' => 10]));
     }
 
     public function test_status_do_pedido(): void

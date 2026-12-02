@@ -406,6 +406,11 @@ const shippingAmountBrl = ref(0);
 function onShippingAmountUpdate(amount) {
     shippingAmountBrl.value = Number(amount) || 0;
 }
+/** Taxa de serviço do processador no cartão (Cakto), paga pelo comprador: {fixed, percent} ou null. */
+const serviceFee = ref(null);
+function onServiceFeeUpdate(fee) {
+    serviceFee.value = fee && typeof fee === 'object' ? fee : null;
+}
 const requiresShipping = computed(() => Boolean(props.product?.requires_shipping));
 watch(
     requiresShipping,
@@ -745,6 +750,7 @@ function onConversionPixelsReady() {
                             "
                             :platform-checkout-notice="platformNoticeForLocale"
                             @update:shipping-amount="onShippingAmountUpdate"
+                            @update:service-fee="onServiceFeeUpdate"
                             @coupon-applied="onCouponApplied"
                             @coupon-cleared="onCouponCleared"
                         >
@@ -758,6 +764,7 @@ function onConversionPixelsReady() {
                                     :order-bumps-total-brl="orderBumpsTotalBrl"
                                     :requires-shipping="requiresShipping"
                                     :shipping-amount-brl="shippingAmountBrl"
+                                    :service-fee="serviceFee"
                                     :t="t"
                                     :display-currency="displayCurrency"
                                     :price-in-currency="priceInCurrency"
