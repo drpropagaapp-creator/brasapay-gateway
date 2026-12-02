@@ -955,7 +955,7 @@ class GatewaysController extends Controller
             'pix_auto' => GatewayRegistry::filterSlugsToAllowedAcquirers($go['pix_auto'] ?? []),
             'wallet' => array_values(array_filter(
                 GatewayRegistry::filterSlugsToAllowedAcquirers(is_array($walletSource) ? $walletSource : []),
-                fn ($slug) => in_array($slug, ['cajupay', 'stripe'], true)
+                fn ($slug) => in_array($slug, ['cakto', 'cajupay', 'stripe'], true)
             )),
         ];
         Setting::set('gateway_order', $sanitized, $tenantId);
@@ -1064,7 +1064,7 @@ class GatewaysController extends Controller
     {
         return array_values(array_filter(
             GatewayRegistry::filterSlugsToAllowedAcquirers($slugs),
-            fn ($slug) => in_array($slug, ['cajupay', 'stripe'], true)
+            fn ($slug) => in_array($slug, ['cakto', 'cajupay', 'stripe'], true)
         ));
     }
 

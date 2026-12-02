@@ -322,6 +322,12 @@ Route::post('/checkout/paypal/create-order', [\App\Http\Controllers\CheckoutCont
 Route::post('/checkout/paypal/capture', [\App\Http\Controllers\CheckoutController::class, 'paypalCapture'])
     ->name('checkout.paypal.capture')
     ->middleware('throttle:checkout-card');
+Route::post('/checkout/cakto/hosted', [\App\Http\Controllers\CheckoutController::class, 'caktoHostedCreate'])
+    ->name('checkout.cakto.hosted')
+    ->middleware('throttle:checkout-card');
+Route::get('/checkout/cakto/retorno/{token}', [\App\Http\Controllers\CheckoutController::class, 'caktoHostedReturn'])
+    ->name('checkout.cakto.return')
+    ->where('token', '[A-Za-z0-9._~-]{8,255}');
 Route::post('/checkout/cajupay/sdk-session', [\App\Http\Controllers\CajuPayCheckoutSdkController::class, 'createSession'])
     ->name('checkout.cajupay.sdk-session')
     ->middleware('throttle:checkout-cajupay-session');

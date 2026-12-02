@@ -497,6 +497,14 @@ const caktoClientId = computed(() => {
 });
 const isCardPaymentFamily = computed(() => ['card', 'apple_pay', 'google_pay'].includes(form.payment_method));
 const isPaypalMethodSelected = computed(() => form.payment_method === 'paypal' || form.payment_method === 'paypal_card');
+/** Apple Pay / Google Pay / PicPay pela página da Cakto: o comprador paga em pay.cakto.com.br. */
+const isCaktoHostedSelected = computed(() => String(form.payment_method || '').startsWith('cakto_'));
+const caktoHostedLoading = ref(false);
+const caktoHostedMethodName = computed(() => ({
+    cakto_apple_pay: 'Apple Pay',
+    cakto_google_pay: 'Google Pay',
+    cakto_picpay: 'PicPay',
+}[form.payment_method] || ''));
 /** "Cartão" pelo PayPal (sem adquirente de cartão direto): mesmo fluxo PayPal, só o botão de cartão. */
 const paypalFundingSource = computed(() => (form.payment_method === 'paypal_card' ? 'card' : 'paypal'));
 const isLinaOpenxPixAuto = computed(() => form.payment_method === 'pix_auto' && currentMethodGatewaySlug.value === 'linaopenx');
@@ -553,6 +561,7 @@ const primarySubmitButtonLabel = computed(() => {
     if (pm === 'open_finance') return tf('checkout.pagar_open_finance', 'Pix Automático');
     if (pm === 'boleto') return tf('checkout.gerar_boleto', 'Gerar boleto');
     if (pm === 'apple_pay' || pm === 'google_pay') return 'Continuar';
+    if (String(pm || '').startsWith('cakto_')) return `Pagar com ${caktoHostedMethodName.value || 'a carteira'}`;
     if (pm === 'card') {
         if (isCardGatewayAsaas.value && asaasCardStep.value === 1) return 'Continuar';
         return tf('checkout.pagar_cartao', 'Pagar com cartão');
@@ -981,7 +990,8 @@ watch(
             } else {
                 showEditForm.value = true;
             }
-        } else if (method === 'pix' || method === 'boleto' || method === 'open_finance' || method === 'paypal' || method === 'paypal_card') {
+        } else if (method === 'pix' || method === 'boleto' || method === 'open_finance' || method === 'paypal' || method === 'paypal_card'
+            || String(method || '').startsWith('cakto_')) {
             showEditForm.value = true;
         } else if (method === 'card' || method === 'apple_pay' || method === 'google_pay') {
             if ((form.email || '').trim().length > 0 && (form.email || '').includes('@')) {
@@ -1567,6 +1577,50 @@ function buildPaypalPayload() {
     }
     appendUtmsAndAffiliate(payload);
     return payload;
+}
+
+/** Cria o pedido e leva o comprador à página da Cakto (Apple Pay, Google Pay, PicPay). */
+async function startCaktoHosted() {
+    if (caktoHostedLoading.value) return;
+    const missing = cajupayMissingCustomerLabels();
+    if (missing.length > 0) {
+        showEditForm.value = true;
+        const list = missing.length === 1
+            ? missing[0]
+            : `${missing.slice(0, -1).join(', ')} e ${missing[missing.length - 1]}`;
+        form.setError('payment_method', `Preencha ${list} para continuar.`);
+        return;
+    }
+    form.clearErrors();
+    caktoHostedLoading.value = true;
+    try {
+        const payload = { ...buildPaypalPayload(), payment_method: form.payment_method };
+        const { data } = await axios.post('/checkout/cakto/hosted', payload, {
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-XSRF-TOKEN': getCsrfToken(),
+            },
+            withCredentials: true,
+        });
+        if (data?.redirect_url) {
+            window.location.assign(data.redirect_url);
+            return;
+        }
+        form.setError('payment_method', data?.message || 'Não foi possível abrir o pagamento. Tente novamente.');
+        caktoHostedLoading.value = false;
+    } catch (err) {
+        const res = err?.response?.data || {};
+        const fieldErrors = res.errors && typeof res.errors === 'object' ? res.errors : null;
+        if (fieldErrors) {
+            for (const [field, messages] of Object.entries(fieldErrors)) {
+                form.setError(field, Array.isArray(messages) ? messages[0] : String(messages));
+            }
+            showEditForm.value = true;
+        }
+        form.setError('payment_method', res.message || 'Não foi possível abrir o pagamento. Tente novamente.');
+        caktoHostedLoading.value = false;
+    }
 }
 
 async function onPaypalApproved(result) {
@@ -2552,6 +2606,11 @@ function submit() {
         return;
     }
 
+    if (isCaktoHostedSelected.value) {
+        startCaktoHosted();
+        return;
+    }
+
     const isCardLikeSubmit = paymentMethod === 'card' || paymentMethod === 'apple_pay' || paymentMethod === 'google_pay';
 
     if (isStripeWallet.value) {
@@ -3468,6 +3527,14 @@ function submit() {
                 :primary-color="primaryColor"
                 :t="t"
             />
+            <p
+                v-if="isCaktoHostedSelected"
+                class="mt-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm leading-relaxed text-gray-700"
+                data-checkout="cakto-hosted-hint"
+            >
+                Você vai para a página segura de pagamento para concluir com {{ caktoHostedMethodName }}.
+                Assim que o pagamento for aprovado, o acesso chega no seu e-mail.
+            </p>
             <div
                 v-if="isLinaOpenxPixAuto && linaPixAutoParticipants.length > 1"
                 class="mt-3 space-y-2"
@@ -4037,27 +4104,27 @@ function submit() {
                 class="flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 text-base font-semibold text-white shadow-lg shadow-black/10 transition hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-70"
                 :class="{ '!mt-2': isCajuPaySdkFlow && form.payment_method === 'card' }"
                 :style="{ backgroundColor: primaryColor }"
-                :disabled="form.processing || cardTokenizing || cardApproved"
+                :disabled="form.processing || cardTokenizing || cardApproved || caktoHostedLoading"
             >
-                <Loader2 v-if="form.processing || cardTokenizing" class="h-5 w-5 animate-spin" />
+                <Loader2 v-if="form.processing || cardTokenizing || caktoHostedLoading" class="h-5 w-5 animate-spin" />
                 <Check v-else-if="cardApproved" class="h-5 w-5" />
                 <ScanQrCode v-else-if="form.payment_method === 'pix' || form.payment_method === 'pix_auto'" class="h-5 w-5" />
                 <CreditCard v-else-if="form.payment_method === 'card'" class="h-5 w-5" />
                 <img
-                    v-else-if="form.payment_method === 'apple_pay'"
+                    v-else-if="form.payment_method === 'apple_pay' || form.payment_method === 'cakto_apple_pay'"
                     src="/images/gateways/apple.png"
                     alt=""
                     class="h-5 w-5 object-contain"
                 />
                 <img
-                    v-else-if="form.payment_method === 'google_pay'"
+                    v-else-if="form.payment_method === 'google_pay' || form.payment_method === 'cakto_google_pay'"
                     src="/images/gateways/gpay.png"
                     alt=""
                     class="h-5 w-5 object-contain"
                 />
                 <FileText v-else-if="form.payment_method === 'boleto'" class="h-5 w-5" />
                 <ShoppingBag v-else class="h-5 w-5" />
-                {{ cardApproved ? 'Aprovado!' : (form.processing || cardTokenizing) ? t('checkout.processing') : primarySubmitButtonLabel }}
+                {{ cardApproved ? 'Aprovado!' : (form.processing || cardTokenizing || caktoHostedLoading) ? t('checkout.processing') : primarySubmitButtonLabel }}
             </button>
             <PaypalButtons
                 v-if="isPaypalMethodSelected"

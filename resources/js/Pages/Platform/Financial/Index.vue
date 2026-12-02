@@ -224,14 +224,14 @@ function connectedCajuAccounts() {
  */
 function walletPriorityOptions() {
     const options = [];
-    for (const slug of ['cajupay', 'stripe']) {
+    for (const slug of ['cakto', 'cajupay', 'stripe']) {
         const gateway = (props.gateways || []).find(
             (item) => item.slug === slug && gatewayActiveForPayments(item)
         );
         if (!gateway) continue;
         options.push({
             value: slug,
-            label: slug === 'stripe' ? 'Stripe' : 'CajuPay',
+            label: slug === 'stripe' ? 'Stripe' : slug === 'cakto' ? 'Cakto (página da Cakto)' : 'CajuPay',
         });
     }
     return options;

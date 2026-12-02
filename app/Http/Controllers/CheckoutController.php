@@ -3037,6 +3037,200 @@ class CheckoutController extends Controller
      * @param  array<string, mixed>  $context
      * @param  array<string, mixed>  $validated
      */
+    /**
+     * Apple Pay, Google Pay e PicPay pela página da Cakto: cria (ou reaproveita) o pedido pendente,
+     * prepara a oferta Cakto com o nome do produto e o valor exato, e devolve o link de pagamento.
+     * O pagamento é confirmado pelo webhook da Cakto (data.callback), sempre reconferido na API.
+     */
+    public function caktoHostedCreate(Request $request): JsonResponse
+    {
+        $this->forgetInvalidMetricsSessionKey($request);
+
+        $method = (string) $request->input('payment_method', '');
+        if (! in_array($method, PaymentService::CAKTO_HOSTED_METHODS, true)) {
+            return response()->json(['message' => 'Forma de pagamento inválida.'], 422);
+        }
+
+        $product = Product::where('id', $request->input('product_id'))->availableForPurchase()->first();
+        if (! $product) {
+            return response()->json(['message' => 'Produto não encontrado.'], 404);
+        }
+
+        $customerFields = $product->checkout_config['customer_fields'] ?? [];
+        $displayCurrencyInput = $request->input('display_currency');
+        $displayCurrency = is_string($displayCurrencyInput) && $displayCurrencyInput !== ''
+            ? strtoupper($displayCurrencyInput)
+            : strtoupper((string) ($product->currency ?? 'BRL'));
+        $requireCpf = (($customerFields['cpf'] ?? false) && $displayCurrency === 'BRL');
+        $phoneRequired = ($customerFields['phone'] ?? false);
+
+        $rules = [
+            'product_id' => ['required', 'exists:products,id'],
+            'payment_method' => ['required', 'string'],
+            'product_offer_id' => ['nullable', 'exists:product_offers,id'],
+            'order_bump_ids' => ['nullable', 'array'],
+            'order_bump_ids.*' => ['integer', 'exists:product_order_bumps,id'],
+            'checkout_session_token' => ['required', 'string', 'max:64'],
+            'display_currency' => ['nullable', 'string', 'in:BRL,USD,EUR'],
+            'email' => ['required', 'email'],
+            'name' => [($customerFields['name'] ?? true) ? 'required' : 'nullable', 'string', 'max:255'],
+            'cpf' => [$requireCpf ? 'required' : 'nullable', 'string', 'max:14'],
+            'phone' => [$phoneRequired ? 'required' : 'nullable', 'string', 'max:24'],
+            'coupon_code' => ['nullable', 'string', 'max:64'],
+            'affiliate_ref' => ['nullable', 'string', 'max:32'],
+            'checkout_locale' => ['nullable', 'string', 'max:16'],
+            'website' => ['nullable', 'string', 'max:255'],
+            '_hp' => ['nullable', 'string', 'max:255'],
+            'turnstile_token' => ['nullable', 'string', 'max:2048'],
+            'fbp' => ['nullable', 'string', 'max:512'],
+            'fbc' => ['nullable', 'string', 'max:512'],
+            'user_agent' => ['nullable', 'string', 'max:2048'],
+            'metrics_session_key' => ['nullable', 'uuid'],
+        ];
+        foreach (CheckoutSession::TRACKING_FIELD_KEYS as $trackingKey) {
+            $rules[$trackingKey] = ['nullable', 'string', 'max:2048'];
+        }
+        $shippingHelper = app(CheckoutShippingHelper::class);
+        if ($shippingHelper->productRequiresShipping($product)) {
+            $rules = $shippingHelper->appendAddressRulesIfNeeded($product, $rules, $displayCurrency);
+        }
+        $validated = $request->validate($rules);
+
+        $paymentService = app(PaymentService::class);
+        $allowedPaymentIds = array_column($paymentService->availablePaymentMethodsForCheckout($product, null, null), 'id');
+        if (! in_array($method, $allowedPaymentIds, true)) {
+            return response()->json(['message' => 'Esta forma de pagamento não está disponível para este produto.'], 422);
+        }
+
+        $credentials = $paymentService->caktoHostedCredentials($product->tenant_id);
+        if ($credentials === null) {
+            return response()->json(['message' => 'Pagamento indisponível no momento. Escolha outra forma de pagamento.'], 422);
+        }
+
+        $email = strtolower(trim((string) $validated['email']));
+        app(CheckoutAbuseGuard::class)->assertCanProcess($request, $product, array_merge($validated, [
+            'payment_method' => 'card',
+            'email' => $email,
+        ]), false);
+
+        try {
+            $context = $this->calculateCajuPayDraftContext($request, $product, $validated);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage() ?: 'Não foi possível calcular o pedido.'], 422);
+        }
+        $chargeAmount = round((float) ($context['total_amount'] ?? 0), 2);
+
+        /** @var \App\Gateways\Cakto\CaktoDriver $driver */
+        $driver = GatewayRegistry::driver('cakto');
+        try {
+            // A oferta leva o nome do produto do seller: é o que o comprador vê na página da Cakto.
+            $offerId = $driver->resolveOfferId($credentials, $chargeAmount, (string) $product->name);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage() ?: 'Não foi possível preparar o pagamento.'], 422);
+        }
+
+        // Pedido pendente recente do mesmo comprador e produto pela página da Cakto: reaproveita.
+        $order = Order::query()
+            ->where('tenant_id', $product->tenant_id)
+            ->where('product_id', $product->id)
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->where('status', 'pending')
+            ->where('gateway', 'cakto')
+            ->where('created_at', '>=', now()->subHours(2))
+            ->latest('id')
+            ->get()
+            ->first(fn (Order $o) => ! empty((is_array($o->metadata) ? $o->metadata : [])['cakto_hosted']));
+
+        if (! $order) {
+            $draft = [
+                'product_id' => $product->id,
+                'product_offer_id' => $context['offer']?->id,
+                'subscription_plan_id' => null,
+                'order_bump_ids' => $context['order_bump_ids'],
+                'payment_method' => $method,
+                'coupon_code' => $context['coupon_code'],
+                'total_amount' => $context['total_amount'],
+                'base_amount' => $context['base_amount'],
+                'checkout_session_token' => $validated['checkout_session_token'] ?? null,
+                'shipping_amount' => (float) ($context['shipping_amount'] ?? 0),
+                'gateway' => 'cakto',
+                'gateway_id' => null,
+            ];
+
+            try {
+                $created = $this->createUserAndOrderFromCajuPayDraft($request, $product, $draft, $validated);
+            } catch (\Throwable $e) {
+                Log::warning('CaktoHostedCreate: falha ao criar pedido', ['product_id' => $product->id, 'error' => $e->getMessage()]);
+
+                return response()->json(['message' => $e->getMessage() ?: 'Falha ao registrar o pedido.'], 422);
+            }
+
+            /** @var Order $order */
+            $order = $created['order'];
+            $this->updateCheckoutSessionForCajuPayOrder($order, $validated);
+            event(new OrderPending($order->fresh()));
+        } else {
+            $this->syncPendingPaypalOrderWithCheckoutContext($order, $product, $context, $validated);
+            $this->updateCheckoutSessionForCajuPayOrder($order, $validated);
+        }
+
+        $meta = is_array($order->metadata) ? $order->metadata : [];
+        $callback = (string) ($meta['cakto_callback'] ?? '');
+        if ($callback === '') {
+            $callback = (string) Str::uuid();
+        }
+        $order->update([
+            'gateway' => 'cakto',
+            'gateway_id' => null,
+            // Até a Cakto dizer como foi pago, vale a carteira escolhida (PicPay segue a regra de cartão).
+            'payment_method' => match ($method) {
+                'cakto_apple_pay' => 'apple_pay',
+                'cakto_google_pay' => 'google_pay',
+                default => 'card',
+            },
+            'metadata' => array_merge($meta, [
+                'checkout_payment_method' => $method,
+                'cakto_hosted' => true,
+                'cakto_callback' => $callback,
+                'cakto_offer_id' => $offerId,
+                'cakto_expected_amount' => $chargeAmount,
+            ]),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'order_id' => $order->id,
+            'redirect_url' => \App\Gateways\Cakto\CaktoDriver::hostedCheckoutUrl($offerId, $callback),
+        ]);
+    }
+
+    /**
+     * Volta da página da Cakto (redirect pós-pagamento com {{callback}}): manda para a página do pedido.
+     */
+    public function caktoHostedReturn(string $token): RedirectResponse
+    {
+        $token = trim($token);
+        $order = $token !== '' && preg_match('/^[A-Za-z0-9._~-]{8,255}$/', $token) === 1
+            ? self::findCaktoHostedOrderByCallback($token)
+            : null;
+        if (! $order) {
+            return redirect('/');
+        }
+
+        $next = ($order->user_id && User::find($order->user_id)) ? 'member-area' : 'login';
+
+        return redirect()->route('checkout.thank-you', ['order_id' => $order->id, 'next' => $next]);
+    }
+
+    public static function findCaktoHostedOrderByCallback(string $callback): ?Order
+    {
+        return Order::query()
+            ->where('gateway', 'cakto')
+            ->where('metadata->cakto_callback', $callback)
+            ->latest('id')
+            ->first();
+    }
+
     private function syncPendingPaypalOrderWithCheckoutContext(Order $order, Product $product, array $context, array $validated): void
     {
         $totalAmount = (float) ($context['total_amount'] ?? $order->amount);

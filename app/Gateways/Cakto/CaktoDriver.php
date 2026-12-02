@@ -170,12 +170,78 @@ class CaktoDriver implements GatewayDriver
         }
     }
 
+    /** Checkout hospedado da Cakto (Apple Pay, Google Pay, PicPay, internacional). */
+    public const HOSTED_CHECKOUT_BASE = 'https://pay.cakto.com.br';
+
     /**
-     * Oferta ativa da Cakto com o preço exato (cria e guarda na tabela cakto_offers na primeira vez).
+     * Credencial pronta para cobrar: chaves + produto base (as ofertas são criadas nele).
      *
      * @param  array<string, mixed>  $credentials
      */
-    public function resolveOfferId(array $credentials, float $amount): string
+    public static function isReadyForCharges(array $credentials): bool
+    {
+        return trim((string) ($credentials['client_id'] ?? '')) !== ''
+            && trim((string) ($credentials['client_secret'] ?? '')) !== ''
+            && trim((string) ($credentials['product_id'] ?? '')) !== '';
+    }
+
+    /**
+     * Link do checkout da Cakto para a oferta. O `callback` volta no webhook (data.callback)
+     * e no redirect pós-pagamento: é o token opaco que liga o pagamento ao pedido BrasaPay.
+     */
+    public static function hostedCheckoutUrl(string $offerId, string $callbackToken): string
+    {
+        return self::HOSTED_CHECKOUT_BASE.'/'.rawurlencode($offerId).'?callback='.rawurlencode($callbackToken);
+    }
+
+    /**
+     * Forma de pagamento da Cakto → payment_method do pedido BrasaPay (taxa e prazo do seller).
+     * PicPay e demais carteiras seguem a regra de cartão.
+     */
+    public static function orderPaymentMethodFor(string $caktoMethod): string
+    {
+        return match (strtolower(trim($caktoMethod))) {
+            'pix', 'pix_auto' => 'pix',
+            'applepay', 'apple_pay' => 'apple_pay',
+            'googlepay', 'google_pay' => 'google_pay',
+            default => 'card',
+        };
+    }
+
+    /**
+     * Pedido completo na Cakto (GET /public_api/orders/{id}/); null se não achou ou a API falhou.
+     *
+     * @param  array<string, mixed>  $credentials
+     * @return array<string, mixed>|null
+     */
+    public function getOrder(string $orderId, array $credentials): ?array
+    {
+        $id = trim($orderId);
+        if ($id === '') {
+            return null;
+        }
+        try {
+            $response = $this->request($credentials, 'GET', '/public_api/orders/'.rawurlencode($id).'/');
+        } catch (\Throwable $e) {
+            Log::info('CaktoDriver getOrder falhou', ['id' => $id, 'message' => mb_substr($e->getMessage(), 0, 300)]);
+
+            return null;
+        }
+        if (! $response->successful()) {
+            return null;
+        }
+        $json = $response->json();
+
+        return is_array($json) ? $json : null;
+    }
+
+    /**
+     * Oferta ativa da Cakto com o preço exato (cria e guarda na tabela cakto_offers na primeira vez).
+     * Com `$label`, a oferta leva esse nome (o produto do seller), que o comprador vê no checkout da Cakto.
+     *
+     * @param  array<string, mixed>  $credentials
+     */
+    public function resolveOfferId(array $credentials, float $amount, string $label = ''): string
     {
         $productId = $this->productId($credentials);
         if ($productId === '') {
@@ -183,12 +249,21 @@ class CaktoDriver implements GatewayDriver
         }
         $amountCents = (int) round($amount * 100);
         if ($amountCents < (int) round(self::MIN_OFFER_PRICE_BRL * 100)) {
-            throw new \RuntimeException('Cakto: o valor mínimo para cartão é R$ 5,00.');
+            throw new \RuntimeException('Cakto: o valor mínimo para este pagamento é R$ 5,00.');
+        }
+
+        $label = mb_substr(trim(preg_replace('/\s+/u', ' ', $label) ?? ''), 0, 120);
+        $labelKey = $label !== '' ? sha1(mb_strtolower($label)) : '';
+        $hasLabelColumn = \Illuminate\Support\Facades\Schema::hasColumn('cakto_offers', 'label_key');
+        if (! $hasLabelColumn) {
+            $label = '';
+            $labelKey = '';
         }
 
         $existing = DB::table('cakto_offers')
             ->where('cakto_product_id', $productId)
             ->where('amount_cents', $amountCents)
+            ->when($hasLabelColumn, fn ($q) => $q->where('label_key', $labelKey))
             ->value('offer_id');
         if (is_string($existing) && $existing !== '') {
             return $existing;
@@ -196,8 +271,9 @@ class CaktoDriver implements GatewayDriver
 
         $price = round($amountCents / 100, 2);
         $response = $this->request($credentials, 'POST', '/public_api/offers/', [
-            'name' => 'BrasaPay R$ '.number_format($price, 2, ',', '.'),
+            'name' => $label !== '' ? $label : 'BrasaPay R$ '.number_format($price, 2, ',', '.'),
             'price' => $price,
+            'currency' => 'BRL',
             'product' => $productId,
             'status' => 'active',
             'type' => 'unique',
@@ -214,18 +290,19 @@ class CaktoDriver implements GatewayDriver
         }
 
         try {
-            DB::table('cakto_offers')->insert([
+            DB::table('cakto_offers')->insert(array_merge([
                 'cakto_product_id' => $productId,
                 'amount_cents' => $amountCents,
                 'offer_id' => $offerId,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ], $hasLabelColumn ? ['label_key' => $labelKey] : []));
         } catch (\Illuminate\Database\QueryException) {
             // Outra requisição criou a oferta deste valor ao mesmo tempo: usa a que ficou gravada.
             $winner = DB::table('cakto_offers')
                 ->where('cakto_product_id', $productId)
                 ->where('amount_cents', $amountCents)
+                ->when($hasLabelColumn, fn ($q) => $q->where('label_key', $labelKey))
                 ->value('offer_id');
             if (is_string($winner) && $winner !== '') {
                 return $winner;

@@ -43,7 +43,7 @@ trait ProvidesPlatformGatewayProps
 
         return array_values(array_filter(
             $filtered,
-            fn ($slug) => in_array($slug, ['cajupay', 'stripe'], true)
+            fn ($slug) => in_array($slug, ['cakto', 'cajupay', 'stripe'], true)
         ));
     }
 
