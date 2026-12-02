@@ -495,6 +495,17 @@ const caktoClientId = computed(() => {
     const k = props.cardGatewayKeys?.cakto;
     return (k && typeof k.client_id === 'string' ? k.client_id : '').trim();
 });
+/** Taxa de serviço da Cakto já embutida no total do cartão (aviso discreto abaixo do cartão). */
+const caktoBuyerFeeNote = computed(() => {
+    const fee = props.cardGatewayKeys?.cakto?.buyer_service_fee;
+    const fixed = Number(fee?.fixed || 0);
+    const percent = Number(fee?.percent || 0);
+    if (!(fixed > 0) && !(percent > 0)) return '';
+    const parts = [];
+    if (fixed > 0) parts.push(`R$ ${fixed.toFixed(2).replace('.', ',')}`);
+    if (percent > 0) parts.push(`${String(percent).replace('.', ',')}%`);
+    return `O valor no cartão já inclui a taxa de serviço de ${parts.join(' + ')} do processador de pagamento.`;
+});
 const isCardPaymentFamily = computed(() => ['card', 'apple_pay', 'google_pay'].includes(form.payment_method));
 const isPaypalMethodSelected = computed(() => form.payment_method === 'paypal' || form.payment_method === 'paypal_card');
 /** "Cartão" pelo PayPal (sem adquirente de cartão direto): mesmo fluxo PayPal, só o botão de cartão. */
@@ -3874,6 +3885,13 @@ function submit() {
                             </template>
                         </div>
                     </div>
+                    <p
+                        v-if="isCardGatewayCakto && caktoBuyerFeeNote"
+                        class="text-xs leading-snug text-gray-500 sm:col-span-2"
+                        data-checkout="card-service-fee-note"
+                    >
+                        {{ caktoBuyerFeeNote }}
+                    </p>
                 </div>
                 <!-- Parcelas (Pagar.me, Efí e Cielo; Stripe/MP/Asaas/CajuPay têm UI própria) -->
                 <div

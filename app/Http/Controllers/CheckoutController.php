@@ -326,6 +326,15 @@ class CheckoutController extends Controller
             if ($slug === 'pagarme') {
                 $payload['card_gateway_keys'][$slug]['api_base_url'] = rtrim((string) config('services.pagarme.base_url', 'https://api.pagar.me/core/v5'), '/');
             }
+            if ($slug === 'cakto') {
+                // Taxa de serviço que a Cakto inclui no valor do comprador (aviso no checkout).
+                try {
+                    $buyerFee = app(\App\Gateways\Cakto\CaktoDriver::class)->buyerServiceFee($creds);
+                } catch (\Throwable) {
+                    $buyerFee = ['fixed' => 0.0, 'percent' => 0.0];
+                }
+                $payload['card_gateway_keys'][$slug]['buyer_service_fee'] = $buyerFee;
+            }
             if ($slug === 'cielo') {
                 $payload['card_gateway_keys'][$slug]['sandbox'] = ! empty($creds['sandbox']);
                 $payload['card_gateway_keys'][$slug]['sop_configured'] = trim((string) ($creds['sop_client_id'] ?? '')) !== ''

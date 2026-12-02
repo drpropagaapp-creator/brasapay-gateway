@@ -171,6 +171,76 @@ class CaktoDriver implements GatewayDriver
     }
 
     /**
+     * Taxa que a Cakto soma ao valor pago pelo COMPRADOR (GET /public_api/fees/ → customerFees,
+     * ex.: "Taxa de serviço" R$ 0,99). A BrasaPay embute essa taxa no preço da oferta para o
+     * comprador pagar exatamente o total do checkout.
+     *
+     * @param  array<string, mixed>  $credentials
+     * @return array{fixed: float, percent: float}
+     */
+    public function buyerServiceFee(array $credentials): array
+    {
+        $clientId = $this->clientId($credentials);
+        if ($clientId === '') {
+            return ['fixed' => 0.0, 'percent' => 0.0];
+        }
+        $cacheKey = 'cakto:buyer-fee:'.sha1($this->baseUrl($credentials).'|'.$clientId);
+        $lastKey = $cacheKey.':last';
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        try {
+            $response = $this->request($credentials, 'GET', '/public_api/fees/', [], [], 15);
+        } catch (\Throwable $e) {
+            Log::info('CaktoDriver buyerServiceFee falhou', ['message' => mb_substr($e->getMessage(), 0, 300)]);
+            $response = null;
+        }
+
+        if ($response === null || ! $response->successful()) {
+            // Sem resposta: usa o último valor conhecido (a taxa muda raramente).
+            $last = Cache::get($lastKey);
+
+            return is_array($last) ? $last : ['fixed' => 0.0, 'percent' => 0.0];
+        }
+
+        $customerFees = $response->json('customerFees');
+        $fixed = 0.0;
+        $percent = 0.0;
+        foreach (is_array($customerFees) ? $customerFees : [] as $fee) {
+            if (! is_array($fee)) {
+                continue;
+            }
+            $method = $fee['paymentMethod'] ?? null;
+            if ($method !== null && ! in_array(strtolower((string) $method), ['credit_card', 'card'], true)) {
+                continue;
+            }
+            $fixed += max(0.0, (float) str_replace(',', '.', (string) ($fee['amount'] ?? 0)));
+            $percent += max(0.0, (float) ($fee['percentage'] ?? 0));
+        }
+        $result = ['fixed' => round($fixed, 2), 'percent' => round($percent, 4)];
+        Cache::put($cacheKey, $result, now()->addHours(6));
+        Cache::forever($lastKey, $result);
+
+        return $result;
+    }
+
+    /**
+     * Preço da oferta para que o comprador pague exatamente `$total` depois que a Cakto
+     * somar a taxa de serviço: total = oferta × (1 + %) + fixo.
+     *
+     * @param  array{fixed: float, percent: float}  $fee
+     */
+    public static function offerPriceForTotal(float $total, array $fee): float
+    {
+        $fixed = max(0.0, (float) ($fee['fixed'] ?? 0));
+        $percent = max(0.0, (float) ($fee['percent'] ?? 0));
+
+        return round(($total - $fixed) / (1 + $percent / 100), 2);
+    }
+
+    /**
      * Oferta ativa da Cakto com o preço exato (cria e guarda na tabela cakto_offers na primeira vez).
      *
      * @param  array<string, mixed>  $credentials
@@ -292,7 +362,15 @@ class CaktoDriver implements GatewayDriver
             throw new \RuntimeException('Cakto: verificação antifraude não concluída. Recarregue a página e tente de novo.');
         }
 
-        $offerId = $this->resolveOfferId($credentials, $amount);
+        // A Cakto soma a taxa de serviço ao valor do comprador: a oferta sai menor para o total
+        // cobrado no cartão ser exatamente o total mostrado no checkout.
+        $buyerFee = $this->buyerServiceFee($credentials);
+        $offerPrice = self::offerPriceForTotal($amount, $buyerFee);
+        if ($offerPrice < self::MIN_OFFER_PRICE_BRL) {
+            $minTotal = round(self::MIN_OFFER_PRICE_BRL * (1 + $buyerFee['percent'] / 100) + $buyerFee['fixed'], 2);
+            throw new \RuntimeException('Cartão disponível para compras a partir de R$ '.number_format($minTotal, 2, ',', '.').'. Pague com PIX.');
+        }
+        $offerId = $this->resolveOfferId($credentials, $offerPrice);
 
         $document = preg_replace('/\D/', '', (string) ($consumer['document'] ?? '')) ?? '';
         $customer = [
@@ -359,6 +437,8 @@ class CaktoDriver implements GatewayDriver
                 default => 'pending',
             },
             'metadata' => array_filter([
+                'cakto_offer_price' => $offerPrice,
+                'cakto_buyer_fee' => $buyerFee['fixed'] > 0 || $buyerFee['percent'] > 0 ? $buyerFee : '',
                 'cakto_order_id' => $orderId,
                 'cakto_ref_id' => (string) $response->json('refId', ''),
                 'cakto_offer_id' => $offerId,
