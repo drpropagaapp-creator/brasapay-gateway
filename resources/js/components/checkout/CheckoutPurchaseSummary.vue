@@ -22,6 +22,8 @@ const props = defineProps({
     orderBumpsTotalBrl: { type: Number, default: 0 },
     shippingAmountBrl: { type: Number, default: 0 },
     requiresShipping: { type: Boolean, default: false },
+    /** Taxa de serviço do processador no cartão (Cakto), paga pelo comprador: {fixed, percent}. */
+    serviceFee: { type: Object, default: null },
     t: { type: Function, default: (k) => k },
     displayCurrency: { type: String, default: 'BRL' },
     priceInCurrency: { type: Function, default: (v) => v },
@@ -36,10 +38,18 @@ const mainProductPriceBrl = computed(() => {
     if (applied != null && applied.final_price != null) return Number(applied.final_price);
     return Number(props.product?.price_brl ?? props.product?.price ?? 0);
 });
-const totalPriceBrl = computed(() => {
+const subtotalBrl = computed(() => {
     const shipping = props.requiresShipping ? Number(props.shippingAmountBrl) || 0 : 0;
     return mainProductPriceBrl.value + (Number(props.orderBumpsTotalBrl) || 0) + shipping;
 });
+const serviceFeeBrl = computed(() => {
+    const fee = props.serviceFee;
+    if (!fee) return 0;
+    const fixed = Math.max(0, Number(fee.fixed) || 0);
+    const percent = Math.max(0, Number(fee.percent) || 0);
+    return Math.round((subtotalBrl.value * percent / 100 + fixed) * 100) / 100;
+});
+const totalPriceBrl = computed(() => subtotalBrl.value + serviceFeeBrl.value);
 const totalPrice = computed(() => props.priceInCurrency(totalPriceBrl.value));
 const discountAmountBrl = computed(() =>
     props.appliedCoupon?.discount_amount != null ? Number(props.appliedCoupon.discount_amount) : 0
@@ -96,6 +106,15 @@ const productPriceDisplay = computed(() => props.priceInCurrency(productPriceBrl
             <div v-if="requiresShipping && shippingAmountBrl > 0" class="flex justify-between gap-3 text-sm">
                 <span class="font-medium text-gray-600">Frete</span>
                 <span class="shrink-0 font-semibold text-gray-900">{{ formatPrice(priceInCurrency(shippingAmountBrl), 'BRL') }}</span>
+            </div>
+            <div
+                v-if="serviceFeeBrl > 0"
+                class="flex justify-between gap-3 text-xs"
+                data-checkout="summary-service-fee"
+                title="Cobrada pelo processador de pagamento nas compras no cartão"
+            >
+                <span class="font-medium text-gray-500">Taxa de serviço</span>
+                <span class="shrink-0 font-medium text-gray-700">{{ formatPrice(priceInCurrency(serviceFeeBrl), displayCurrency) }}</span>
             </div>
         </div>
         <hr :class="compact ? 'my-3' : 'my-5'" class="border-0 border-t border-gray-100" />
