@@ -511,12 +511,6 @@ const caktoBuyerFeeNote = computed(() => {
     if (fee.percent > 0) parts.push(`${String(fee.percent).replace('.', ',')}%`);
     return `No cartão é cobrada uma taxa de serviço de ${parts.join(' + ')} do processador de pagamento, já somada no total.`;
 });
-/** O resumo da compra soma a taxa ao total só quando o cartão é pela Cakto. */
-watch(
-    () => (isCardGatewayCakto.value ? caktoServiceFee.value : null),
-    (fee) => emit('update:serviceFee', fee),
-    { immediate: true }
-);
 const isCardPaymentFamily = computed(() => ['card', 'apple_pay', 'google_pay'].includes(form.payment_method));
 const isPaypalMethodSelected = computed(() => form.payment_method === 'paypal' || form.payment_method === 'paypal_card');
 /** "Cartão" pelo PayPal (sem adquirente de cartão direto): mesmo fluxo PayPal, só o botão de cartão. */
@@ -677,6 +671,13 @@ watch([isCardGatewayCakto, caktoClientId], ([active, clientId]) => {
     if (!active || !clientId) return;
     initCaktoAntifraud(clientId).catch(() => {});
 }, { immediate: true });
+// Também depois do useForm (mesmo motivo): o resumo da compra soma a taxa de serviço
+// ao total só quando o cartão é pela Cakto.
+watch(
+    () => (isCardGatewayCakto.value ? caktoServiceFee.value : null),
+    (fee) => emit('update:serviceFee', fee),
+    { immediate: true }
+);
 
 const turnstileActive = computed(() => {
     const cfg = props.turnstile || {};
