@@ -799,6 +799,7 @@ function onConversionPixelsReady() {
                         :order-bumps-total-brl="orderBumpsTotalBrl"
                         :requires-shipping="requiresShipping"
                         :shipping-amount-brl="shippingAmountBrl"
+                        :service-fee="serviceFee"
                         :t="t"
                         :display-currency="displayCurrency"
                         :price-in-currency="priceInCurrency"
