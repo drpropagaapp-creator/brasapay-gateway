@@ -190,6 +190,7 @@ class BspayPayoutFlowTest extends TestCase
             'payout_external_id' => 'bspay-cashout-wh',
         ]);
 
+        $this->useBspayWebhookSecret('payout-secret');
         $response = $this->postSignedBspayWebhook([
             'event' => 'cashout.confirmed',
             'transaction_id' => 'bspay-cashout-wh',
@@ -197,7 +198,7 @@ class BspayPayoutFlowTest extends TestCase
                 'transaction_id' => 'bspay-cashout-wh',
                 'status' => 'confirmed',
             ],
-        ], 'unused', null, 'cashout.confirmed');
+        ], 'payout-secret', null, 'cashout.confirmed');
 
         $response->assertOk()->assertJson(['received' => true]);
         $this->assertSame('paid', $w->fresh()->status);
