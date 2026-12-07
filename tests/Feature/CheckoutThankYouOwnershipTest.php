@@ -38,7 +38,15 @@ class CheckoutThankYouOwnershipTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('customer_email', null)
                 ->where('customer_phone', null)
-                ->where('customer_name', null));
+                ->where('customer_name', null)
+                // Nem dados do pedido: produto, valor, status, link de acesso ou sessão do checkout.
+                ->where('product_name', '')
+                ->where('order_amount', 0)
+                ->where('order_status', null)
+                ->where('purchase_confirmed', false)
+                ->where('checkout_session_token', '')
+                ->where('show_button', false)
+                ->where('tenant_id', null));
     }
 
     public function test_browser_that_created_the_order_receives_buyer_pii(): void
