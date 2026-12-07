@@ -167,19 +167,25 @@ class UpsellController extends Controller
         $productName = '';
         if ($orderId > 0) {
             $order = Order::with('product')->find($orderId);
-            $checkoutSessionToken = (string) (CheckoutSession::query()
+            if ($order && ! CheckoutOrderOwnership::owns($request, $order)) {
+                // order_id é sequencial: quem não criou o pedido neste navegador (nem é o comprador
+                // logado) vê a página genérica. Sem isso, varrer order_id expunha produto, valor,
+                // status, o link de acesso ao conteúdo pago e o token da sessão do checkout.
+                $order = null;
+                $subtitle = 'Seu pedido foi registrado. As instruções de acesso são enviadas para o seu e-mail.';
+                $showButton = false;
+            }
+            $checkoutSessionToken = $order ? (string) (CheckoutSession::query()
                 ->where('order_id', $orderId)
                 ->orderByDesc('id')
-                ->value('session_token') ?? '');
+                ->value('session_token') ?? '') : '';
             if ($order) {
                 $orderStatus = (string) $order->status;
                 $purchaseConfirmed = $order->status === 'completed';
                 $tenantId = $order->tenant_id;
-                if (CheckoutOrderOwnership::owns($request, $order)) {
-                    $customerEmail = $order->email;
-                    $customerPhone = $order->phone;
-                    $customerName = $order->user?->name;
-                }
+                $customerEmail = $order->email;
+                $customerPhone = $order->phone;
+                $customerName = $order->user?->name;
                 $checkoutSlug = $order->getCheckoutSlug();
                 $productName = (string) ($order->product?->name ?? '');
                 $metaContents = app(\App\Services\Meta\MetaEventContextResolver::class)->contentsForOrder($order);
