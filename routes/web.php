@@ -107,6 +107,13 @@ Route::get('/marketplace', [\App\Http\Controllers\PublicMarketplaceController::c
 
 Route::get('/politica-privacidade', [\App\Http\Controllers\LegalPagesController::class, 'privacy'])->name('legal.privacy');
 Route::get('/termos-de-uso', [\App\Http\Controllers\LegalPagesController::class, 'terms'])->name('legal.terms');
+// App nas lojas: vínculo do domínio com o app (links do painel abrem o app) e "Abrir no app".
+Route::get('/.well-known/assetlinks.json', [\App\Http\Controllers\MobileAppLinksController::class, 'assetLinks'])->name('mobile-app.assetlinks');
+Route::get('/.well-known/apple-app-site-association', [\App\Http\Controllers\MobileAppLinksController::class, 'appleAppSiteAssociation'])->name('mobile-app.aasa');
+Route::get('/abrir-app', [\App\Http\Controllers\MobileAppLinksController::class, 'open'])->name('mobile-app.open');
+// App nas lojas: páginas públicas exigidas pelo Google Play (excluir conta) e pela App Store (suporte).
+Route::get('/excluir-conta', [\App\Http\Controllers\AccountDeletionRequestController::class, 'publicPage'])->name('legal.account-deletion');
+Route::get('/ajuda', [\App\Http\Controllers\AccountDeletionRequestController::class, 'helpPage'])->name('legal.help');
 
 Route::get('/', function (\Illuminate\Http\Request $request) {
     $resolved = app(\App\Services\MemberAreaResolver::class)->resolve($request);
@@ -435,7 +442,8 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
         Route::get('/app/push/data', [\App\Http\Controllers\Platform\AppPushController::class, 'data'])->name('app.push.data');
         Route::put('/app/push', [\App\Http\Controllers\Platform\AppPushController::class, 'update'])->name('app.push.update');
         Route::post('/app/push/upload-service-account', [\App\Http\Controllers\Platform\AppPushController::class, 'uploadServiceAccount'])->name('app.push.upload-service-account');
-        Route::post('/app/push/generate-vapid', [\App\Http\Controllers\Platform\AppPushController::class, 'generateVapid'])->name('app.push.generate-vapid');
+        Route::post('/app/push/native-app', [\App\Http\Controllers\Platform\AppPushController::class, 'updateNativeApp'])->name('app.push.native-app');
+        Route::post('/app/push/generate-vapid',[\App\Http\Controllers\Platform\AppPushController::class, 'generateVapid'])->name('app.push.generate-vapid');
         Route::post('/app/push/test', [\App\Http\Controllers\Platform\AppPushController::class, 'test'])->name('app.push.test');
         Route::post('/app/push/clear-provider-subscriptions', [\App\Http\Controllers\Platform\AppPushController::class, 'clearOtherProviderSubscriptions'])->name('app.push.clear-provider');
         Route::get('/app/push/subscribers', [\App\Http\Controllers\Platform\AppPushController::class, 'subscribers'])->name('app.push.subscribers');
@@ -933,6 +941,7 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
         ->middleware('throttle:30,1')
         ->where('token', '[a-z0-9]{32,64}');
     Route::post('/painel/push-subscribe', [\App\Http\Controllers\PanelPwaController::class, 'pushSubscribe'])->name('panel.pwa.push-subscribe')->middleware('throttle:20,1');
+    Route::post('/painel/app-dispositivo', [\App\Http\Controllers\PanelPwaController::class, 'appDeviceSubscribe'])->name('panel.app.device-subscribe')->middleware('throttle:20,1');
     Route::post('/painel/push-test', [\App\Http\Controllers\PanelNotificationsController::class, 'testPush'])->name('panel.notifications.push-test')->middleware('throttle:10,1');
     Route::get('/painel/notifications', [\App\Http\Controllers\PanelNotificationsController::class, 'index'])->name('panel.notifications.index');
     Route::patch('/painel/notifications/{notification}/read', [\App\Http\Controllers\PanelNotificationsController::class, 'markRead'])->name('panel.notifications.mark-read');
@@ -1003,6 +1012,8 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
     Route::get('/conquistas', [\App\Http\Controllers\ConquistasController::class, 'index'])->name('conquistas.index');
     Route::get('/meu-perfil', [\App\Http\Controllers\ProfileController::class, 'index'])->name('profile.index');
     Route::post('/meu-perfil', [\App\Http\Controllers\ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/meu-perfil/encerrar-conta', [\App\Http\Controllers\AccountDeletionRequestController::class, 'store'])->middleware('throttle:5,1')->name('profile.account-deletion.store');
+    Route::post('/meu-perfil/encerrar-conta/cancelar', [\App\Http\Controllers\AccountDeletionRequestController::class, 'cancel'])->middleware('throttle:10,1')->name('profile.account-deletion.cancel');
     Route::put('/meu-perfil/username', [\App\Http\Controllers\ProfileController::class, 'updateUsername'])->name('profile.update-username');
     Route::put('/meu-perfil/whatsapp', [\App\Http\Controllers\ProfileController::class, 'updateWhatsapp'])->name('profile.update-whatsapp');
     Route::put('/meu-perfil/senha', [\App\Http\Controllers\ProfileController::class, 'updatePassword'])->name('profile.update-password');
