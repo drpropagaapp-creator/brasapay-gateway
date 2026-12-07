@@ -353,6 +353,17 @@ class InfoprodutorRegistrationController extends Controller
             ])->withInput();
         }
 
+        if (NormalizedEmail::isAliasOfExistingAccount($validated['email'])) {
+            PlatformAuditService::log('security.registration_blocked_email_alias', [
+                'email' => $validated['email'],
+                'context' => 'store',
+            ], $request);
+
+            return back()->withErrors([
+                'email' => 'Este e-mail já está em uso.',
+            ])->withInput();
+        }
+
         // Campos de texto puro: previne XSS armazenado (endereços, nomes, etc.)
         foreach ([
             'name' => 255,
@@ -565,6 +576,17 @@ class InfoprodutorRegistrationController extends Controller
 
             return back()->withErrors([
                 'email' => 'Este e-mail não pode ser usado para cadastro.',
+            ])->withInput();
+        }
+
+        if (NormalizedEmail::isAliasOfExistingAccount($validated['email'], (int) $user->id)) {
+            PlatformAuditService::log('security.registration_blocked_email_alias', [
+                'email' => $validated['email'],
+                'context' => 'upgrade',
+            ], $request);
+
+            return back()->withErrors([
+                'email' => 'Este e-mail já está em uso.',
             ])->withInput();
         }
 
