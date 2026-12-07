@@ -21,6 +21,7 @@ const props = defineProps({
         default: () => ({}),
     },
     totp_enabled: { type: Boolean, default: false },
+    account_deletion: { type: Object, default: null },
     pj_conversion: { type: Object, default: null },
     pj_conversion_eligible: { type: Boolean, default: false },
     kyc_identity_document_type: { type: String, default: null },
@@ -136,6 +137,24 @@ function submitPassword() {
         preserveScroll: true,
         onSuccess: () => passwordForm.reset(),
     });
+}
+
+/* Encerrar minha conta (pedido; a equipe conclui). */
+const showDeletionForm = ref(false);
+const deletionForm = useForm({ current_password: '', reason: '' });
+
+function submitAccountDeletion() {
+    deletionForm.post('/meu-perfil/encerrar-conta', {
+        preserveScroll: true,
+        onSuccess: () => {
+            deletionForm.reset();
+            showDeletionForm.value = false;
+        },
+    });
+}
+
+function cancelAccountDeletion() {
+    deletionForm.post('/meu-perfil/encerrar-conta/cancelar', { preserveScroll: true });
 }
 
 function maskPhone(value) {
@@ -819,6 +838,64 @@ function cancelConversion() {
                     {{ pushForm.processing ? 'Salvando…' : 'Salvar preferências' }}
                 </Button>
             </form>
+        </div>
+
+        <!-- Encerrar minha conta (exigência do Google Play e da App Store). A equipe confere saldo e saques e conclui. -->
+        <div id="encerrar-conta" class="rounded-2xl border border-red-200 bg-white p-6 shadow-sm dark:border-red-900/60 dark:bg-zinc-800">
+            <h2 class="text-base font-semibold text-zinc-900 dark:text-white">Encerrar minha conta</h2>
+            <template v-if="account_deletion">
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    Pedido de encerramento recebido em
+                    {{ account_deletion.requested_at ? new Date(account_deletion.requested_at).toLocaleDateString('pt-BR') : '—' }}.
+                    A equipe confere saldo, saques e disputas e conclui a exclusão. Enquanto isso, você pode desistir.
+                </p>
+                <Button type="button" variant="outline" class="mt-4" :disabled="deletionForm.processing" @click="cancelAccountDeletion">
+                    Desistir do encerramento
+                </Button>
+            </template>
+            <template v-else>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    Pede a exclusão da sua conta. Antes de excluir, a equipe confere se há saldo a receber, saques ou disputas,
+                    para você não perder dinheiro. Registros de vendas e saques ficam guardados pelo prazo legal.
+                    <a href="/excluir-conta" class="text-[var(--color-primary)]" target="_blank" rel="noopener">Saiba mais</a>
+                </p>
+                <Button v-if="!showDeletionForm" type="button" variant="outline" class="mt-4 border-red-300 text-red-700 dark:border-red-800 dark:text-red-300" @click="showDeletionForm = true">
+                    Encerrar minha conta
+                </Button>
+                <form v-else class="mt-4 space-y-3" @submit.prevent="submitAccountDeletion">
+                    <div>
+                        <label for="deletion-reason" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Motivo (opcional)</label>
+                        <textarea
+                            id="deletion-reason"
+                            v-model="deletionForm.reason"
+                            rows="2"
+                            maxlength="1000"
+                            class="mt-1.5 block w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm text-zinc-900 shadow-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-white"
+                        />
+                    </div>
+                    <div>
+                        <label for="deletion-password" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Confirme com sua senha</label>
+                        <input
+                            id="deletion-password"
+                            v-model="deletionForm.current_password"
+                            type="password"
+                            required
+                            autocomplete="current-password"
+                            class="mt-1.5 block w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-zinc-900 shadow-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-white"
+                        />
+                        <p v-if="deletionForm.errors.current_password" class="mt-1 text-sm text-red-600 dark:text-red-400">
+                            {{ deletionForm.errors.current_password }}
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <Button type="submit" class="bg-red-600 text-white hover:bg-red-700" :disabled="deletionForm.processing">
+                            <Loader2 v-if="deletionForm.processing" class="mr-2 h-4 w-4 animate-spin" />
+                            Pedir o encerramento
+                        </Button>
+                        <Button type="button" variant="outline" @click="showDeletionForm = false">Voltar</Button>
+                    </div>
+                </form>
+            </template>
         </div>
 
         <Teleport to="body">
