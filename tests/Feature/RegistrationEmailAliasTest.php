@@ -32,6 +32,7 @@ class RegistrationEmailAliasTest extends TestCase
             'person_type' => 'pf',
             'name' => 'Vendedor Teste',
             'email' => $email,
+            'phone' => '11999998888',
             'birth_date' => '1990-05-15',
             'document' => '52998224725',
             'company_name' => null,
