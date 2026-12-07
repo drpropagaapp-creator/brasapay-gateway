@@ -131,6 +131,22 @@ final class GatewayInboundWebhookAuth
     }
 
     /**
+     * BSPay para eventos que mexem em dinheiro sem reconsulta na API (MED/chargeback e saques):
+     * exige secret configurado e assinatura válida. Sem isso, falha fechada: em 2026-12 o
+     * webhook sem assinatura foi bombardeado com cashin/cashout forjados.
+     */
+    public static function verifyBspaySigned(Request $request, ?int $tenantId): bool
+    {
+        $secret = self::webhookSecret('bspay', $tenantId);
+        $signature = $request->header('X-Webhook-Signature') ?: $request->header('X-BSPay-Signature');
+        if ($secret === null || ! is_string($signature) || $signature === '') {
+            return false;
+        }
+
+        return self::verifyBspay($request, $tenantId);
+    }
+
+    /**
      * AssetPay (Oceanfy): webhooks do painel trazem X-Oceanfy-Signature = "sha256=" +
      * HMAC-SHA256("{X-Oceanfy-Timestamp}.{corpo bruto}") com a chave de assinatura do webhook.
      * Postbacks por postbackUrl não são assinados: são aceitos, e o controller SEMPRE

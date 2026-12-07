@@ -77,7 +77,7 @@ class BspayWebhookController extends Controller
             return response()->json(['message' => 'Order not found'], 404);
         }
 
-        if (! GatewayInboundWebhookAuth::verifyBspay($request, $order->tenant_id)) {
+        if (! GatewayInboundWebhookAuth::verifyBspaySigned($request, $order->tenant_id)) {
             return response()->json(['message' => 'Unauthorized'], 401);
         }
 
@@ -146,7 +146,7 @@ class BspayWebhookController extends Controller
             return response()->json(['message' => 'Withdrawal not found'], 404);
         }
 
-        if (! GatewayInboundWebhookAuth::verifyBspay($request, $withdrawal->tenant_id)) {
+        if (! GatewayInboundWebhookAuth::verifyBspaySigned($request, $withdrawal->tenant_id)) {
             return response()->json(['message' => 'Unauthorized'], 401);
         }
 

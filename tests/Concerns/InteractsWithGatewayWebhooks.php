@@ -75,4 +75,17 @@ trait InteractsWithGatewayWebhooks
                 'HTTP_X_BSPAY_TIMESTAMP' => $ts,
             ], $raw);
         }
+
+    /** Configura o secret de webhook BSPay (global), mantendo as outras credenciais. */
+    protected function useBspayWebhookSecret(string $secret): void
+    {
+        $cred = \App\Models\GatewayCredential::query()->firstOrNew([
+            'tenant_id' => null,
+            'gateway_slug' => 'bspay',
+        ]);
+        $current = $cred->exists ? ($cred->getDecryptedCredentials() ?? []) : [];
+        $cred->is_connected = true;
+        $cred->setEncryptedCredentials(array_merge($current, ['webhook_secret' => $secret]));
+        $cred->save();
+    }
 }
