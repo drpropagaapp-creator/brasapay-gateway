@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\PanelPushCampaignService;
 use App\Services\PanelPushService;
 use App\Support\DailySalesPushSettings;
+use App\Support\NativeAppPushSettings;
 use App\Support\PanelPushSettings;
 use App\Support\VapidEnvKeys;
 use Illuminate\Http\JsonResponse;
@@ -43,6 +44,7 @@ class AppPushController extends Controller
 
         return response()->json([
             'push' => PanelPushSettings::adminPayload(),
+            'native_app' => $this->nativeAppPayload(),
             'subscribers_count' => PanelPushSubscription::query()->count(),
             'subscribers_by_provider' => [
                 'vapid' => PanelPushSubscription::query()->where('provider', PanelPushSubscription::PROVIDER_VAPID)->orWhereNull('provider')->count(),
@@ -99,6 +101,53 @@ class AppPushController extends Controller
         }
 
         return response()->json(['ok' => true, 'push' => PanelPushSettings::adminPayload()]);
+    }
+
+    /**
+     * Chave de push da Apple para o app de iPhone (APNs): Key ID, Team ID, identificador do app e o arquivo .p8.
+     * O .p8 só é trocado quando vem preenchido. O Android usa a conta de serviço do Firebase acima.
+     */
+    public function updateNativeApp(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'apns_key_id' => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{10}$/'],
+            'apns_team_id' => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{10}$/'],
+            'apns_bundle_id' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9.-]+$/'],
+            'apns_private_key_file' => ['nullable', 'file', 'max:8'],
+        ]);
+
+        $privateKey = null;
+        if ($request->hasFile('apns_private_key_file')) {
+            $privateKey = (string) file_get_contents($request->file('apns_private_key_file')->getRealPath());
+            if (! str_contains($privateKey, 'PRIVATE KEY')) {
+                return response()->json(['message' => 'O arquivo não parece a chave .p8 da Apple (falta a linha BEGIN PRIVATE KEY).'], 422);
+            }
+        }
+
+        NativeAppPushSettings::saveApns([
+            'apns_key_id' => $validated['apns_key_id'] ?? null,
+            'apns_team_id' => $validated['apns_team_id'] ?? null,
+            'apns_bundle_id' => $validated['apns_bundle_id'] ?? null,
+            'apns_private_key' => $privateKey,
+        ]);
+
+        return response()->json(['ok' => true, 'native_app' => $this->nativeAppPayload()]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function nativeAppPayload(): array
+    {
+        $devices = fn (string $platform) => PanelPushSubscription::query()
+            ->where('provider', PanelPushSubscription::PROVIDER_APP)
+            ->where('platform', $platform)
+            ->count();
+
+        return NativeAppPushSettings::adminPayload() + [
+            'devices_android' => $devices(PanelPushSubscription::PLATFORM_ANDROID),
+            'devices_ios' => $devices(PanelPushSubscription::PLATFORM_IOS),
+        ];
     }
 
     public function generateVapid(): JsonResponse

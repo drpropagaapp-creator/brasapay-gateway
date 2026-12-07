@@ -276,6 +276,7 @@ class AppServiceProvider extends ServiceProvider
             app(OutboundEmailRecorder::class)->markSent($event->message);
         });
         Event::listen(OrderCompleted::class, SendPanelPushOnOrderCompleted::class, 100);
+        Event::listen(\Illuminate\Auth\Events\Logout::class, \App\Listeners\DisableAppPushDeviceOnLogout::class);
         Event::listen(OrderCompleted::class, CreditTenantWalletOnOrderCompleted::class);
         Event::listen(OrderCompleted::class, NotifyCoproducersOnOrderCompleted::class);
         Event::listen(OrderCompleted::class, RecordAffiliateCommissionOnOrderCompleted::class);

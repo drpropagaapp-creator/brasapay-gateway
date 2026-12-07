@@ -152,7 +152,9 @@ class PanelPushService
             //
         }
 
-        if (! \App\Support\PanelPushSettings::isPushEnabled()) {
+        // O app das lojas tem configuração própria (Firebase do Android / chave da Apple): sem o push do PWA, ele
+        // continua recebendo.
+        if (! \App\Support\PanelPushSettings::isPushEnabled() && ! \App\Support\NativeAppPushSettings::isConfigured()) {
             Log::warning('PanelPushService: push não configurado no admin');
 
             return ['sent' => 0, 'failed' => 0, 'invalid' => 0, 'expired' => 0, 'total' => $subscriptions->count()];
@@ -191,13 +193,7 @@ class PanelPushService
         return $subscriptions
             ->filter(fn (PanelPushSubscription $subscription) => $subscription->isValidForPush())
             ->sortByDesc(fn (PanelPushSubscription $subscription) => $subscription->updated_at?->getTimestamp() ?? $subscription->id)
-            ->unique(function (PanelPushSubscription $subscription) {
-                if ($subscription->isFcm()) {
-                    return 'fcm:'.trim((string) $subscription->fcm_token);
-                }
-
-                return 'vapid:'.(string) $subscription->endpoint;
-            })
+            ->unique(fn (PanelPushSubscription $subscription) => $subscription->deliveryKey())
             ->values();
     }
 }
