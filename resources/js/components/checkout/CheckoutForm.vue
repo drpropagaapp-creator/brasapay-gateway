@@ -444,6 +444,137 @@ async function settleCardPaymentByPolling(data) {
     return outcome;
 }
 
+/*
+ * InfinitePay: a página dela não pode ser exibida dentro de outro site (X-Frame-Options), então o
+ * pagamento abre numa janela do navegador POR CIMA do checkout (aba nova no celular). O checkout
+ * fica aberto com a tela de espera e acompanha o pedido; o retorno da InfinitePay fecha a janela.
+ */
+const INFINITEPAY_POPUP_NAME = 'brasapay_infinitepay';
+const INFINITEPAY_MAX_WAIT_MS = 30 * 60 * 1000;
+const infinitepayWaiting = ref(false);
+const infinitepayPopupClosed = ref(false);
+const infinitepayLinkUrl = ref('');
+let infinitepayPopup = null;
+let infinitepayPollToken = 0;
+let infinitepayWakeUp = null;
+
+function openInfinitepayPopup() {
+    const w = Math.min(480, window.screen?.availWidth || 480);
+    const h = Math.min(760, window.screen?.availHeight || 760);
+    const left = Math.max(0, Math.round((window.screenX || 0) + ((window.outerWidth || w) - w) / 2));
+    const top = Math.max(0, Math.round((window.screenY || 0) + ((window.outerHeight || h) - h) / 2));
+    let popup = null;
+    try {
+        popup = window.open('', INFINITEPAY_POPUP_NAME, `popup=yes,width=${w},height=${h},left=${left},top=${top}`);
+    } catch (_) {
+        popup = null;
+    }
+    if (!popup) return null;
+    try {
+        popup.document.title = 'Pagamento seguro';
+        popup.document.body.innerHTML = '<p style="font-family:system-ui,sans-serif;text-align:center;margin-top:40vh;color:#444">Carregando pagamento seguro…</p>';
+    } catch (_) {
+        /* janela já em outra origem */
+    }
+    return popup;
+}
+
+function closeInfinitepayPopup() {
+    try {
+        if (infinitepayPopup && !infinitepayPopup.closed) infinitepayPopup.close();
+    } catch (_) {
+        /* ignore */
+    }
+    infinitepayPopup = null;
+}
+
+function stopInfinitepayWaiting() {
+    infinitepayPollToken += 1;
+    infinitepayWaiting.value = false;
+    infinitepayPopupClosed.value = false;
+    if (infinitepayWakeUp) infinitepayWakeUp();
+}
+
+function onInfinitepayMessage(event) {
+    if (event.origin !== window.location.origin) return;
+    if (event.data?.type === 'brasapay:infinitepay-return' && infinitepayWakeUp) infinitepayWakeUp();
+}
+
+function reopenInfinitepayPopup() {
+    if (!infinitepayLinkUrl.value) return;
+    const popup = openInfinitepayPopup();
+    if (!popup) {
+        window.location.assign(infinitepayLinkUrl.value);
+        return;
+    }
+    infinitepayPopup = popup;
+    infinitepayPopup.location.href = infinitepayLinkUrl.value;
+    infinitepayPopupClosed.value = false;
+}
+
+function cancelInfinitepayWaiting() {
+    closeInfinitepayPopup();
+    stopInfinitepayWaiting();
+}
+
+/** Abre o link na janela (ou na página, se o navegador bloqueou a janela) e espera o pedido ser pago. */
+async function startInfinitepayPopupFlow(data) {
+    infinitepayLinkUrl.value = data.redirect_url;
+    if (!infinitepayPopup || infinitepayPopup.closed || !data.status_token) {
+        closeInfinitepayPopup();
+        window.location.assign(data.redirect_url);
+        return;
+    }
+    infinitepayPopup.location.href = data.redirect_url;
+    infinitepayWaiting.value = true;
+    infinitepayPopupClosed.value = false;
+    const myToken = ++infinitepayPollToken;
+    const started = Date.now();
+    window.addEventListener('message', onInfinitepayMessage);
+    try {
+        while (myToken === infinitepayPollToken && Date.now() - started < INFINITEPAY_MAX_WAIT_MS) {
+            await new Promise((resolve) => {
+                const timer = setTimeout(resolve, 4000);
+                infinitepayWakeUp = () => { clearTimeout(timer); resolve(); };
+            });
+            infinitepayWakeUp = null;
+            if (myToken !== infinitepayPollToken) return;
+            if (!infinitepayPopup || infinitepayPopup.closed) infinitepayPopupClosed.value = true;
+            try {
+                const res = await axios.get('/checkout/order-status', {
+                    params: { token: data.status_token },
+                    headers: { Accept: 'application/json' },
+                    withCredentials: true,
+                });
+                const st = res?.data || {};
+                if (myToken !== infinitepayPollToken) return;
+                if (st.status === 'completed' && st.redirect_url) {
+                    closeInfinitepayPopup();
+                    infinitepayWaiting.value = false;
+                    await completeApprovedPurchase(st.order_id || data.order_id, st.redirect_url, 'approved');
+                    return;
+                }
+                if (['rejected', 'cancelled', 'failed'].includes(String(st.status || ''))) {
+                    closeInfinitepayPopup();
+                    stopInfinitepayWaiting();
+                    cardRefusedMessage.value = 'O pagamento não foi concluído. Tente novamente ou escolha outra forma de pagamento.';
+                    showCardRefusedModal.value = true;
+                    return;
+                }
+            } catch (_) {
+                /* segue tentando */
+            }
+        }
+        if (myToken === infinitepayPollToken) {
+            stopInfinitepayWaiting();
+            cardRefusedMessage.value = 'Não recebemos a confirmação do pagamento. Se você pagou, a confirmação chega por e-mail.';
+            showCardRefusedModal.value = true;
+        }
+    } finally {
+        window.removeEventListener('message', onInfinitepayMessage);
+    }
+}
+
 const customerFields = computed(() => props.config?.customer_fields ?? { name: true, cpf: true, phone: true, coupon: false });
 const showName = computed(() => customerFields.value.name !== false);
 const pixUsesStripe = computed(() => {
@@ -1921,6 +2052,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    stopInfinitepayWaiting();
+    window.removeEventListener('message', onInfinitepayMessage);
     stopCajuPayPolling();
     if (cajupaySessionDebounce) clearTimeout(cajupaySessionDebounce);
     destroyMercadopagoBrick();
@@ -2747,6 +2880,12 @@ function submit() {
         }
         cardTokenizing.value = true;
         cardFormError.value = '';
+        // A janela precisa abrir ainda dentro do clique, senão o navegador bloqueia como pop-up.
+        const usesInfinitepayPopup = isCardGatewayInfinitepay.value;
+        if (usesInfinitepayPopup) {
+            closeInfinitepayPopup();
+            infinitepayPopup = openInfinitepayPopup();
+        }
         const getTokenPromise = isCardGatewayInfinitepay.value
             ? Promise.resolve({ payment_token: undefined, card_mask: undefined })
             : isCardGatewayStripe.value
@@ -2819,9 +2958,14 @@ function submit() {
                     }
                 }
                 if (isJson && data.requires_action && typeof data.redirect_url === 'string' && data.redirect_url && !data.client_secret) {
+                    if (usesInfinitepayPopup) {
+                        void startInfinitepayPopupFlow(data);
+                        return;
+                    }
                     window.location.assign(data.redirect_url);
                     return;
                 }
+                if (usesInfinitepayPopup && !infinitepayWaiting.value) closeInfinitepayPopup();
                 if (isJson && data.status_token && !isCardPaymentApprovedStatus(data.status) && CARD_STATUS_PENDING.includes(String(data.status || '').toLowerCase())) {
                     await settleCardPaymentByPolling(data);
                     return;
@@ -2871,6 +3015,7 @@ function submit() {
                 cardTokenizing.value = false;
             })
             .catch((err) => {
+                if (usesInfinitepayPopup) closeInfinitepayPopup();
                 let msg = formatCheckoutCardError(err);
                 if (isCardGatewayPagarme.value && typeof msg === 'string') {
                     if (/verification failed|cart[aã]o verific/i.test(msg)) {
@@ -4143,6 +4288,49 @@ function submit() {
                 :secure-purchase-text="t('checkout.secure_purchase')"
             />
         </footer>
+
+        <!-- InfinitePay: espera enquanto o comprador paga na janela por cima do checkout -->
+        <Teleport to="body">
+            <div
+                v-if="infinitepayWaiting"
+                data-checkout="infinitepay-waiting"
+                class="fixed inset-0 z-[10000] flex items-center justify-center p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="infinitepay-waiting-title"
+            >
+                <div class="absolute inset-0 bg-black/50" aria-hidden="true" />
+                <div class="relative z-10 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-xl">
+                    <div class="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-gray-200" :style="{ borderTopColor: primaryColor }" />
+                    <h2 id="infinitepay-waiting-title" class="mt-4 text-lg font-semibold text-gray-900">Aguardando pagamento</h2>
+                    <p class="mt-2 text-sm text-gray-600">
+                        <template v-if="!infinitepayPopupClosed">
+                            Finalize o pagamento na janela segura da InfinitePay. Assim que for aprovado, esta tela avança sozinha.
+                        </template>
+                        <template v-else>
+                            A janela de pagamento foi fechada. Se você já pagou, aguarde a confirmação aqui; se não, abra a janela de novo.
+                        </template>
+                    </p>
+                    <div class="mt-6 flex flex-col gap-3">
+                        <button
+                            type="button"
+                            class="rounded-xl px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90"
+                            :style="{ backgroundColor: primaryColor }"
+                            @click.prevent="reopenInfinitepayPopup"
+                        >
+                            {{ infinitepayPopupClosed ? 'Abrir janela de pagamento' : 'Não vê a janela? Abrir de novo' }}
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-xl border-2 border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+                            @click.prevent="cancelInfinitepayWaiting"
+                        >
+                            Cancelar e escolher outra forma
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
 
         <!-- Modal pagamento recusado (cartão) -->
         <Teleport to="body">
