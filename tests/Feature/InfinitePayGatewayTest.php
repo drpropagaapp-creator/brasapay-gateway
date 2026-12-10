@@ -232,7 +232,10 @@ class InfinitePayGatewayTest extends TestCase
             'transaction_nsu' => 'tx-retorno',
             'slug' => 'slug-retorno',
             'capture_method' => 'credit_card',
-        ]))->assertRedirect(route('checkout.thank-you', ['order_id' => $order->id]));
+        ]))->assertOk()
+            ->assertSee('brasapay:infinitepay-return', false)
+            ->assertSee('/checkout/obrigado?order_id='.$order->id, false)
+            ->assertSee('Pagamento confirmado', false);
 
         $this->assertSame('completed', $order->fresh()->status);
     }
@@ -245,7 +248,8 @@ class InfinitePayGatewayTest extends TestCase
         Http::fake();
 
         $this->get('/checkout/infinitepay/retorno/'.$order->id.'?order_nsu=brasapay-1&transaction_nsu=x&slug=y')
-            ->assertRedirect();
+            ->assertOk()
+            ->assertDontSee('Pagamento confirmado', false);
 
         Http::assertNothingSent();
         $this->assertSame('pending', $order->fresh()->status);
