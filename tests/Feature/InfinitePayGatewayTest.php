@@ -154,6 +154,18 @@ class InfinitePayGatewayTest extends TestCase
         $this->assertNotContains('infinitepay', $service->getGatewayOrderForMethod($other->id, 'card'));
     }
 
+    public function test_star_allows_every_seller_including_new_ones(): void
+    {
+        $this->connect('*');
+        $existing = $this->seller();
+        $new = $this->seller();
+
+        $this->assertTrue(InfinitePayTenantGuard::allows($existing->id));
+        $this->assertTrue(InfinitePayTenantGuard::allows($new->id));
+        $this->assertFalse(InfinitePayTenantGuard::allows(null));
+        $this->assertSame(['infinitepay', 'cakto'], InfinitePayTenantGuard::filter($new->id, ['infinitepay', 'cakto']));
+    }
+
     public function test_empty_allow_list_blocks_everyone(): void
     {
         $seller = $this->seller();

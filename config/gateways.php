@@ -359,7 +359,7 @@ return [
             'credential_keys' => [
                 ['key' => 'api_key', 'label' => 'Chave da API do Checkout Integrado (começa com inchk_)', 'type' => 'password'],
                 ['key' => 'handle', 'label' => 'InfiniteTag da conta (sem $)', 'type' => 'text', 'optional' => true],
-                ['key' => 'allowed_tenant_ids', 'label' => 'IDs dos sellers que podem vender por esta conta (separados por vírgula). A InfinitePay não tem split: use só para vendas da própria conta.', 'type' => 'text'],
+                ['key' => 'allowed_tenant_ids', 'label' => 'IDs dos sellers que podem vender por esta conta (separados por vírgula; * = todos). A InfinitePay não tem split: todo valor cai nesta conta.', 'type' => 'text'],
             ],
         ],
         'pagarme' => [
