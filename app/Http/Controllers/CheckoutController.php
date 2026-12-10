@@ -754,6 +754,9 @@ class CheckoutController extends Controller
             } elseif ($firstCardGateway === 'cajupay') {
                 $rules['payment_token'] = ['nullable', 'string', 'max:10000'];
                 $rules['cajupay_wallet'] = ['nullable', 'string', 'in:card,apple_pay,google_pay'];
+            } elseif ($firstCardGateway === 'infinitepay') {
+                // Cartão digitado na página hospedada da InfinitePay: o checkout não envia token.
+                $rules['payment_token'] = ['nullable', 'string', 'max:10000'];
             } else {
                 $rules['payment_token'] = ['required', 'string', 'max:10000'];
             }

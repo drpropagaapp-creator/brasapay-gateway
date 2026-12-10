@@ -576,7 +576,10 @@ class PaymentService
             ? [$base, 'override']
             : app(SmartRoutingService::class)->reorder($base, $method, $tenantId);
 
-        return app(AcquirerPolicyService::class)->filter($tenantId, $method, $routed, $platformDisabled);
+        $filtered = app(AcquirerPolicyService::class)->filter($tenantId, $method, $routed, $platformDisabled);
+
+        // InfinitePay não tem split: só entra para os tenants liberados (o contrato exige venda própria).
+        return \App\Support\InfinitePayTenantGuard::filter($tenantId, $filtered);
     }
 
     /**

@@ -39,6 +39,7 @@ final class GatewayApiCredentials
             'cakto' => trim((string) ($credentials['client_id'] ?? '')) !== ''
                 && trim((string) ($credentials['client_secret'] ?? '')) !== ''
                 && trim((string) ($credentials['product_id'] ?? '')) !== '',
+            'infinitepay' => str_starts_with(trim((string) ($credentials['api_key'] ?? '')), 'inchk_'),
             'okto' => trim((string) ($credentials['access_token'] ?? '')) !== '',
             'xpag' => trim((string) ($credentials['client_id'] ?? '')) !== ''
                 && trim((string) ($credentials['client_secret'] ?? '')) !== '',

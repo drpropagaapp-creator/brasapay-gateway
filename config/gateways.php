@@ -344,6 +344,24 @@ return [
                 ['key' => 'cakto_admin_fee_card_percent', 'label' => 'Taxa de cartão paga à Cakto (%)', 'type' => 'text', 'optional' => true],
             ],
         ],
+        'infinitepay' => [
+            'slug' => 'infinitepay',
+            'name' => 'InfinitePay',
+            'image' => 'images/gateways/infinitepay.svg',
+            'methods' => ['card'],
+            'scope' => 'national',
+            'country' => 'br',
+            'country_name' => 'Brasil',
+            'country_flag' => 'brasil.png',
+            'signup_url' => 'https://www.infinitepay.io/checkout',
+            'driver' => \App\Gateways\InfinitePay\InfinitePayDriver::class,
+            'checkout_payload_keys' => [],
+            'credential_keys' => [
+                ['key' => 'api_key', 'label' => 'Chave da API do Checkout Integrado (começa com inchk_)', 'type' => 'password'],
+                ['key' => 'handle', 'label' => 'InfiniteTag da conta (sem $)', 'type' => 'text', 'optional' => true],
+                ['key' => 'allowed_tenant_ids', 'label' => 'IDs dos sellers que podem vender por esta conta (separados por vírgula). A InfinitePay não tem split: use só para vendas da própria conta.', 'type' => 'text'],
+            ],
+        ],
         'pagarme' => [
             'slug' => 'pagarme',
             'name' => 'Pagar.me',
@@ -590,6 +608,7 @@ return [
         'asaas',
         'stripe',
         'cakto', // cartão (API pública Cakto)
+        'infinitepay', // cartão na página hospedada (só tenants liberados)
         'paypal',
         'linaopenx',
         'versell', // Cash In + Cash Out (dict)

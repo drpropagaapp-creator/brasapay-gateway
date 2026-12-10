@@ -203,6 +203,7 @@ Route::middleware(['throttle:60,1', \App\Http\Middleware\LogInboundGatewayWebhoo
     Route::post('/webhooks/gateways/assetpay', [\App\Http\Controllers\Webhooks\AssetPayWebhookController::class, 'handle'])->name('webhooks.assetpay');
     Route::post('/webhooks/gateways/reven', [\App\Http\Controllers\Webhooks\RevenWebhookController::class, 'handle'])->name('webhooks.reven');
     Route::post('/webhooks/gateways/cakto', [\App\Http\Controllers\Webhooks\CaktoWebhookController::class, 'handle'])->name('webhooks.cakto');
+    Route::post('/webhooks/gateways/infinitepay', [\App\Http\Controllers\Webhooks\InfinitePayWebhookController::class, 'handle'])->name('webhooks.infinitepay');
     Route::post('/webhooks/gateways/okto', [\App\Http\Controllers\Webhooks\OktoWebhookController::class, 'handle'])->name('webhooks.okto');
     Route::post('/webhooks/gateways/xpag', [\App\Http\Controllers\Webhooks\XpagWebhookController::class, 'handle'])->name('webhooks.xpag');
     Route::post('/webhooks/gateways/stripe', [\App\Http\Controllers\Webhooks\StripeWebhookController::class, 'handle'])->name('webhooks.stripe');
@@ -348,6 +349,7 @@ Route::post('/checkout/validate-coupon', [\App\Http\Controllers\CheckoutControll
 Route::get('/checkout/upsell', [\App\Http\Controllers\UpsellController::class, 'upsellPage'])->name('checkout.upsell');
 Route::get('/checkout/downsell', [\App\Http\Controllers\UpsellController::class, 'downsellPage'])->name('checkout.downsell');
 Route::get('/checkout/obrigado', [\App\Http\Controllers\UpsellController::class, 'thankYouPage'])->name('checkout.thank-you');
+Route::get('/checkout/infinitepay/retorno/{order}', \App\Http\Controllers\InfinitePayReturnController::class)->whereNumber('order')->middleware('throttle:30,1')->name('checkout.infinitepay.return');
 Route::get('/a/{ref}', [\App\Http\Controllers\DeliverableAccessController::class, 'show'])
     ->where('ref', '[a-z0-9]{12}')
     ->middleware('throttle:60,1')

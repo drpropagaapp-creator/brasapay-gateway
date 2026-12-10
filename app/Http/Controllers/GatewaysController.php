@@ -133,6 +133,9 @@ class GatewaysController extends Controller
         } elseif ($slug === 'cakto') {
             $webhookUrl = GatewayWebhookUrl::forGateway('cakto');
             $webhookHelp = 'Cadastre esta URL HTTPS no painel Cakto (Integrações → Webhooks) com os eventos purchase_approved, purchase_refused, refund e chargeback, e cole o secret do webhook no campo abaixo. Pagamento e reembolso são sempre reconferidos na API da Cakto. Na Cakto, crie um produto só para as vendas do BrasaPay e cole o ID dele: o sistema cria uma oferta por valor nesse produto. A chave de API precisa dos escopos de leitura, escrita, pagamentos e tokenização de cartão. Apple Pay e Google Pay não existem na API da Cakto.';
+        } elseif ($slug === 'infinitepay') {
+            $webhookUrl = GatewayWebhookUrl::forGateway('infinitepay');
+            $webhookHelp = 'Não precisa cadastrar nada na InfinitePay: a URL vai em cada link de pagamento. No app da InfinitePay ative "Checkout Integrado" e crie a chave da API (começa com inchk_, aparece uma vez só). O comprador paga na página da InfinitePay (cartão até 12x, Apple Pay e Google Pay) e volta para o BrasaPay. O aviso da InfinitePay não é assinado: o sistema sempre confirma o pagamento na API antes de liberar. A InfinitePay não tem split: todo valor cai nesta conta, então informe em IDs dos sellers só as contas que vendem produtos seus. Estorno só pelo app da InfinitePay.';
         } elseif ($slug === 'linaopenx') {
             $webhookUrl = GatewayWebhookUrl::forGateway('linaopenx');
             $webhookHelp = 'Cadastre esta URL HTTPS no painel Lina (Embedded Payment / webhooks) para eventos de pagamento Open Finance (PAYMENT, consent, status). Método POST. Opcionais: assinatura HMAC nos headers X-Lina-Signature, X-Webhook-Signature ou X-Signature — cole o mesmo segredo no campo “Segredo do webhook” abaixo. Se não configurar segredo, o webhook ainda é aceito, mas a confirmação do pedido sempre reconsulta a API Lina.';

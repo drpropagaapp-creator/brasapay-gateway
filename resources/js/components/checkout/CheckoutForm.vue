@@ -490,6 +490,8 @@ const isCardGatewayPagarme = computed(() => isCardMethodSelected.value && curren
 const isCardGatewayCielo = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'cielo');
 const isCardGatewayCajupay = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'cajupay');
 const isCardGatewayCakto = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'cakto');
+/** InfinitePay: o cartão é digitado na página hospedada dela; aqui não há campos nem token. */
+const isCardGatewayInfinitepay = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'infinitepay');
 /** client_id público da Cakto (o SDK tokeniza o cartão só com ele). */
 const caktoClientId = computed(() => {
     const k = props.cardGatewayKeys?.cakto;
@@ -1274,6 +1276,7 @@ const showInstallmentsSelect = computed(() => (
     && !isCardGatewayMercadopago.value
     && !isCardGatewayAsaas.value
     && !isCajuPaySdkFlow.value
+    && !isCardGatewayInfinitepay.value
 ));
 function currentInstallments() {
     return Math.min(effectiveCardMaxInstallments.value, Math.max(1, selectedInstallments.value));
@@ -2711,6 +2714,8 @@ function submit() {
                 cardFormError.value = 'Preencha o endereço de cobrança completo (CEP, rua, número, bairro, cidade e UF).';
                 return;
             }
+        } else if (isCardGatewayInfinitepay.value) {
+            // Nada a validar: os dados do cartão são pedidos na página da InfinitePay.
         } else if (isCardGatewayCielo.value || isCardGatewayCakto.value) {
             if (isCardGatewayCakto.value && !caktoClientId.value) {
                 cardFormError.value = props.t('checkout.card_not_configured') || 'Pagamento por cartão não está configurado.';
@@ -2742,7 +2747,9 @@ function submit() {
         }
         cardTokenizing.value = true;
         cardFormError.value = '';
-        const getTokenPromise = isCardGatewayStripe.value
+        const getTokenPromise = isCardGatewayInfinitepay.value
+            ? Promise.resolve({ payment_token: undefined, card_mask: undefined })
+            : isCardGatewayStripe.value
             ? getStripePaymentMethod()
             : isCardGatewayPagarme.value
                 ? getPagarmePaymentToken()
@@ -3795,6 +3802,14 @@ function submit() {
                     >
                         Aguardando confirmação do pagamento…
                     </p>
+                </div>
+                <!-- InfinitePay: pagamento na página hospedada (cartão até 12x, Apple Pay, Google Pay) -->
+                <div
+                    v-else-if="isCardGatewayInfinitepay"
+                    class="rounded-xl border-2 border-gray-200 bg-gray-50/80 px-4 py-3 text-sm text-gray-700"
+                    data-checkout="infinitepay-notice"
+                >
+                    Ao finalizar, você vai para o ambiente seguro da InfinitePay para informar o cartão e escolher as parcelas (até 12x). Depois do pagamento, você volta automaticamente para cá.
                 </div>
                 <!-- Efí / Cielo / Cakto: campos manuais (Cielo via Silent Order Post e Cakto via SDK tokenizam sem PAN no backend) -->
                 <div v-else-if="isCardGatewayEfi || isCardGatewayCielo || isCardGatewayCakto" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
