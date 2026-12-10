@@ -1,0 +1,86 @@
+apply plugin: 'com.android.application'
+
+// Versão do app: fonte única em mobile/version.json, a mesma que vai no user agent (capacitor.config.ts).
+// O número do build cresce a cada envio às lojas; no CI vem de BRASAPAY_APP_BUILD.
+def brasapayApp = new groovy.json.JsonSlurper().parse(file('../../version.json'))
+
+// Assinatura de envio ao Google Play: android/keystore.properties (fora do git) aponta para a chave de envio.
+// No CI os mesmos valores vêm de variáveis de ambiente. Sem nenhum dos dois, o pacote sai sem assinatura: serve para
+// conferir que compila, não para publicar.
+def brasapayKeystore = new Properties()
+def brasapayKeystoreFile = rootProject.file('keystore.properties')
+if (brasapayKeystoreFile.exists()) {
+    brasapayKeystoreFile.withInputStream { brasapayKeystore.load(it) }
+} else if (System.getenv('BRASAPAY_KEYSTORE_FILE')) {
+    brasapayKeystore['storeFile'] = System.getenv('BRASAPAY_KEYSTORE_FILE')
+    brasapayKeystore['storePassword'] = System.getenv('BRASAPAY_KEYSTORE_PASSWORD')
+    brasapayKeystore['keyAlias'] = System.getenv('BRASAPAY_KEY_ALIAS')
+    brasapayKeystore['keyPassword'] = System.getenv('BRASAPAY_KEY_PASSWORD')
+}
+def brasapaySigned = brasapayKeystore['storeFile'] != null
+
+android {
+    namespace = "br.com.brasapay.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "br.com.brasapay.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode((System.getenv('BRASAPAY_APP_BUILD') ?: brasapayApp.build) as Integer)
+        versionName brasapayApp.version
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (brasapaySigned) {
+                storeFile file(brasapayKeystore['storeFile'])
+                storePassword brasapayKeystore['storePassword']
+                keyAlias brasapayKeystore['keyAlias']
+                keyPassword brasapayKeystore['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (brasapaySigned) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

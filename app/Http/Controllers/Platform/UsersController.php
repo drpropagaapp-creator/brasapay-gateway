@@ -184,7 +184,16 @@ class UsersController extends Controller
                 ->pluck('aggregate', 'tenant_id');
         }
 
-        $rows = $users->map(function (User $u) use ($wallets, $salesTotals, $adminNotesCounts, $medTotals) {
+        // Pedidos de "Encerrar minha conta" em aberto (Meu perfil / app das lojas).
+        $deletionRequests = collect();
+        if (Schema::hasTable('account_deletion_requests') && $userIds->isNotEmpty()) {
+            $deletionRequests = \App\Models\AccountDeletionRequest::query()
+                ->pending()
+                ->whereIn('user_id', $userIds)
+                ->pluck('requested_at', 'user_id');
+        }
+
+        $rows = $users->map(function (User $u) use ($wallets, $salesTotals, $adminNotesCounts, $medTotals, $deletionRequests) {
             $tid = $u->tenant_id ?? $u->id;
             $tidInt = (int) $tid;
             $w = $wallets->get($tid);
@@ -228,6 +237,9 @@ class UsersController extends Controller
                 'med_total' => $medTotal,
                 'wallet_admin' => $walletAdmin,
                 'admin_notes_count' => (int) ($adminNotesCounts[$u->id] ?? 0),
+                'deletion_requested_at' => isset($deletionRequests[$u->id])
+                    ? \Illuminate\Support\Carbon::parse($deletionRequests[$u->id])->toIso8601String()
+                    : null,
                 'totp_enabled' => PlatformTotpService::isEnabledFor($u),
                 'referral_commission_percent' => Schema::hasColumn('users', 'referral_commission_percent')
                     ? ($u->referral_commission_percent !== null ? (float) $u->referral_commission_percent : null)

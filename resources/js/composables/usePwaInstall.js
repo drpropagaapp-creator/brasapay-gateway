@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue';
+import { inApp } from '@/lib/nativeApp';
 
 // Estado compartilhado entre Login e PwaInstallPrompt (mesma página)
 const installPromptEvent = ref(typeof window !== 'undefined' ? window.__pwaInstallPrompt ?? null : null);
@@ -28,6 +29,8 @@ export function usePwaInstall(slug = '') {
 
     const isStandalone = computed(() => {
         if (typeof window === 'undefined') return false;
+        // Dentro do app das lojas já está "instalado": nada de convite para instalar o PWA.
+        if (inApp()) return true;
         return (
             window.matchMedia('(display-mode: standalone)').matches ||
             window.navigator.standalone === true ||

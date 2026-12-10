@@ -237,6 +237,11 @@ function documentTypeLabel(user) {
                         <p class="mt-1 text-xs text-zinc-400">ID {{ user.id }}</p>
                         <div class="mt-2 flex flex-wrap gap-1">
                             <span
+                                v-if="user.deletion_requested_at"
+                                class="inline-flex items-center rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-200"
+                                :title="`Pediu o encerramento da conta em ${new Date(user.deletion_requested_at).toLocaleDateString('pt-BR')}`"
+                            >Pediu encerramento</span>
+                            <span
                                 v-if="user.totp_enabled"
                                 class="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-950 dark:bg-emerald-700 dark:text-white"
                                 title="Autenticação em dois fatores ativa"
@@ -374,6 +379,11 @@ function documentTypeLabel(user) {
                                 <div class="truncate text-xs text-zinc-500">{{ user.trade_name || user.email }}</div>
                                 <div v-if="user.trade_name" class="truncate text-[11px] text-zinc-400">{{ user.email }}</div>
                                 <div class="mt-1 flex flex-wrap gap-1">
+                                    <span
+                                        v-if="user.deletion_requested_at"
+                                        class="inline-flex items-center rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/40 dark:text-red-200"
+                                        :title="`Pediu o encerramento da conta em ${new Date(user.deletion_requested_at).toLocaleDateString('pt-BR')}`"
+                                    >Pediu encerramento</span>
                                     <span
                                         v-if="user.totp_enabled"
                                         class="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-950 dark:bg-emerald-700 dark:text-white"
