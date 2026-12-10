@@ -138,7 +138,7 @@ const ACQUIRER_GROUPS = [
     {
         id: 'acquirer',
         title: 'Adquirente',
-        slugs: ['stripe', 'cakto', 'paypal'],
+        slugs: ['stripe', 'cakto', 'infinitepay', 'paypal'],
         dotClass: 'bg-blue-500',
     },
     {
