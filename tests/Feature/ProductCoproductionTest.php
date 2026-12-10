@@ -232,6 +232,43 @@ class ProductCoproductionTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_products_list_separates_own_products_from_coproductions(): void
+    {
+        if (! Schema::hasTable('product_coproducers')) {
+            $this->markTestSkipped('product_coproducers table');
+        }
+
+        $fixture = $this->createActiveCoproductionFixture();
+        $coproducer = $fixture['coproducer'];
+        $this->createTestProduct(['tenant_id' => $coproducer->id, 'name' => 'Meu Curso']);
+
+        $this->actingAs($coproducer)->get(route('produtos.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('products_tab', 'meus')
+                ->where('products_tab_counts.meus', 1)
+                ->where('products_tab_counts.colaboracao', 1)
+                ->has('produtos.data', 1)
+                ->where('produtos.data.0.name', 'Meu Curso')
+                ->where('produtos.data.0.is_coproduction', false)
+            );
+
+        $this->actingAs($coproducer)->get(route('produtos.index', ['aba' => 'colaboracao']))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('products_tab', 'colaboracao')
+                ->has('produtos.data', 1)
+                ->where('produtos.data.0.name', 'Curso Co-prod')
+                ->where('produtos.data.0.is_coproduction', true)
+            );
+
+        // Seller dono do produto não vê aba de colaboração nem o produto duplicado.
+        $this->actingAs($fixture['seller'])->get(route('produtos.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('products_tab', 'meus')
+                ->where('products_tab_counts.colaboracao', 0)
+                ->has('produtos.data', 1)
+            );
+    }
+
     /**
      * @return array{seller: User, coproducer: User, product: \App\Models\Product}
      */
