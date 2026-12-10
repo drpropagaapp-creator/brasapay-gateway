@@ -95,6 +95,11 @@ class ProdutosController extends Controller
         return array_values(array_unique($types));
     }
 
+    /** Abas da lista de produtos (?aba=): produtos do seller e co-produções aceitas. */
+    public const PRODUCTS_TAB_OWN = 'meus';
+
+    public const PRODUCTS_TAB_COPRODUCTION = 'colaboracao';
+
     private const BILLING_TYPES = [
         Product::BILLING_ONE_TIME,
         Product::BILLING_SUBSCRIPTION,
@@ -131,10 +136,23 @@ class ProdutosController extends Controller
             }
         }
 
-        if ($coproIds !== []) {
-            $ownIds = (clone $query)->pluck('id')->map(fn ($id) => (string) $id)->all();
-            $allIds = array_values(array_unique(array_merge($ownIds, $coproIds)));
-            $query = Product::query()->whereIn('id', $allIds ?: ['__none__'])->orderBy('name');
+        // Abas: "Meus produtos" (do tenant) e "Colaboração" (co-produções aceitas de outros sellers),
+        // para não misturar as duas listas.
+        $coproQuery = Product::query()
+            ->whereIn('id', $coproIds ?: ['__none__'])
+            ->where(function ($q) use ($tenantId) {
+                $q->whereNull('tenant_id')->orWhere('tenant_id', '!=', $tenantId);
+            })
+            ->orderBy('name');
+        $ownCount = (clone $query)->count();
+        $coproCount = $coproIds !== [] ? (clone $coproQuery)->count() : 0;
+
+        $tab = (string) $request->query('aba', '');
+        if (! in_array($tab, [self::PRODUCTS_TAB_OWN, self::PRODUCTS_TAB_COPRODUCTION], true)) {
+            $tab = $ownCount === 0 && $coproCount > 0 ? self::PRODUCTS_TAB_COPRODUCTION : self::PRODUCTS_TAB_OWN;
+        }
+        if ($tab === self::PRODUCTS_TAB_COPRODUCTION) {
+            $query = $coproQuery;
         }
 
         $products = $query->paginate(20)->withQueryString()->through(function (Product $p) use ($rates, $tenantId, $coproPercents) {
@@ -176,6 +194,11 @@ class ProdutosController extends Controller
 
         $data = new \ArrayObject([
             'produtos' => $products,
+            'products_tab' => $tab,
+            'products_tab_counts' => [
+                self::PRODUCTS_TAB_OWN => $ownCount,
+                self::PRODUCTS_TAB_COPRODUCTION => $coproCount,
+            ],
             'productTypes' => $productTypes,
             'billingTypes' => $billingTypes,
             'productCategories' => Product::categoriesForSelect(),

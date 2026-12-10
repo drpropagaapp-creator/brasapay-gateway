@@ -18,6 +18,8 @@ import {
     ExternalLink,
     Download,
     Upload,
+    Link2,
+    Check,
 } from 'lucide-vue-next';
 import ProductExportModal from '@/components/produtos/ProductExportModal.vue';
 import { htmlToText } from '@/lib/sanitizeHtml';
@@ -43,9 +45,66 @@ const props = defineProps({
     },
     bundle_candidates: { type: Array, default: () => [] },
     telegram_delivery: { type: Object, default: () => ({}) },
+    products_tab: { type: String, default: 'meus' },
+    products_tab_counts: { type: Object, default: () => ({ meus: 0, colaboracao: 0 }) },
 });
 
 const produtosList = computed(() => props.produtos?.data ?? (Array.isArray(props.produtos) ? props.produtos : []));
+
+/** Abas "Meus produtos" e "Em colaboração" (só aparecem quando o seller tem co-produção). */
+const isCoproductionTab = computed(() => props.products_tab === 'colaboracao');
+const showProductsTabs = computed(() => Number(props.products_tab_counts?.colaboracao ?? 0) > 0);
+function goToProductsTab(tab) {
+    if (tab === props.products_tab) return;
+    router.get('/produtos', { aba: tab }, { preserveScroll: true });
+}
+
+const copiedProductId = ref(null);
+let copiedTimer = null;
+function checkoutUrl(p) {
+    if (typeof window === 'undefined' || !p?.checkout_slug) return '';
+    return `${window.location.origin}/c/${p.checkout_slug}`;
+}
+function fallbackCopy(text) {
+    try {
+        const el = document.createElement('textarea');
+        el.value = text;
+        el.setAttribute('readonly', '');
+        el.style.position = 'fixed';
+        el.style.top = '0';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(el);
+        return ok;
+    } catch (_) {
+        return false;
+    }
+}
+async function copyCheckoutLink(p) {
+    const url = checkoutUrl(p);
+    if (!url) return;
+    let ok = false;
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(url);
+            ok = true;
+        }
+    } catch (_) {
+        ok = false;
+    }
+    if (!ok) ok = fallbackCopy(url);
+    if (!ok) {
+        window.prompt('Copie o link do checkout:', url);
+    }
+    copiedProductId.value = p.id;
+    if (copiedTimer) clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => {
+        copiedProductId.value = null;
+        closeMenu();
+    }, 1200);
+}
 
 const sidebarOpen = ref(false);
 const openMenuId = ref(null);
@@ -135,13 +194,53 @@ function pluginActions(productId) {
         <ProdutosTabs />
 
         <AuroraPageSection>
-            <div class="flex justify-end gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <div
+                    v-if="showProductsTabs"
+                    class="inline-flex rounded-xl border border-zinc-200 bg-zinc-50 p-1 dark:border-zinc-700 dark:bg-zinc-800/60"
+                    role="tablist"
+                    aria-label="Tipo de produto"
+                    data-products="tabs"
+                >
+                    <button
+                        type="button"
+                        role="tab"
+                        :aria-selected="!isCoproductionTab"
+                        :class="[
+                            'rounded-lg px-3 py-1.5 text-sm font-medium transition',
+                            !isCoproductionTab
+                                ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-white'
+                                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white',
+                        ]"
+                        @click="goToProductsTab('meus')"
+                    >
+                        Meus produtos
+                        <span class="ml-1 text-xs opacity-70">{{ products_tab_counts?.meus ?? 0 }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        :aria-selected="isCoproductionTab"
+                        :class="[
+                            'rounded-lg px-3 py-1.5 text-sm font-medium transition',
+                            isCoproductionTab
+                                ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-white'
+                                : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white',
+                        ]"
+                        @click="goToProductsTab('colaboracao')"
+                    >
+                        Em colaboração
+                        <span class="ml-1 text-xs opacity-70">{{ products_tab_counts?.colaboracao ?? 0 }}</span>
+                    </button>
+                </div>
+                <div class="ml-auto flex gap-2">
                 <Link href="/produtos/importar" class="inline-flex items-center gap-2 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800">
                     <Upload class="h-4 w-4" /> Importar produto
                 </Link>
                 <Button @click="openSidebar">
                     Novo produto
                 </Button>
+                </div>
             </div>
 
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -264,6 +363,17 @@ function pluginActions(productId) {
                                     {{ p.is_coproduction ? 'Ver produto' : 'Editar' }}
                                 </Link>
                                 <button
+                                    v-if="p.checkout_slug"
+                                    type="button"
+                                    class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                                    data-products="copy-checkout-link"
+                                    @click="copyCheckoutLink(p)"
+                                >
+                                    <Check v-if="copiedProductId === p.id" class="h-4 w-4 shrink-0 text-emerald-600" />
+                                    <Link2 v-else class="h-4 w-4 shrink-0" />
+                                    {{ copiedProductId === p.id ? 'Link copiado!' : 'Copiar link do checkout' }}
+                                </button>
+                                <button
                                     v-if="!p.is_coproduction"
                                     type="button"
                                     class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
@@ -344,8 +454,9 @@ function pluginActions(productId) {
                 class="flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 py-16 dark:border-zinc-700"
             >
                 <Package class="h-14 w-14 text-zinc-400 dark:text-zinc-500" />
-                <p class="mt-3 text-zinc-600 dark:text-zinc-400">Nenhum produto ainda.</p>
-                <Button class="mt-4" @click="openSidebar">
+                <p v-if="isCoproductionTab" class="mt-3 text-zinc-600 dark:text-zinc-400">Nenhum produto em colaboração.</p>
+                <p v-else class="mt-3 text-zinc-600 dark:text-zinc-400">Nenhum produto ainda.</p>
+                <Button v-if="!isCoproductionTab" class="mt-4" @click="openSidebar">
                     Criar primeiro produto
                 </Button>
             </div>
