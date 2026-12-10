@@ -7,11 +7,18 @@ use App\Models\GatewayCredential;
 /**
  * A InfinitePay não tem split nem subconta: todo pagamento cai na conta dona da chave, e o
  * contrato (cl. 4.3) exige que a venda seja dessa conta. Por isso ela só entra no roteamento
- * dos tenants listados em "allowed_tenant_ids" da credencial. Lista vazia = ninguém.
+ * dos tenants listados em "allowed_tenant_ids" da credencial.
+ *
+ * - Lista de IDs ("4, 884, 941"): só esses sellers.
+ * - "*": todos os sellers, inclusive os cadastrados depois (decisão do dono: os sellers vendem
+ *   os produtos da agência, que é a vendedora na InfinitePay).
+ * - Vazio: ninguém.
  */
 final class InfinitePayTenantGuard
 {
     public const SLUG = 'infinitepay';
+
+    public const ALL_TENANTS = '*';
 
     /**
      * @param  list<string>  $slugs
@@ -28,15 +35,17 @@ final class InfinitePayTenantGuard
 
     public static function allows(?int $tenantId): bool
     {
-        if ($tenantId === null) {
+        if ($tenantId === null || $tenantId <= 0) {
             return false;
         }
 
-        return isset(self::allowedTenants()[$tenantId]);
+        $allowed = self::allowedTenants();
+
+        return isset($allowed[self::ALL_TENANTS]) || isset($allowed[$tenantId]);
     }
 
     /**
-     * @return array<int, true>
+     * @return array<int|string, true>
      */
     private static function allowedTenants(): array
     {
@@ -49,7 +58,9 @@ final class InfinitePayTenantGuard
         foreach ($credentials as $credential) {
             $raw = (string) ($credential->getDecryptedCredentials()['allowed_tenant_ids'] ?? '');
             foreach (preg_split('/[\s,;]+/', $raw) ?: [] as $id) {
-                if (ctype_digit($id) && (int) $id > 0) {
+                if ($id === self::ALL_TENANTS) {
+                    $allowed[self::ALL_TENANTS] = true;
+                } elseif (ctype_digit($id) && (int) $id > 0) {
                     $allowed[(int) $id] = true;
                 }
             }
