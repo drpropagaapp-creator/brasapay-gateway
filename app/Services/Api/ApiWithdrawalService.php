@@ -5,6 +5,7 @@ namespace App\Services\Api;
 use App\Jobs\ProcessWithdrawalPayoutJob;
 use App\Models\User;
 use App\Models\Withdrawal;
+use App\Services\EffectiveMerchantFees;
 use App\Services\MerchantOperationalGuard;
 use App\Services\MerchantWithdrawalService;
 use App\Services\Payout\PayoutDestinationValidator;
@@ -49,7 +50,18 @@ class ApiWithdrawalService
             ]);
         }
 
-        $withdrawal = MerchantWithdrawalService::requestWithdrawal($owner, $amount, $bucket, $notes);
+        // Saque via API: `amount` é o valor que o destinatário recebe no PIX. A taxa de saque é somada
+        // e debitada do saldo do seller (total debitado = amount + taxa).
+        $tenantId = (int) ($owner->tenant_id ?? $owner->id);
+        $amount = round($amount, 2);
+        $gross = EffectiveMerchantFees::minimumWithdrawalGrossForTargetNet($tenantId, $amount);
+        if ($gross === null) {
+            throw ValidationException::withMessages([
+                'amount' => 'Não foi possível calcular a taxa de saque para este valor.',
+            ]);
+        }
+
+        $withdrawal = MerchantWithdrawalService::requestWithdrawal($owner, max($gross, $amount), $bucket, $notes, $amount);
 
         WithdrawalPayoutDestination::attach($withdrawal, [
             'pix_key' => $validatedDestination['pix_key'],
