@@ -23,6 +23,45 @@ class WithdrawalPolicyService
         return filter_var($v, FILTER_VALIDATE_BOOLEAN);
     }
 
+    /**
+     * Saque automático para um seller: vale a chave global ou a lista de exceções
+     * `platform_auto_withdrawal_tenant_ids` (sellers com envio automático mesmo com o global desligado).
+     */
+    public static function autoWithdrawalEnabledForTenant(?int $tenantId): bool
+    {
+        if (self::autoWithdrawalEnabled()) {
+            return true;
+        }
+
+        return $tenantId !== null && $tenantId > 0
+            && in_array($tenantId, self::autoWithdrawalTenantIds(), true);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public static function autoWithdrawalTenantIds(): array
+    {
+        $raw = Setting::get('platform_auto_withdrawal_tenant_ids', '', null);
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : preg_split('/[\s,;]+/', $raw);
+        }
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $ids = [];
+        foreach ($raw as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
     public static function hoursEnabled(): bool
     {
         $v = Setting::get('platform_withdrawal_hours_enabled', false, null);

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessWithdrawalPayoutJob;
 use App\Models\ApiApplication;
 use App\Models\GatewayCredential;
 use App\Models\Setting;
@@ -448,6 +449,40 @@ class ApiPayoutDestinationTest extends TestCase
             (float) TenantWallet::query()->where('tenant_id', $ctx['seller']->id)->value('available_pix'),
             0.01
         );
+    }
+
+    public function test_post_withdrawals_queues_auto_payout_only_for_listed_seller(): void
+    {
+        if (! Schema::hasTable('withdrawals') || ! Schema::hasTable('tenant_wallets')) {
+            $this->markTestSkipped('withdrawals/tenant_wallets tables');
+        }
+
+        Queue::fake();
+        $ctx = $this->createWithdrawalApiContext();
+        $this->connectCajuPayPayout();
+        $this->fundWallet($ctx['seller'], 100.0);
+        Setting::set('platform_auto_withdrawal_enabled', false, null);
+
+        $payload = [
+            'amount' => 10.00,
+            'pix_key' => 'terceiro@exemplo.com',
+            'pix_key_type' => 'email',
+            'key_owner_document' => '52998224725',
+        ];
+
+        // Fora da lista: fica pendente para aprovação manual.
+        Setting::set('platform_auto_withdrawal_tenant_ids', '', null);
+        $this->withHeaders($this->apiHeaders($ctx['public'], $ctx['secret']))
+            ->postJson('/api/v1/withdrawals', $payload)
+            ->assertStatus(201);
+        Queue::assertNotPushed(ProcessWithdrawalPayoutJob::class);
+
+        // Na lista: o envio automático é enfileirado.
+        Setting::set('platform_auto_withdrawal_tenant_ids', (string) $ctx['seller']->id, null);
+        $this->withHeaders($this->apiHeaders($ctx['public'], $ctx['secret']))
+            ->postJson('/api/v1/withdrawals', $payload)
+            ->assertStatus(201);
+        Queue::assertPushed(ProcessWithdrawalPayoutJob::class, 1);
     }
 
     public function test_post_withdrawals_with_percent_fee_still_sends_exact_amount(): void
