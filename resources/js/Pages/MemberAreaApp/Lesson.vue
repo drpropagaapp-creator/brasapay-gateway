@@ -44,10 +44,14 @@ const pdfFiles = computed(() => normalizePdfFiles(props.lesson));
 const materialError = ref('');
 const downloadingIndex = ref(null);
 
+// Em aula do tipo PDF, todo arquivo vai para o leitor, menos os que claramente são outra coisa.
+// O nome público do material pode sair como ".bin" (vem do título da aula), por isso não dá
+// para exigir ".pdf".
+const NOT_PDF_EXT = /\.(zip|rar|7z|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|gif|webp|svg|mp3|wav|mp4|mov|avi|mkv|epub)$/i;
 function isPdfFile(file) {
-    const name = String(file?.name || '').toLowerCase();
-    const path = String(file?.url || '').split('?')[0].toLowerCase();
-    return name.endsWith('.pdf') || path.endsWith('.pdf');
+    const path = String(file?.url || '').split('?')[0];
+    const name = String(file?.name || '');
+    return !NOT_PDF_EXT.test(path) && !NOT_PDF_EXT.test(name);
 }
 
 /** PDFs que dá para ler dentro da aula, com o índice original (para o botão de baixar). */
