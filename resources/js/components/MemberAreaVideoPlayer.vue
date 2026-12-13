@@ -1479,9 +1479,14 @@ function onContextMenu(e) {
             <media-provider>
                 <media-poster v-if="posterUrl" class="vds-poster" :src="posterUrl" alt="" />
             </media-provider>
+            <!--
+                Listas e objetos vão como propriedade (.prop). Com o nome em kebab-case o Vue grava
+                atributo de texto ("0.5,0.75,..."), o vidstack tenta ler como JSON, dá erro e os
+                controles (play, tempo, volume) não aparecem nos vídeos MP4.
+            -->
             <media-video-layout
-                :translations="vidstackLayoutTranslations"
-                :playback-rates="vidstackPlaybackRates"
+                :translations.prop="vidstackLayoutTranslations"
+                :playbackRates.prop="vidstackPlaybackRates"
                 :seek-buttons="true"
                 :seek-step="UNIFIED_SEEK_STEP_SEC"
             >
