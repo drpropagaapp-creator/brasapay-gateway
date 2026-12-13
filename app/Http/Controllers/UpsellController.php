@@ -118,6 +118,27 @@ class UpsellController extends Controller
         return $data;
     }
 
+    /** Checkout do produto do upsell já preenchido com os dados do comprador e o rastreio da compra original. */
+    private function upsellCheckoutUrl(Order $order, ?ProductOffer $offer, string $checkoutSlug, array $inheritedTracking): string
+    {
+        $user = $order->user;
+        $params = [
+            'offer_id' => $offer?->id,
+            'email' => $order->email,
+            'name' => $user ? $user->name : '',
+            'phone' => $order->phone,
+            'cpf' => $order->cpf,
+        ];
+        foreach (CheckoutSession::TRACKING_FIELD_KEYS as $trackingKey) {
+            $trackingValue = $inheritedTracking[$trackingKey] ?? null;
+            if (is_string($trackingValue) && $trackingValue !== '') {
+                $params[$trackingKey] = $trackingValue;
+            }
+        }
+
+        return route('checkout.show', ['slug' => $checkoutSlug]).'?'.http_build_query(array_filter($params));
+    }
+
     private function redirectToThankYou(Order $order): RedirectResponse
     {
         return redirect()->away($this->getThankYouUrl($order));
@@ -502,6 +523,9 @@ class UpsellController extends Controller
 
         $firstRedirectUrl = null;
         $gateway = $data['gateway'] ?? 'pix';
+        // O token guarda o slug do gateway (ex.: "cajupay"), não o método. Quem pagou no PIX
+        // recebe o PIX do upsell na hora; se gerar falhar, cai no checkout preenchido.
+        $pixDirect = $gateway === 'pix' || strtolower((string) ($order->payment_method ?? '')) === 'pix';
 
         foreach ($items as $one) {
             $productId = isset($one['product_id']) ? trim((string) $one['product_id']) : '';
@@ -564,7 +588,7 @@ class UpsellController extends Controller
                 continue;
             }
 
-            if ($gateway === 'pix') {
+            if ($pixDirect) {
                 try {
                     $paymentService = app(PaymentService::class);
                     $user = $order->user;
@@ -599,28 +623,13 @@ class UpsellController extends Controller
                     ]);
                     $firstRedirectUrl = route('checkout.pix', ['token' => $pixToken]);
                 } catch (\Throwable $e) {
+                    report($e);
+                    $newOrder->orderItems()->delete();
                     $newOrder->delete();
-                    if ($request->expectsJson()) {
-                        return ['success' => false, 'message' => $e->getMessage() ?: 'Não foi possível gerar o PIX.', 'redirect_url' => null];
-                    }
-                    return $this->redirectToThankYou($order)->with('error', $e->getMessage() ?: 'Não foi possível gerar o PIX.');
+                    $firstRedirectUrl = $this->upsellCheckoutUrl($order, $offer, $checkoutSlug, $inheritedTracking);
                 }
             } else {
-                $user = $order->user;
-                $params = [
-                    'offer_id' => $offer?->id,
-                    'email' => $order->email,
-                    'name' => $user ? $user->name : '',
-                    'phone' => $order->phone,
-                    'cpf' => $order->cpf,
-                ];
-                foreach (CheckoutSession::TRACKING_FIELD_KEYS as $trackingKey) {
-                    $trackingValue = $inheritedTracking[$trackingKey] ?? null;
-                    if (is_string($trackingValue) && $trackingValue !== '') {
-                        $params[$trackingKey] = $trackingValue;
-                    }
-                }
-                $firstRedirectUrl = route('checkout.show', ['slug' => $checkoutSlug]) . '?' . http_build_query(array_filter($params));
+                $firstRedirectUrl = $this->upsellCheckoutUrl($order, $offer, $checkoutSlug, $inheritedTracking);
             }
         }
 

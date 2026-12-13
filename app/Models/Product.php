@@ -363,6 +363,7 @@ class Product extends Model
                     'background_color' => '#f3f4f6',
                     'background_image' => null,
                     'show_product_just_bought' => true,
+                    'custom_html' => null,
                 ],
                 'appearance' => [
                     'title' => 'Quer levar isso também?',

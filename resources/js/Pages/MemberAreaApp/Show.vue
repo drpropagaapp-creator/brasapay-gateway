@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import MemberAreaAppLayout from '@/Layouts/MemberAreaAppLayout.vue';
@@ -58,6 +58,28 @@ const { href } = useMemberAreaHref(props.slug, props.base_url);
 function productCardNeedsPurchase(mod) {
     return !mod.has_access && mod.access_type === 'paid';
 }
+
+/**
+ * Seções de "outros produtos" mostram em linhas separadas o que o aluno já tem
+ * ("Seus produtos extras") e o que ainda pode comprar (com o título da seção, ex.
+ * "Produtos para você adquirir"). Assim quem comprou o order bump vê o produto liberado,
+ * e quem não comprou vê a oferta.
+ */
+const displaySections = computed(() => props.sections.flatMap((section) => {
+    if ((section.section_type ?? 'courses') !== 'products' || !Array.isArray(section.modules)) {
+        return [section];
+    }
+    const owned = section.modules.filter((mod) => !productCardNeedsPurchase(mod));
+    const toBuy = section.modules.filter((mod) => productCardNeedsPurchase(mod));
+    const rows = [];
+    if (owned.length) {
+        rows.push({ ...section, id: `${section.id}-owned`, title: 'Seus produtos extras', modules: owned });
+    }
+    if (toBuy.length) {
+        rows.push({ ...section, modules: toBuy });
+    }
+    return rows;
+}));
 
 function productCardHref(mod) {
     if (productCardNeedsPurchase(mod)) {
@@ -207,7 +229,7 @@ function checkoutHref(item) {
         </section>
 
         <!-- Módulos por seção (conteúdo conforme tipo: cursos, outros produtos, links externos) -->
-        <section v-for="section in sections" :key="section.id" class="space-y-4">
+        <section v-for="section in displaySections" :key="section.id" class="space-y-4">
             <div class="flex items-center justify-between gap-2">
                 <h2 class="text-xl font-semibold">{{ section.title }}</h2>
                 <div v-if="carouselHasOverflow[section.id]" class="flex shrink-0 items-center gap-1">
