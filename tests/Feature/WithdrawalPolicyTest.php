@@ -45,6 +45,56 @@ class WithdrawalPolicyTest extends TestCase
         $this->assertSame('auto_withdrawal_disabled', $result['reason'] ?? null);
     }
 
+    public function test_auto_withdrawal_tenant_exception_list(): void
+    {
+        Setting::set('platform_auto_withdrawal_enabled', false, null);
+        Setting::set('platform_auto_withdrawal_tenant_ids', '1310, 42', null);
+
+        $this->assertSame([1310, 42], WithdrawalPolicyService::autoWithdrawalTenantIds());
+        $this->assertTrue(WithdrawalPolicyService::autoWithdrawalEnabledForTenant(1310));
+        $this->assertTrue(WithdrawalPolicyService::autoWithdrawalEnabledForTenant(42));
+        $this->assertFalse(WithdrawalPolicyService::autoWithdrawalEnabledForTenant(7));
+        $this->assertFalse(WithdrawalPolicyService::autoWithdrawalEnabledForTenant(null));
+
+        Setting::set('platform_auto_withdrawal_enabled', true, null);
+        $this->assertTrue(WithdrawalPolicyService::autoWithdrawalEnabledForTenant(7));
+    }
+
+    public function test_auto_payout_runs_for_tenant_in_exception_list_when_global_off(): void
+    {
+        if (! Schema::hasTable('withdrawals')) {
+            $this->markTestSkipped('withdrawals table');
+        }
+
+        Setting::set('platform_auto_withdrawal_enabled', false, null);
+
+        $seller = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $seller->forceFill(['tenant_id' => $seller->id])->save();
+        $other = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $other->forceFill(['tenant_id' => $other->id])->save();
+
+        Setting::set('platform_auto_withdrawal_tenant_ids', (string) $seller->id, null);
+
+        $make = fn (User $u) => Withdrawal::query()->create([
+            'tenant_id' => $u->id,
+            'user_id' => $u->id,
+            'amount' => 50,
+            'fee_amount' => 0,
+            'net_amount' => 50,
+            'bucket' => 'pix',
+            'status' => 'pending',
+            'currency' => 'BRL',
+        ]);
+
+        $service = app(WithdrawalAutoPayoutService::class);
+
+        $listed = $service->attemptAutoPayout($make($seller));
+        $this->assertNotSame('auto_withdrawal_disabled', $listed['reason'] ?? null);
+
+        $notListed = $service->attemptAutoPayout($make($other));
+        $this->assertSame('auto_withdrawal_disabled', $notListed['reason'] ?? null);
+    }
+
     public function test_withdrawal_hours_block_outside_window(): void
     {
         Setting::set('platform_withdrawal_hours_enabled', true, null);

@@ -41,7 +41,7 @@ class WithdrawalAutoPayoutService
      */
     public function attemptAutoPayout(Withdrawal $withdrawal): array
     {
-        if (! WithdrawalPolicyService::autoWithdrawalEnabled()) {
+        if (! WithdrawalPolicyService::autoWithdrawalEnabledForTenant((int) $withdrawal->tenant_id)) {
             return ['ok' => false, 'skipped' => true, 'reason' => 'auto_withdrawal_disabled'];
         }
 

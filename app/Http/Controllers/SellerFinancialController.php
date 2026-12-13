@@ -478,7 +478,7 @@ class SellerFinancialController extends Controller
             $validated['notes'] ?? null
         );
 
-        if (PlatformPayoutGateway::isEnabled() && \App\Services\Withdrawal\WithdrawalPolicyService::autoWithdrawalEnabled()) {
+        if (PlatformPayoutGateway::isEnabled() && \App\Services\Withdrawal\WithdrawalPolicyService::autoWithdrawalEnabledForTenant((int) $withdrawal->tenant_id)) {
             $auto = app(WithdrawalAutoPayoutService::class)->attemptAutoPayout($withdrawal);
 
             if (($auto['ok'] ?? false) === true) {

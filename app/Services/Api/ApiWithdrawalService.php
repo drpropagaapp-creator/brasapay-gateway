@@ -78,7 +78,7 @@ class ApiWithdrawalService
 
         $this->webhookService->dispatchForWithdrawal($withdrawal->fresh(), 'withdrawal.created');
 
-        if (WithdrawalPolicyService::autoWithdrawalEnabled()) {
+        if (WithdrawalPolicyService::autoWithdrawalEnabledForTenant((int) $withdrawal->tenant_id)) {
             ProcessWithdrawalPayoutJob::dispatch($withdrawal->id);
         }
 
