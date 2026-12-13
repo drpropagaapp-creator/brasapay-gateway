@@ -27,6 +27,24 @@ class WithdrawalPayoutDestination
     }
 
     /**
+     * Monta o payout_meta de sucesso preservando o destino do saque (chave enviada pela API),
+     * para que o comprovante e a auditoria continuem mostrando para onde o dinheiro foi.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    public static function withSnapshot(Withdrawal $withdrawal, array $fields): array
+    {
+        $meta = is_array($withdrawal->payout_meta) ? $withdrawal->payout_meta : [];
+        $out = array_filter($fields, fn ($v) => $v !== null && $v !== '' && $v !== false);
+        if (is_array($meta['destination_snapshot'] ?? null)) {
+            $out['destination_snapshot'] = $meta['destination_snapshot'];
+        }
+
+        return $out;
+    }
+
+    /**
      * @return array{pix_key: string, pix_key_type: string, key_owner_document: string}|null
      */
     public static function fromWithdrawal(Withdrawal $withdrawal): ?array

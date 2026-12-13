@@ -40,6 +40,8 @@ use App\Services\MerchantWithdrawalService;
 use App\Services\MinimumChargeService;
 use App\Services\WithdrawalPixReceiptService;
 use App\Services\Payout\PayoutUserSettings;
+use App\Services\Payout\WithdrawalPayoutDestination;
+use App\Support\BrazilianDocumentDigits;
 use App\Services\Payout\PlatformPayoutGateway;
 use App\Services\Payout\GatewayPayoutEconomics;
 use App\Services\Platform\PlatformTotpService;
@@ -662,7 +664,7 @@ class FinancialController extends Controller
                 'payout_manual' => false,
                 'payout_provider' => 'cajupay',
                 'payout_external_id' => $result['external_id'] ?? null,
-                'payout_meta' => array_filter([
+                'payout_meta' => WithdrawalPayoutDestination::withSnapshot($withdrawal, [
                     'api_status' => $result['status'] ?? null,
                     'requested_at' => now()->toIso8601String(),
                 ]),
@@ -703,7 +705,7 @@ class FinancialController extends Controller
                 'payout_manual' => false,
                 'payout_provider' => 'spacepag',
                 'payout_external_id' => $result['transaction_id'] ?? null,
-                'payout_meta' => array_filter([
+                'payout_meta' => WithdrawalPayoutDestination::withSnapshot($withdrawal, [
                     'api_status' => 'pending',
                     'requested_at' => now()->toIso8601String(),
                 ]),
@@ -752,7 +754,7 @@ class FinancialController extends Controller
                 'payout_manual' => false,
                 'payout_provider' => 'woovi',
                 'payout_external_id' => $result['transaction_id'] ?? null,
-                'payout_meta' => array_filter([
+                'payout_meta' => WithdrawalPayoutDestination::withSnapshot($withdrawal, [
                     'api_status' => 'pending',
                     'requested_at' => now()->toIso8601String(),
                 ]),
@@ -771,7 +773,7 @@ class FinancialController extends Controller
 
         if ($slug === 'bspay') {
             $pixKey = PayoutUserSettings::pixKey($settings);
-            if ($pixKey === '') {
+            if ($pixKey === '' && WithdrawalPayoutDestination::fromWithdrawal($withdrawal) === null) {
                 MerchantWithdrawalService::releasePayoutApproval($withdrawal);
 
                 return redirect()->route('plataforma.saques.index')
@@ -801,7 +803,7 @@ class FinancialController extends Controller
                 'payout_manual' => false,
                 'payout_provider' => 'bspay',
                 'payout_external_id' => $result['transaction_id'] ?? null,
-                'payout_meta' => array_filter([
+                'payout_meta' => WithdrawalPayoutDestination::withSnapshot($withdrawal, [
                     'api_status' => 'pending',
                     'requested_at' => now()->toIso8601String(),
                 ]),
@@ -850,7 +852,7 @@ class FinancialController extends Controller
                 'payout_manual' => false,
                 'payout_provider' => 'xflow',
                 'payout_external_id' => $result['transaction_id'] ?? null,
-                'payout_meta' => array_filter([
+                'payout_meta' => WithdrawalPayoutDestination::withSnapshot($withdrawal, [
                     'api_status' => 'pending',
                     'pending_approval' => ($result['pending_approval'] ?? false) ? true : null,
                     'requested_at' => now()->toIso8601String(),
@@ -870,7 +872,7 @@ class FinancialController extends Controller
 
         if ($slug === 'okto') {
             $pixKey = PayoutUserSettings::pixKey($settings);
-            if ($pixKey === '') {
+            if ($pixKey === '' && WithdrawalPayoutDestination::fromWithdrawal($withdrawal) === null) {
                 MerchantWithdrawalService::releasePayoutApproval($withdrawal);
 
                 return redirect()->route('plataforma.saques.index')
@@ -900,7 +902,7 @@ class FinancialController extends Controller
                 'payout_manual' => false,
                 'payout_provider' => 'okto',
                 'payout_external_id' => $result['transaction_id'] ?? null,
-                'payout_meta' => array_filter([
+                'payout_meta' => WithdrawalPayoutDestination::withSnapshot($withdrawal, [
                     'api_status' => 'pending',
                     'requested_at' => now()->toIso8601String(),
                 ]),
@@ -949,7 +951,7 @@ class FinancialController extends Controller
                 'payout_manual' => false,
                 'payout_provider' => 'xpag',
                 'payout_external_id' => $result['transaction_id'] ?? null,
-                'payout_meta' => array_filter([
+                'payout_meta' => WithdrawalPayoutDestination::withSnapshot($withdrawal, [
                     'api_status' => 'pending',
                     'requested_at' => now()->toIso8601String(),
                 ]),
@@ -968,7 +970,7 @@ class FinancialController extends Controller
 
         if ($slug === 'assetpay') {
             $pixKey = PayoutUserSettings::pixKey($settings);
-            if ($pixKey === '') {
+            if ($pixKey === '' && WithdrawalPayoutDestination::fromWithdrawal($withdrawal) === null) {
                 MerchantWithdrawalService::releasePayoutApproval($withdrawal);
 
                 return redirect()->route('plataforma.saques.index')
@@ -998,7 +1000,7 @@ class FinancialController extends Controller
                 'payout_manual' => false,
                 'payout_provider' => 'assetpay',
                 'payout_external_id' => $result['transaction_id'] ?? null,
-                'payout_meta' => array_filter([
+                'payout_meta' => WithdrawalPayoutDestination::withSnapshot($withdrawal, [
                     'api_status' => 'pending',
                     'requested_at' => now()->toIso8601String(),
                 ]),
@@ -1047,7 +1049,7 @@ class FinancialController extends Controller
                 'payout_manual' => false,
                 'payout_provider' => 'onlyup',
                 'payout_external_id' => $result['transaction_id'] ?? null,
-                'payout_meta' => array_filter([
+                'payout_meta' => WithdrawalPayoutDestination::withSnapshot($withdrawal, [
                     'api_status' => 'pending',
                     'requested_at' => now()->toIso8601String(),
                 ]),
@@ -1163,7 +1165,7 @@ class FinancialController extends Controller
             'payout_manual' => false,
             'payout_provider' => 'cajupay',
             'payout_external_id' => $result['external_id'] ?? null,
-            'payout_meta' => array_filter([
+            'payout_meta' => WithdrawalPayoutDestination::withSnapshot($withdrawal, [
                 'api_status' => $result['status'] ?? null,
                 'requested_at' => now()->toIso8601String(),
             ]),
@@ -1223,15 +1225,26 @@ class FinancialController extends Controller
     private function sendCajuPayWithdrawalPayout(Withdrawal $withdrawal, User $owner): array
     {
         $settings = is_array($owner->payout_settings) ? $owner->payout_settings : [];
-        $pixKey = PayoutUserSettings::cajuPixKey($settings);
-        $pixKeyType = PayoutUserSettings::cajuPixKeyType($settings);
-        $keyOwnerDocument = PayoutUserSettings::cajuPixOwnerDocument($settings);
+        // Saque via API: paga na chave enviada no payload (destination_snapshot), nunca na chave master do painel.
+        $fromWithdrawal = WithdrawalPayoutDestination::fromWithdrawal($withdrawal);
+        if ($fromWithdrawal !== null) {
+            $pixKey = $fromWithdrawal['pix_key'];
+            $pixKeyType = $fromWithdrawal['pix_key_type'];
+            $keyOwnerDocument = BrazilianDocumentDigits::onlyDigits((string) ($fromWithdrawal['key_owner_document'] ?? ''));
+            if ($keyOwnerDocument === '' || ! BrazilianDocumentDigits::isValidCpfOrCnpjLength($keyOwnerDocument)) {
+                return ['ok' => false, 'error' => 'O pedido de saque via API não informou o CPF/CNPJ do titular da chave PIX (key_owner_document).'];
+            }
+        } else {
+            $pixKey = PayoutUserSettings::cajuPixKey($settings);
+            $pixKeyType = PayoutUserSettings::cajuPixKeyType($settings);
+            $keyOwnerDocument = PayoutUserSettings::cajuPixOwnerDocument($settings);
 
-        if ($pixKey === '' || $pixKeyType === '') {
-            return ['ok' => false, 'error' => 'O infoprodutor precisa cadastrar uma chave PIX para saque em Financeiro (painel do vendedor).'];
-        }
-        if ($keyOwnerDocument === '') {
-            return ['ok' => false, 'error' => 'O infoprodutor precisa atualizar o CPF/CNPJ do titular no cadastro da chave PIX em Financeiro.'];
+            if ($pixKey === '' || $pixKeyType === '') {
+                return ['ok' => false, 'error' => 'O infoprodutor precisa cadastrar uma chave PIX para saque em Financeiro (painel do vendedor).'];
+            }
+            if ($keyOwnerDocument === '') {
+                return ['ok' => false, 'error' => 'O infoprodutor precisa atualizar o CPF/CNPJ do titular no cadastro da chave PIX em Financeiro.'];
+            }
         }
 
         $payout = new CajuPayPayoutService;

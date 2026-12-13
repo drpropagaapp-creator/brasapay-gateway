@@ -283,6 +283,25 @@ class WithdrawalPixReceiptService
     /**
      * @return array<string, mixed>
      */
+    /**
+     * Chave PIX enviada no payload do saque via API (é para ela que o pagamento vai).
+     *
+     * @return array{pix_key: string, pix_key_type: string, key_owner_document: string}|null
+     */
+    private function apiDestinationForList(Withdrawal $w): ?array
+    {
+        $dest = \App\Services\Payout\WithdrawalPayoutDestination::fromWithdrawal($w);
+        if ($dest === null) {
+            return null;
+        }
+        $doc = BrazilianDocumentDigits::onlyDigits($dest['key_owner_document'] ?? '');
+        $dest['key_owner_document'] = strlen($doc) === 11
+            ? substr($doc, 0, 3).'.***.***-'.substr($doc, 9, 2)
+            : (strlen($doc) === 14 ? substr($doc, 0, 2).'.***.***/****-'.substr($doc, 12, 2) : '');
+
+        return $dest;
+    }
+
     public function mapWithdrawalListItem(Withdrawal $w): array
     {
         return [
@@ -311,6 +330,7 @@ class WithdrawalPixReceiptService
             'reconcile_exhausted' => is_array($w->payout_meta) ? (bool) ($w->payout_meta['reconcile_exhausted'] ?? false) : false,
             'api_application_id' => $w->api_application_id,
             'api_application_name' => $w->apiApplication?->name,
+            'payout_destination' => $this->apiDestinationForList($w),
             'can_download_receipt' => $this->isAvailable($w),
         ];
     }
