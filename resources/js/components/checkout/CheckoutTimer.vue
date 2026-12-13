@@ -12,8 +12,19 @@ const props = defineProps({
 const enabled = computed(() => props.config?.enabled === true);
 const text = computed(() => props.config?.text || props.t('checkout.timer_text'));
 const minutes = computed(() => Math.max(1, parseInt(props.config?.minutes, 10) || 15));
-const bgColor = computed(() => '#151718');
-const textColor = computed(() => '#E1FB4D');
+// Cores do Builder. Preto/branco é o padrão antigo do config: nesse caso (ou sem cor) fica o visual da marca.
+const DEFAULT_BG = '#000000';
+const DEFAULT_TEXT = '#ffffff';
+const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v.trim());
+const customColors = computed(() => {
+    const bg = props.config?.background_color;
+    const fg = props.config?.text_color;
+    const bgCustom = isHex(bg) && bg.trim().toLowerCase() !== DEFAULT_BG;
+    const fgCustom = isHex(fg) && fg.trim().toLowerCase() !== DEFAULT_TEXT;
+    return bgCustom || fgCustom;
+});
+const bgColor = computed(() => (customColors.value && isHex(props.config?.background_color) ? props.config.background_color.trim() : '#151718'));
+const textColor = computed(() => (customColors.value && isHex(props.config?.text_color) ? props.config.text_color.trim() : '#E1FB4D'));
 const sticky = computed(() => props.config?.sticky !== false);
 
 const display = ref(`${minutes.value}:00`);
