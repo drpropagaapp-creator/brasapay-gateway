@@ -198,7 +198,7 @@ export const payoutDestinationKeyTypeRules = [
 ];
 
 export const withdrawalRequestFields = [
-    { field: 'amount', type: 'number', required: 'Sim', desc: 'Valor bruto do saque em reais' },
+    { field: 'amount', type: 'number', required: 'Sim', desc: 'Valor que o destinatário recebe via PIX, em reais. A taxa de saque é somada e debitada do saldo (total debitado = amount + taxa)' },
     { field: 'pix_key', type: 'string', required: 'Sim', desc: 'Chave PIX de recebimento deste saque (gravada na transação; não altera a chave master)' },
     {
         field: 'pix_key_type',
@@ -220,9 +220,9 @@ export const withdrawalRequestFields = [
 export const withdrawalResponseFields = [
     { field: 'withdrawal_id', type: 'integer', required: 'Sim', desc: 'ID do saque' },
     { field: 'status', type: 'string', required: 'Sim', desc: 'pending, processing, paid, failed, rejected' },
-    { field: 'amount', type: 'number', required: 'Sim', desc: 'Valor bruto solicitado' },
+    { field: 'amount', type: 'number', required: 'Sim', desc: 'Total debitado do saldo (valor enviado + taxa)' },
     { field: 'fee_amount', type: 'number', required: 'Sim', desc: 'Taxa de saque' },
-    { field: 'net_amount', type: 'number', required: 'Sim', desc: 'Valor líquido enviado via PIX' },
+    { field: 'net_amount', type: 'number', required: 'Sim', desc: 'Valor enviado via PIX ao destinatário (igual ao amount do pedido)' },
     { field: 'bucket', type: 'string', required: 'Sim', desc: 'Carteira de origem' },
     { field: 'pix_key_type', type: 'string', required: 'Não', desc: 'Tipo da chave PIX gravada neste saque' },
     { field: 'pix_key_masked', type: 'string', required: 'Não', desc: 'Chave PIX mascarada gravada neste saque' },

@@ -75,9 +75,11 @@ class MerchantWithdrawalService
     /**
      * Valor solicitado é o bruto debitado da carteira; a taxa incide sobre esse valor.
      *
+     * @param  float|null  $netOverride  Valor exato a enviar ao destinatário (saque via API: valor cheio; a taxa já está somada em $amount).
+     *
      * @throws ValidationException
      */
-    public static function requestWithdrawal(User $user, float $amount, string $bucket, ?string $notes = null): Withdrawal
+    public static function requestWithdrawal(User $user, float $amount, string $bucket, ?string $notes = null, ?float $netOverride = null): Withdrawal
     {
         MerchantOperationalGuard::assertCanRequestWithdrawal($user);
 
@@ -99,6 +101,14 @@ class MerchantWithdrawalService
         }
 
         $feeCalc = EffectiveMerchantFees::calculateWithdrawalFee($tenantId, $amount);
+        if ($netOverride !== null) {
+            $netOverride = round($netOverride, 2);
+            $feeCalc = [
+                'fee' => round(max(0, $amount - $netOverride), 2),
+                'net' => $netOverride,
+                'gross' => $amount,
+            ];
+        }
         if ($feeCalc['net'] <= 0) {
             throw ValidationException::withMessages(['amount' => 'O valor líquido após taxas deve ser maior que zero.']);
         }

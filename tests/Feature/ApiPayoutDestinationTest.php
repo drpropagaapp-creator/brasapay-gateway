@@ -35,6 +35,9 @@ class ApiPayoutDestinationTest extends TestCase
             'kyc_status' => User::KYC_APPROVED,
             'account_status' => 'approved',
         ])->save();
+        if (Schema::hasColumn('users', 'kyc_requirements_version')) {
+            $seller->forceFill(['kyc_requirements_version' => \App\Support\KycRequiredDocuments::VERSION_CURRENT])->save();
+        }
 
         $public = ApiApplication::generatePublicKey();
         $secret = ApiApplication::generateSecretKey();
@@ -409,5 +412,110 @@ class ApiPayoutDestinationTest extends TestCase
             ->assertJsonValidationErrors(['pix_key']);
 
         $this->assertDatabaseCount('withdrawals', 0);
+    }
+    public function test_post_withdrawals_sends_full_amount_and_charges_fee_on_seller_balance(): void
+    {
+        if (! Schema::hasTable('withdrawals') || ! Schema::hasTable('tenant_wallets')) {
+            $this->markTestSkipped('withdrawals/tenant_wallets tables');
+        }
+
+        Queue::fake();
+        $ctx = $this->createWithdrawalApiContext();
+        $this->connectCajuPayPayout();
+        Setting::set('merchant_fee_rules', [
+            'pix' => ['percent' => 0, 'fixed' => 0],
+            'card' => ['percent' => 0, 'fixed' => 0],
+            'boleto' => ['percent' => 0, 'fixed' => 0],
+            'withdrawal' => ['percent' => 0, 'fixed' => 1],
+        ], null);
+        $this->fundWallet($ctx['seller'], 100.0);
+
+        $resp = $this->withHeaders($this->apiHeaders($ctx['public'], $ctx['secret']))
+            ->postJson('/api/v1/withdrawals', [
+                'amount' => 20.00,
+                'pix_key' => 'terceiro@exemplo.com',
+                'pix_key_type' => 'email',
+                'key_owner_document' => '52998224725',
+            ]);
+
+        // Destinatário recebe R$ 20 cheios; a taxa de R$ 1 sai do saldo do seller (debita R$ 21).
+        $resp->assertStatus(201)
+            ->assertJsonPath('net_amount', 20)
+            ->assertJsonPath('fee_amount', 1)
+            ->assertJsonPath('amount', 21);
+        $this->assertEqualsWithDelta(
+            79.0,
+            (float) TenantWallet::query()->where('tenant_id', $ctx['seller']->id)->value('available_pix'),
+            0.01
+        );
+    }
+
+    public function test_post_withdrawals_with_percent_fee_still_sends_exact_amount(): void
+    {
+        if (! Schema::hasTable('withdrawals') || ! Schema::hasTable('tenant_wallets')) {
+            $this->markTestSkipped('withdrawals/tenant_wallets tables');
+        }
+
+        Queue::fake();
+        $ctx = $this->createWithdrawalApiContext();
+        $this->connectCajuPayPayout();
+        Setting::set('merchant_fee_rules', [
+            'pix' => ['percent' => 0, 'fixed' => 0],
+            'card' => ['percent' => 0, 'fixed' => 0],
+            'boleto' => ['percent' => 0, 'fixed' => 0],
+            'withdrawal' => ['percent' => 1.5, 'fixed' => 2.5],
+        ], null);
+        $this->fundWallet($ctx['seller'], 1000.0);
+
+        $this->withHeaders($this->apiHeaders($ctx['public'], $ctx['secret']))
+            ->postJson('/api/v1/withdrawals', [
+                'amount' => 333.33,
+                'pix_key' => 'terceiro@exemplo.com',
+                'pix_key_type' => 'email',
+                'key_owner_document' => '52998224725',
+            ])->assertStatus(201)->assertJsonPath('net_amount', 333.33);
+
+        $w = Withdrawal::query()->where('tenant_id', $ctx['seller']->id)->latest('id')->first();
+        $this->assertEqualsWithDelta(333.33, (float) $w->net_amount, 0.001);
+        $this->assertEqualsWithDelta((float) $w->amount - 333.33, (float) $w->fee_amount, 0.001);
+        $this->assertGreaterThan(0, (float) $w->fee_amount);
+        $this->assertEqualsWithDelta(
+            1000.0 - (float) $w->amount,
+            (float) TenantWallet::query()->where('tenant_id', $ctx['seller']->id)->value('available_pix'),
+            0.01
+        );
+    }
+
+    public function test_post_withdrawals_rejects_when_balance_does_not_cover_amount_plus_fee(): void
+    {
+        if (! Schema::hasTable('withdrawals') || ! Schema::hasTable('tenant_wallets')) {
+            $this->markTestSkipped('withdrawals/tenant_wallets tables');
+        }
+
+        Queue::fake();
+        $ctx = $this->createWithdrawalApiContext();
+        $this->connectCajuPayPayout();
+        Setting::set('merchant_fee_rules', [
+            'pix' => ['percent' => 0, 'fixed' => 0],
+            'card' => ['percent' => 0, 'fixed' => 0],
+            'boleto' => ['percent' => 0, 'fixed' => 0],
+            'withdrawal' => ['percent' => 0, 'fixed' => 1],
+        ], null);
+        $this->fundWallet($ctx['seller'], 20.0);
+
+        $this->withHeaders($this->apiHeaders($ctx['public'], $ctx['secret']))
+            ->postJson('/api/v1/withdrawals', [
+                'amount' => 20.00,
+                'pix_key' => 'terceiro@exemplo.com',
+                'pix_key_type' => 'email',
+                'key_owner_document' => '52998224725',
+            ])->assertStatus(422);
+
+        $this->assertDatabaseCount('withdrawals', 0);
+        $this->assertEqualsWithDelta(
+            20.0,
+            (float) TenantWallet::query()->where('tenant_id', $ctx['seller']->id)->value('available_pix'),
+            0.01
+        );
     }
 }
