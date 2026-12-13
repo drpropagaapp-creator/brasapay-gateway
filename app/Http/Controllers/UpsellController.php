@@ -286,6 +286,36 @@ class UpsellController extends Controller
      * @param  array<int, array{product_id: string|int, product_offer_id?: int, title_override?: string, description?: string, image_url?: string, video_url?: string}>  $products
      * @return array<int, array{product_id: string, product_offer_id: int|null, name: string, price: float, price_formatted: string, image_url: string|null, checkout_slug: string, description: string|null, video_url: string|null}>
      */
+    /**
+     * Tira das ofertas os produtos que o comprador já tem: os liberados para ele
+     * (product_user) e os que vieram neste mesmo pedido (produto principal e order bumps).
+     * Evita oferecer de novo o que acabou de ser comprado, por exemplo quando o produto
+     * do upsell tem como upsell o produto de entrada.
+     *
+     * @param  array<int, array<string, mixed>>  $offers
+     * @return array<int, array<string, mixed>>
+     */
+    private function withoutOwnedProducts(array $offers, Order $order): array
+    {
+        if ($offers === []) {
+            return $offers;
+        }
+        $ids = array_values(array_unique(array_map(fn ($o) => (string) $o['product_id'], $offers)));
+        $owned = $order->orderItems()->whereIn('product_id', $ids)->pluck('product_id')->map(fn ($id) => (string) $id)->all();
+        if ($order->product_id !== null && in_array((string) $order->product_id, $ids, true)) {
+            $owned[] = (string) $order->product_id;
+        }
+        if ($order->user_id) {
+            $owned = array_merge($owned, DB::table('product_user')->where('user_id', $order->user_id)
+                ->whereIn('product_id', $ids)->pluck('product_id')->map(fn ($id) => (string) $id)->all());
+        }
+        if ($owned === []) {
+            return $offers;
+        }
+
+        return array_values(array_filter($offers, fn ($o) => ! in_array((string) $o['product_id'], $owned, true)));
+    }
+
     private function buildUpsellOffers(array $products): array
     {
         $out = [];
@@ -358,7 +388,7 @@ class UpsellController extends Controller
             return $this->redirectToThankYou($order);
         }
 
-        $offers = $this->buildUpsellOffers($upsell['products']);
+        $offers = $this->withoutOwnedProducts($this->buildUpsellOffers($upsell['products']), $order);
         if (empty($offers)) {
             return $this->redirectToThankYou($order);
         }
@@ -434,7 +464,7 @@ class UpsellController extends Controller
             'image_url' => $downsell['image_url'] ?? null,
             'video_url' => $downsell['video_url'] ?? null,
         ];
-        $offers = $this->buildUpsellOffers([$downsellProduct]);
+        $offers = $this->withoutOwnedProducts($this->buildUpsellOffers([$downsellProduct]), $order);
         if (empty($offers)) {
             return $this->redirectToThankYou($order);
         }
