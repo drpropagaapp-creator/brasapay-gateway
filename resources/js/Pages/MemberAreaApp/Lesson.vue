@@ -9,6 +9,7 @@ import { completeMemberLesson, useMemberAreaHref } from '@/composables/useMember
 import { downloadMemberMaterial, isProtectedPdf } from '@/composables/downloadMemberMaterial';
 import { useMemberAreaAdminPreview } from '@/composables/useMemberAreaAdminPreview';
 import MemberLessonRatingStars from '@/components/member-area/MemberLessonRatingStars.vue';
+import MemberPdfViewer from '@/components/member-area/MemberPdfViewer.vue';
 
 defineOptions({ layout: MemberAreaAppLayout });
 
@@ -42,6 +43,35 @@ function normalizePdfFiles(lesson) {
 const pdfFiles = computed(() => normalizePdfFiles(props.lesson));
 const materialError = ref('');
 const downloadingIndex = ref(null);
+
+function isPdfFile(file) {
+    const name = String(file?.name || '').toLowerCase();
+    const path = String(file?.url || '').split('?')[0].toLowerCase();
+    return name.endsWith('.pdf') || path.endsWith('.pdf');
+}
+
+/** PDFs que dá para ler dentro da aula, com o índice original (para o botão de baixar). */
+const viewablePdfs = computed(() => pdfFiles.value
+    .map((file, index) => ({ file, index }))
+    .filter(({ file }) => isPdfFile(file)));
+const viewerIndex = ref(0);
+const viewerItem = computed(() => viewablePdfs.value[viewerIndex.value] ?? viewablePdfs.value[0] ?? null);
+
+function downloadFromViewer() {
+    const item = viewerItem.value;
+    if (!item) return;
+    if (isProtectedPdf(props.lesson, item.file)) {
+        downloadProtectedPdf(item.file, item.index);
+        return;
+    }
+    const link = document.createElement('a');
+    link.href = item.file.url;
+    link.download = '';
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+}
 
 async function downloadProtectedPdf(file, index) {
     materialError.value = '';
@@ -155,6 +185,26 @@ function formatCommentDate(iso) {
             </template>
             <div v-else-if="lesson.type === 'link' && lesson.content_text" class="lesson-rich-text prose prose-invert max-w-none border-t border-zinc-700 p-6" v-html="renderLessonDescription(lesson.content_text)" />
             <template v-else-if="lesson.type === 'pdf' && pdfFiles.length">
+                <template v-if="viewerItem">
+                    <div v-if="viewablePdfs.length > 1" class="flex gap-2 overflow-x-auto border-b border-zinc-700 px-3 py-2">
+                        <button
+                            v-for="(item, vi) in viewablePdfs"
+                            :key="`${item.file.url}-${vi}`"
+                            type="button"
+                            class="shrink-0 rounded-full px-3 py-1.5 text-sm transition"
+                            :class="viewerItem === item ? 'bg-[var(--ma-primary)] text-white' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'"
+                            @click="viewerIndex = vi"
+                        >
+                            {{ item.file.name || `PDF ${vi + 1}` }}
+                        </button>
+                    </div>
+                    <MemberPdfViewer
+                        :key="viewerItem.file.url"
+                        :url="viewerItem.file.url"
+                        :name="viewerItem.file.name || lesson.title"
+                        @download="downloadFromViewer"
+                    />
+                </template>
                 <div class="p-6">
                     <div class="space-y-2">
                         <template v-for="(f, i) in pdfFiles" :key="`${f.url}-${i}`">
