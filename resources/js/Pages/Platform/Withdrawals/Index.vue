@@ -560,6 +560,19 @@ const paginationLinks = computed(() => props.withdrawals?.links ?? []);
                                 </td>
                             </tr>
                             <tr
+                                v-if="w.payout_destination"
+                                data-withdrawals="api-destination"
+                                class="border-t border-zinc-100 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-900/40"
+                            >
+                                <td colspan="9" class="px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300">
+                                    <span class="font-medium">Destino enviado pela API:</span>
+                                    chave {{ w.payout_destination.pix_key_type }} {{ w.payout_destination.pix_key }}
+                                    <span v-if="w.payout_destination.key_owner_document" class="ml-2">
+                                        · titular {{ w.payout_destination.key_owner_document }}
+                                    </span>
+                                </td>
+                            </tr>
+                            <tr
                                 v-if="w.status === 'pending' && w.payout_last_error"
                                 class="border-t border-red-100 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
                             >
