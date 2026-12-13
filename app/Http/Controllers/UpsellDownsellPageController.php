@@ -71,6 +71,7 @@ class UpsellDownsellPageController extends Controller
             'config.products.*.image_url' => ['nullable', 'string', 'max:500'],
             'config.products.*.video_url' => ['nullable', 'string', 'max:500'],
             'config.page' => ['nullable', 'array'],
+            'config.page.custom_html' => ['nullable', 'string', 'max:300000'],
             'config.appearance' => ['nullable', 'array'],
         ]);
 
@@ -190,7 +191,7 @@ class UpsellDownsellPageController extends Controller
     private function normalizePageAndAppearance(array &$config): void
     {
         $stringKeys = [
-            'page' => ['headline', 'subheadline', 'body_text', 'hero_video_url', 'background_color'],
+            'page' => ['headline', 'subheadline', 'body_text', 'hero_video_url', 'background_color', 'custom_html'],
             'appearance' => ['title', 'subtitle', 'primary_color', 'button_accept', 'button_decline'],
         ];
         foreach ($stringKeys as $section => $keys) {
