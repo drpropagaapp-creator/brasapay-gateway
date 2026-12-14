@@ -15,6 +15,7 @@ use App\Services\CajuPay\CajuPayWebhookBootstrapService;
 use App\Services\Versell\VersellWebhookBootstrapService;
 use App\Services\Xflow\XflowWebhookBootstrapService;
 use App\Services\Okto\OktoWebhookBootstrapService;
+use App\Services\Woovi\WooviWebhookBootstrapService;
 use App\Support\GatewayPluginRequirement;
 use App\Support\GatewayWebhookUrl;
 use App\Support\PlatformConfigContext;
@@ -82,6 +83,7 @@ class GatewaysController extends Controller
             $versellSecretsConfigured = VersellCredentials::secretsConfigured($decrypted);
         }
 
+        $secretsConfigured = [];
         foreach ($credentialKeys as $keyDef) {
             $keyDef = is_array($keyDef) ? $keyDef : (array) $keyDef;
             $key = $keyDef['key'] ?? '';
@@ -95,8 +97,10 @@ class GatewaysController extends Controller
             $raw = $formSource[$key] ?? null;
             if ($type === 'boolean') {
                 $credentialValues[$key] = filter_var($raw, FILTER_VALIDATE_BOOLEAN);
-            } elseif ($type === 'password' && $slug === 'versell') {
-                // Nunca devolver secret Versell ao browser
+            } elseif ($type === 'password') {
+                // P0.5: nunca devolver secrets em claro (Inertia/JSON).
+                $configured = is_string($raw) && trim($raw) !== '';
+                $secretsConfigured[$key] = $configured;
                 $credentialValues[$key] = '';
             } else {
                 $credentialValues[$key] = $raw !== null && $raw !== '' ? (string) $raw : '';
@@ -108,9 +112,13 @@ class GatewaysController extends Controller
         $webhookHelp = null;
         if ($slug === 'pushinpay') {
             $webhookUrl = GatewayWebhookUrl::forGateway('pushinpay');
+            $webhookHelp = 'O sistema já envia esta URL em cada cobrança. O Webhook Secret continua obrigatório: vale como HMAC (X-Webhook-Signature) ou como o valor do header cadastrado no painel da PushinPay. Sem secret, o webhook responde 401. A consulta de status no checkout respeita 1 chamada por minuto.';
+        } elseif ($slug === 'spacepag') {
+            $webhookUrl = GatewayWebhookUrl::forGateway('spacepag');
+            $webhookHelp = 'Spacepag está oculto da ordem de cobrança padrão, mas o driver/webhook permanecem. Configure Webhook Secret (HMAC). Sem secret, callbacks retornam 401.';
         } elseif ($slug === 'woovi') {
             $webhookUrl = GatewayWebhookUrl::forGateway('woovi');
-            $webhookHelp = 'Cadastre esta URL HTTPS no painel Woovi (API/Plugins → Webhooks), evento OPENPIX:CHARGE_COMPLETED. No cadastro do webhook, preencha o campo authorization com um token secreto e cole o mesmo valor em Webhook Secret abaixo. Sem esse secret, as notificações de pagamento são rejeitadas.';
+            $webhookHelp = 'Ao salvar ou testar a conexão, a Stacker registra nesta URL os eventos de pagamento, MED e reembolso, todos com a mesma senha (Webhook Secret). Se o campo estiver vazio, a senha é gerada e gravada. A URL precisa ser HTTPS pública (GETFY_WEBHOOK_PUBLIC_URL).';
         } elseif ($slug === 'onlyup') {
             $webhookUrl = GatewayWebhookUrl::forGateway('onlyup');
         } elseif ($slug === 'efi') {
@@ -136,6 +144,9 @@ class GatewaysController extends Controller
         } elseif ($slug === 'infinitepay') {
             $webhookUrl = GatewayWebhookUrl::forGateway('infinitepay');
             $webhookHelp = 'Não precisa cadastrar nada na InfinitePay: a URL vai em cada link de pagamento. No app da InfinitePay ative "Checkout Integrado" e crie a chave da API (começa com inchk_, aparece uma vez só). O comprador paga na página da InfinitePay (cartão até 12x, Apple Pay e Google Pay) e volta para o BrasaPay. O aviso da InfinitePay não é assinado: o sistema sempre confirma o pagamento na API antes de liberar. A InfinitePay não tem split: todo valor cai nesta conta, então informe em IDs dos sellers quem pode vender por ela (* = todos). Estorno só pelo app da InfinitePay.';
+        } elseif ($slug === 'pagbank') {
+            $webhookUrl = GatewayWebhookUrl::forGateway('pagbank');
+            $webhookHelp = 'A URL abaixo é enviada em cada pedido (notification_urls) para PIX, cartão e boleto. Precisa ser HTTPS público. Se o webhook trouxer o header x-authenticity-token, ele é validado com o token da conta. O pedido só é liberado depois de consultar GET /charges/{id}. PIX automático não faz parte desta API.';
         } elseif ($slug === 'linaopenx') {
             $webhookUrl = GatewayWebhookUrl::forGateway('linaopenx');
             $webhookHelp = 'Cadastre esta URL HTTPS no painel Lina (Embedded Payment / webhooks) para eventos de pagamento Open Finance (PAYMENT, consent, status). Método POST. Opcionais: assinatura HMAC nos headers X-Lina-Signature, X-Webhook-Signature ou X-Signature — cole o mesmo segredo no campo “Segredo do webhook” abaixo. Se não configurar segredo, o webhook ainda é aceito, mas a confirmação do pedido sempre reconsulta a API Lina.';
@@ -159,7 +170,7 @@ class GatewaysController extends Controller
             $webhookHelp = 'Cadastre esta URL HTTPS no Stripe Dashboard (Developers → Webhooks), no mesmo modo da Secret Key (teste ou live). Eventos: payment_intent.succeeded, charge.refunded, charge.dispute.created e charge.dispute.closed (só estes). Depois cole o signing secret (whsec_…) no campo Webhook Secret abaixo.';
         } elseif ($slug === 'asaas') {
             $webhookUrl = GatewayWebhookUrl::forGateway('asaas');
-            $webhookHelp = 'Cadastre esta URL HTTPS no painel Asaas (Integrações → Webhooks), método POST. Eventos: PAYMENT_RECEIVED, PAYMENT_CONFIRMED, PAYMENT_REFUNDED, PAYMENT_DELETED e PAYMENT_CHARGEBACK_REQUESTED. No cadastro do webhook, defina um token de autenticação e cole o mesmo valor no campo Token de autenticação do webhook abaixo. A Asaas envia esse token no header asaas-access-token.';
+            $webhookHelp = 'Cadastre esta URL HTTPS no painel Asaas (Integrações → Webhooks), método POST. Eventos de cobrança: PAYMENT_CREATED, PAYMENT_RECEIVED, PAYMENT_CONFIRMED, PAYMENT_REFUNDED, PAYMENT_DELETED e PAYMENT_CHARGEBACK_REQUESTED. PIX automático: PIX_AUTOMATIC_RECURRING_AUTHORIZATION_ACTIVATED, REFUSED, CANCELLED e EXPIRED. No cadastro do webhook, defina um token de autenticação e cole o mesmo valor no campo Token de autenticação do webhook abaixo. A Asaas envia esse token no header asaas-access-token.';
         } elseif ($slug === 'paypal') {
             $webhookUrl = GatewayWebhookUrl::forGateway('paypal');
             $webhookHelp = 'Cadastre esta URL HTTPS no PayPal Developer Dashboard (Webhooks) do mesmo app REST. Eventos: PAYMENT.CAPTURE.COMPLETED, PAYMENT.CAPTURE.DENIED, PAYMENT.CAPTURE.REFUNDED. Depois cole o Webhook ID no campo abaixo. Não altera PIX/cartão das outras adquirentes.';
@@ -236,7 +247,13 @@ class GatewaysController extends Controller
             'oauth_callback_url' => $oauthCallbackUrl,
             'oauth_connected' => $oauthConnected,
             'file_fields_configured' => $fileFieldsConfigured,
-            'secrets_configured' => $versellSecretsConfigured,
+            // Mapa key => bool (senhas mascaradas) + flags Versell aninhadas quando aplicável.
+            'secrets_configured' => $versellSecretsConfigured !== null
+                ? array_merge($secretsConfigured, is_array($versellSecretsConfigured) ? $versellSecretsConfigured : [])
+                : $secretsConfigured,
+            'webhook_auth_ready' => $slug === 'xpag'
+                ? (is_string($decrypted['client_secret'] ?? null) && trim((string) $decrypted['client_secret']) !== '')
+                : (is_string($decrypted['webhook_secret'] ?? null) && trim((string) $decrypted['webhook_secret']) !== ''),
             'last_pix_error' => $slug === 'okto'
                 ? (trim((string) ($decrypted['last_pix_error'] ?? '')) ?: null)
                 : null,
@@ -309,17 +326,14 @@ class GatewaysController extends Controller
                 $credentials[$key] = filter_var($v, FILTER_VALIDATE_BOOLEAN);
                 continue;
             }
-            if ($type === 'password' && $slug === 'cajupay' && $key === 'checkout_webhook_signing_secret') {
+            if ($type === 'password') {
                 $trimmed = is_string($v) ? trim($v) : '';
-                if ($trimmed === '' && ! empty($existingCredentials['checkout_webhook_signing_secret'])) {
-                    $credentials[$key] = $existingCredentials['checkout_webhook_signing_secret'];
-                    continue;
+                // Campo vazio = preservar existente (UI mascara secrets; não apaga na rotação parcial).
+                if ($trimmed === '' && ! empty($existingCredentials[$key])) {
+                    $credentials[$key] = $existingCredentials[$key];
+                } else {
+                    $credentials[$key] = $trimmed;
                 }
-            }
-            if ($type === 'password' && $slug === 'versell') {
-                $trimmed = is_string($v) ? trim($v) : '';
-                // Secret vazio: nestFromFlat preserva o existente
-                $credentials[$key] = $trimmed;
                 continue;
             }
             $credentials[$key] = is_string($v) ? trim($v) : '';
@@ -447,6 +461,9 @@ class GatewaysController extends Controller
             }
             if ($isConnected && $slug === 'versell') {
                 $boot = app(VersellWebhookBootstrapService::class)->bootstrap($credentials);
+                if (is_array($boot['credentials'] ?? null)) {
+                    $credentials = $boot['credentials'];
+                }
                 if (! empty($boot['warning'])) {
                     $webhookWarning = $boot['warning'];
                 }
@@ -465,6 +482,16 @@ class GatewaysController extends Controller
                     $webhookWarning = $boot['warning'];
                 }
                 $pixProbe = $this->probeOktoPix($credentials, $driver);
+            }
+            if ($isConnected && $slug === 'woovi') {
+                $boot = app(WooviWebhookBootstrapService::class)->bootstrap($credentials);
+                $credentials = $boot['credentials'];
+                if (! empty($boot['warning'])) {
+                    $webhookWarning = $boot['warning'];
+                }
+                if (($boot['created'] ?? 0) > 0 && $webhookWarning === null) {
+                    $connectionMessage = 'Webhooks de pagamento, MED e reembolso registrados com a mesma senha.';
+                }
             }
         }
 
@@ -703,12 +730,18 @@ class GatewaysController extends Controller
                 $webhookWarning = null;
                 if ($diagnosis['ok']) {
                     $boot = app(VersellWebhookBootstrapService::class)->bootstrap($credentials);
+                    if (is_array($boot['credentials'] ?? null)) {
+                        $credentials = $boot['credentials'];
+                    }
                     if (! empty($boot['warning'])) {
                         $webhookWarning = $boot['warning'];
                     }
                 }
                 if ($credential) {
                     $credential->is_connected = $diagnosis['ok'];
+                    if (is_array($credentials) && $credentials !== []) {
+                        $credential->setEncryptedCredentials($credentials);
+                    }
                     $credential->save();
                 }
 
@@ -725,6 +758,7 @@ class GatewaysController extends Controller
 
             $ok = $driver->testConnection($credentials);
             $webhookWarning = null;
+            $okMessage = 'Conexão realizada com sucesso.';
             if ($ok && $slug === 'cajupay' && $driver instanceof CajuPayDriver) {
                 $credentials = $this->ensureCajuPayWebhookRegistered($driver, $credentials, $webhookWarning);
                 if ($credential) {
@@ -771,6 +805,21 @@ class GatewaysController extends Controller
                 ]);
             }
             $failMessage = 'Falha na autenticação. Verifique as credenciais.';
+            if ($ok && $slug === 'woovi') {
+                $boot = app(WooviWebhookBootstrapService::class)->bootstrap($credentials);
+                $credentials = $boot['credentials'];
+                if (! empty($boot['warning'])) {
+                    $webhookWarning = $boot['warning'];
+                }
+                if ($credential) {
+                    $credential->setEncryptedCredentials($credentials);
+                    $credential->is_connected = true;
+                    $credential->save();
+                }
+                if (($boot['created'] ?? 0) > 0 && $webhookWarning === null) {
+                    $okMessage = 'Conexão realizada com sucesso. Webhooks de pagamento, MED e reembolso registrados com a mesma senha.';
+                }
+            }
             if (! $ok && $slug === 'woovi') {
                 $failMessage = 'Falha na autenticação. Em testes, marque “Sandbox” e use um AppID do painel de sandbox; o AppID de produção só vale com Sandbox desmarcado.';
             }
@@ -786,7 +835,7 @@ class GatewaysController extends Controller
 
             return response()->json([
                 'success' => $ok,
-                'message' => $ok ? 'Conexão realizada com sucesso.' : $failMessage,
+                'message' => $ok ? $okMessage : $failMessage,
                 'webhook_warning' => $webhookWarning,
             ]);
         } catch (\Throwable $e) {

@@ -22,10 +22,11 @@ final class GatewayApiCredentials
             'mercadopago' => trim((string) ($credentials['access_token'] ?? '')) !== '',
             'stripe' => trim((string) ($credentials['secret_key'] ?? '')) !== '',
             'pagarme' => trim((string) ($credentials['secret_key'] ?? '')) !== '',
+            'pagbank' => trim((string) ($credentials['token'] ?? '')) !== '',
             'asaas' => trim((string) ($credentials['api_key'] ?? '')) !== '',
             'efi' => trim((string) ($credentials['client_id'] ?? '')) !== ''
                 && trim((string) ($credentials['client_secret'] ?? '')) !== '',
-            'pushinpay' => trim((string) ($credentials['api_key'] ?? '')) !== '',
+            'pushinpay' => trim((string) ($credentials['api_token'] ?? $credentials['api_key'] ?? '')) !== '',
             'woovi' => trim((string) ($credentials['app_id'] ?? '')) !== '',
             'spacepag' => trim((string) ($credentials['api_key'] ?? '')) !== '',
             'linaopenx' => trim((string) ($credentials['client_id'] ?? '')) !== ''

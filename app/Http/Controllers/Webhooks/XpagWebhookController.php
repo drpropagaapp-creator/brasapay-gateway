@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Webhooks;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Withdrawal;
+use App\Services\Payout\PayoutWebhookGuard;
+use App\Support\GatewayInboundWebhookAuth;
+use App\Support\GatewayWebhookEventDedup;
 use App\Support\PaymentWebhookDispatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,7 +48,7 @@ class XpagWebhookController extends Controller
         }
 
         if ($type === 'cashout') {
-            return $this->handleCashout($payload, $status);
+            return $this->handleCashout($request, $payload, $status);
         }
 
         if ($type === 'cashin') {
@@ -54,7 +57,7 @@ class XpagWebhookController extends Controller
                 return response()->json(['received' => true, 'ignored' => true]);
             }
 
-            return $this->handleCashin($payload, $status);
+            return $this->handleCashin($request, $payload, $status);
         }
 
         return response()->json(['received' => true, 'ignored' => true]);
@@ -63,7 +66,7 @@ class XpagWebhookController extends Controller
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function handleCashin(array $payload, string $status): JsonResponse
+    private function handleCashin(Request $request, array $payload, string $status): JsonResponse
     {
         $transactionId = trim((string) ($payload['transaction_id'] ?? $payload['request_number'] ?? ''));
         $externalId = trim((string) ($payload['external_id'] ?? ''));
@@ -79,28 +82,45 @@ class XpagWebhookController extends Controller
             return response()->json(['received' => true]);
         }
 
-        if (in_array($status, ['confirmed', 'paid'], true)) {
-            // Webhook sem assinatura: não religa pedido nem sobrescreve o
-            // gateway_id com dado do payload. Se o pedido ainda não tem a
-            // transação persistida (corrida criação × webhook), o vínculo é
-            // confirmado na API da XPag (consulta por external_id = id do
-            // pedido) e usa o transaction_id devolvido pela API.
-            $id = trim((string) $order->gateway_id);
-            if ($id === '' || (string) $order->gateway !== 'xpag') {
-                $id = $this->verifiedTransactionIdForOrder($order);
-                if ($id === null) {
-                    Log::warning('XpagWebhook: transação do pedido não confirmada na API; evento ignorado', [
-                        'order_id' => $order->id,
-                        'payload_transaction_id' => $transactionId,
-                    ]);
+        if (! $this->signatureValidOrAbsent($request, $order->tenant_id)) {
+            return response()->json(['message' => 'Unauthorized'], 401);
+        }
 
-                    return response()->json(['received' => true, 'ignored' => true]);
+        $dedupKey = 'cashin:'.($payload['e2e'] ?? $transactionId ?: $externalId).':'.$status;
+        $scope = GatewayWebhookEventDedup::defaultScope((int) $order->tenant_id, 'xpag:tenant:'.$order->tenant_id);
+        if (! GatewayWebhookEventDedup::begin('xpag', (string) $dedupKey, $scope)) {
+            return response()->json(['received' => true, 'duplicate' => true]);
+        }
+
+        try {
+            if (in_array($status, ['confirmed', 'paid'], true)) {
+                // BrasaPay: o aviso pode vir sem assinatura, então não religa o pedido nem
+                // sobrescreve o gateway_id com dado do payload. Se o pedido ainda não tem a
+                // transação gravada (corrida criação × webhook), o vínculo é confirmado na
+                // API da XPag (consulta por external_id = id do pedido) e usa o id da API.
+                $id = trim((string) $order->gateway_id);
+                if ($id === '' || (string) $order->gateway !== 'xpag') {
+                    $id = $this->verifiedTransactionIdForOrder($order);
+                    if ($id === null) {
+                        Log::warning('XpagWebhook: transação do pedido não confirmada na API; evento ignorado', [
+                            'order_id' => $order->id,
+                            'payload_transaction_id' => $transactionId,
+                        ]);
+                        GatewayWebhookEventDedup::release('xpag', (string) $dedupKey, $scope);
+
+                        return response()->json(['received' => true, 'ignored' => true]);
+                    }
+                    $order->update(['gateway' => 'xpag', 'gateway_id' => $id]);
                 }
-                $order->update(['gateway' => 'xpag', 'gateway_id' => $id]);
-            }
-            PaymentWebhookDispatcher::dispatch('xpag', $id, 'order.paid', 'paid', $payload);
+                PaymentWebhookDispatcher::dispatch('xpag', $id, 'order.paid', 'paid', $payload);
+                GatewayWebhookEventDedup::release('xpag', (string) $dedupKey, $scope);
 
-            return response()->json(['received' => true]);
+                return response()->json(['received' => true]);
+            }
+            GatewayWebhookEventDedup::release('xpag', (string) $dedupKey, $scope);
+        } catch (\Throwable $e) {
+            GatewayWebhookEventDedup::release('xpag', (string) $dedupKey, $scope, $e->getMessage());
+            throw $e;
         }
 
         return response()->json(['received' => true, 'ignored' => true]);
@@ -109,7 +129,7 @@ class XpagWebhookController extends Controller
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function handleCashout(array $payload, string $status): JsonResponse
+    private function handleCashout(Request $request, array $payload, string $status): JsonResponse
     {
         $transactionId = trim((string) ($payload['e2e'] ?? $payload['transaction_id'] ?? ''));
         $externalId = trim((string) ($payload['external_id'] ?? ''));
@@ -125,16 +145,69 @@ class XpagWebhookController extends Controller
             return response()->json(['received' => true]);
         }
 
-        // Webhook sem assinatura: nunca confia no status do payload para
-        // marcar pago/falho (um "failed" forjado devolveria saldo com o PIX
-        // já enviado). O evento só antecipa a reconciliação, que consulta a
-        // API da XPag e decide pelo status real.
-        if (in_array($status, ['completed', 'paid', 'success', 'failed'], true)
-            && in_array($withdrawal->status, ['pending', 'processing'], true)) {
-            \App\Jobs\ReconcileXpagWithdrawalJob::dispatch($withdrawal->id);
+        if (! $this->signatureValidOrAbsent($request, $withdrawal->tenant_id)) {
+            return response()->json(['message' => 'Unauthorized'], 401);
         }
 
-        return response()->json(['received' => true]);
+        $dedupKey = 'cashout:'.($payload['e2e'] ?? $transactionId ?: $externalId).':'.$status.':'.$withdrawal->id;
+        $scope = GatewayWebhookEventDedup::defaultScope((int) $withdrawal->tenant_id, 'xpag:tenant:'.$withdrawal->tenant_id);
+        if (! GatewayWebhookEventDedup::begin('xpag', (string) $dedupKey, $scope)) {
+            return response()->json(['received' => true, 'duplicate' => true]);
+        }
+
+        $claimed = in_array($status, ['completed', 'paid', 'success'], true)
+            ? 'paid'
+            : ($status === 'failed' ? 'failed' : '');
+
+        if ($claimed === '') {
+            GatewayWebhookEventDedup::release('xpag', (string) $dedupKey, $scope);
+
+            return response()->json(['received' => true, 'ignored' => true]);
+        }
+
+        try {
+            $reason = trim((string) ($payload['fail_reason'] ?? 'Payout XPag falhou (webhook failed).'));
+            $result = PayoutWebhookGuard::applyConfirmedStatus(
+                $withdrawal->fresh(),
+                'xpag',
+                $claimed,
+                $reason,
+                [
+                    'amount' => $payload['amount'] ?? null,
+                    'currency' => $payload['currency'] ?? 'BRL',
+                ]
+            );
+            if (! empty($result['applied']) || ($result['result'] ?? null) === 'rejected') {
+                GatewayWebhookEventDedup::complete('xpag', (string) $dedupKey, scope: $scope);
+            } else {
+                GatewayWebhookEventDedup::release('xpag', (string) $dedupKey, $scope);
+            }
+        } catch (\Throwable $e) {
+            GatewayWebhookEventDedup::release('xpag', (string) $dedupKey, $scope, $e->getMessage());
+            throw $e;
+        }
+
+        return response()->json([
+            'received' => true,
+            'applied' => $result['applied'],
+            'result' => $result['result'],
+        ]);
+    }
+
+    /**
+     * BrasaPay: a XPag nem sempre assina o aviso. Com o header X-Webhook-Signature, a
+     * assinatura tem de bater (falha fechada); sem ele, segue, porque nada do payload é
+     * confiado: o pagamento é confirmado na API e o saque passa pelo PayoutWebhookGuard,
+     * que também reconsulta a API antes de mexer em saldo.
+     */
+    private function signatureValidOrAbsent(Request $request, ?int $tenantId): bool
+    {
+        $signature = $request->header('X-Webhook-Signature');
+        if (! is_string($signature) || trim($signature) === '') {
+            return true;
+        }
+
+        return GatewayInboundWebhookAuth::verifyXpag($request, $tenantId);
     }
 
     private function findOrder(string $transactionId, string $externalId): ?Order
