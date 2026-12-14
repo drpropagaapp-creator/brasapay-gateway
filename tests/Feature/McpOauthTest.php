@@ -78,7 +78,7 @@ class McpOauthTest extends TestCase
                 'state' => 'st-1',
             ]))
             ->assertOk()
-            ->assertSee('Conectar MCP');
+            ->assertSee('quer acessar a sua conta');
 
         $approve = $this->actingAs($seller)
             ->post('/oauth/authorize', ['decision' => 'approve']);
@@ -189,7 +189,7 @@ class McpOauthTest extends TestCase
             'state' => 'after-login',
         ]);
 
-        $this->get('/oauth/authorize?'.$qs)->assertOk()->assertSee('Sou infoprodutor')->assertSee('/plataforma/login');
+        $this->get('/oauth/authorize?'.$qs)->assertOk()->assertSee('Entrar com a minha conta')->assertSee('/plataforma/login');
         $this->get('/login')->assertOk();
         $login = $this->post('/login', [
             'email' => $seller->email,
@@ -201,13 +201,70 @@ class McpOauthTest extends TestCase
         $this->assertStringContainsString('client_id='.$clientId, $location);
         $this->assertStringContainsString('state=after-login', $location);
 
-        $this->get('/oauth/authorize?'.$qs)->assertOk()->assertSee('Conectar MCP');
+        $this->get('/oauth/authorize?'.$qs)->assertOk()->assertSee('quer acessar a sua conta');
         $this->assertNotEmpty($verifier);
     }
 
     /**
      * @return array{0: User, 1: string}
      */
+    public function test_seller_connects_by_login_without_activating_first(): void
+    {
+        $seller = $this->sellerWithMcpVisible();
+        $this->assertSame(0, McpCredential::query()->where('tenant_id', $seller->id)->count());
+
+        $access = $this->issueOauthAccess($seller);
+
+        $this->assertStringStartsWith('mcp_at_', $access);
+        $this->initializeMcp($access)->assertOk();
+        // O login não cria o token de desenvolvedor: ele continua opcional.
+        $this->assertSame(0, McpCredential::query()->where('tenant_id', $seller->id)->count());
+
+        $apps = app(\App\Services\Mcp\McpCredentialService::class)->oauthApps((int) $seller->id);
+        $this->assertCount(1, $apps);
+        $this->assertSame('ChatGPT', $apps[0]['name']);
+    }
+
+    public function test_team_member_needs_owner_to_turn_mcp_on(): void
+    {
+        $seller = $this->sellerWithMcpVisible();
+        $member = User::factory()->create(['role' => User::ROLE_TEAM]);
+        $member->forceFill(['tenant_id' => $seller->id])->save();
+
+        $this->assertNotNull(app(\App\Services\Mcp\McpOauthService::class)->sellerCanAuthorize($member->fresh()));
+        $this->assertNull(app(\App\Services\Mcp\McpOauthService::class)->sellerCanAuthorize($seller));
+    }
+
+    public function test_disconnect_revokes_login_connections_without_dev_token(): void
+    {
+        $seller = $this->sellerWithMcpVisible();
+        $access = $this->issueOauthAccess($seller);
+
+        $this->actingAs($seller)->deleteJson(route('integrations.mcp.destroy'))->assertOk()
+            ->assertJsonPath('mcp.connected', false);
+        Auth::logout();
+        $this->app['auth']->forgetGuards();
+
+        $this->initializeMcp($access)->assertUnauthorized();
+    }
+
+    private function sellerWithMcpVisible(): User
+    {
+        $seller = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $seller->forceFill([
+            'tenant_id' => $seller->id,
+            'kyc_status' => User::KYC_APPROVED,
+            'account_status' => 'approved',
+        ])->save();
+        SellerIntegrationVisibility::setTenantMode(
+            SellerIntegrationVisibility::MCP,
+            (int) $seller->id,
+            SellerIntegrationVisibility::MODE_ENABLED
+        );
+
+        return $seller->fresh();
+    }
+
     private function enableMcp(): array
     {
         $seller = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);

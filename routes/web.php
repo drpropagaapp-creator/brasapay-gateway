@@ -1468,6 +1468,9 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
         });
 
         Route::middleware('seller.integration:mcp')->group(function () {
+            Route::get('/integracoes/mcp', [\App\Http\Controllers\McpIntegrationController::class, 'show'])
+                ->middleware('team.permission:integracoes.view')
+                ->name('integrations.mcp.show');
             Route::post('/integracoes/mcp', [\App\Http\Controllers\McpIntegrationController::class, 'store'])
                 ->middleware('throttle:10,1')
                 ->name('integrations.mcp.store');
@@ -1528,6 +1531,7 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
 });
 
 Route::get('/docs/api-pagamentos', [\App\Http\Controllers\ApiDocsController::class, '__invoke'])->name('api-docs.pagamentos');
+Route::get('/docs/mcp', [\App\Http\Controllers\McpDocsController::class, '__invoke'])->name('docs.mcp');
 Route::get('/docs/api-pagamentos/ia', [\App\Http\Controllers\ApiDocsController::class, 'ia'])->name('api-docs.pagamentos.ia');
 Route::get('/docs/api-pagamentos/llm/download', [\App\Http\Controllers\ApiDocsController::class, 'llmBundle'])->name('api-docs.pagamentos.llm');
 Route::get('/docs/api-pagamentos/llm/full.md', [\App\Http\Controllers\ApiDocsController::class, 'llmBundle']);

@@ -166,7 +166,7 @@ class IntegrationsController extends Controller
 
         $credential = McpCredential::query()->forTenant($tenantId)->first();
 
-        return app(McpCredentialService::class)->toPublicArray($credential, url('/mcp'));
+        return app(McpCredentialService::class)->toPublicArray($credential, url('/mcp'), $tenantId);
     }
 
     public function enablePlugin(string $slug): RedirectResponse
