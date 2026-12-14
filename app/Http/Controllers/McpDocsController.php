@@ -66,6 +66,10 @@ class McpDocsController extends Controller
         return Inertia::render('Docs/Mcp', [
             'serverUrl' => url('/mcp'),
             'toolGroups' => $out,
+            'pageTitle' => 'BrasaPay MCP',
+            'docSubtitle' => 'Conecte sua IA à conta',
+            'layoutFullWidth' => true,
+            'publicMode' => true,
         ]);
     }
 }
