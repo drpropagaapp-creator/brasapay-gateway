@@ -227,7 +227,7 @@ onBeforeUnmount(() => mm?.revert());
     width: min(520px, 100%);
     border-radius: 18px;
     border: 1px solid rgba(140, 195, 200, 0.18);
-    background: linear-gradient(170deg, rgba(20, 28, 23, 0.95), rgba(10, 15, 12, 0.98));
+    background: linear-gradient(170deg, rgba(12, 44, 53, 0.95), rgba(7, 33, 40, 0.98));
     box-shadow: 0 60px 120px -48px rgba(0, 0, 0, 0.95);
     overflow: hidden;
     will-change: transform;
@@ -269,8 +269,8 @@ onBeforeUnmount(() => mm?.revert());
 .ck-pg-hero {
     padding: 2rem 1.4rem 1.4rem;
     background:
-        radial-gradient(120% 90% at 85% 0%, rgba(10, 152, 110, 0.35), transparent 60%),
-        linear-gradient(160deg, #0a1517, #0e2328);
+        radial-gradient(120% 90% at 85% 0%, rgba(13, 141, 149, 0.35), transparent 60%),
+        linear-gradient(160deg, #0d2e37, #11363f);
     color: #f2f7f2;
     text-align: center;
 }
@@ -294,7 +294,7 @@ onBeforeUnmount(() => mm?.revert());
     margin: 1rem 1.4rem;
     aspect-ratio: 16/9;
     border-radius: 12px;
-    background: linear-gradient(160deg, #122226, #081114);
+    background: linear-gradient(160deg, #123842, #0b2a33);
     display: grid;
     place-items: center;
 }
@@ -306,12 +306,12 @@ onBeforeUnmount(() => mm?.revert());
     place-items: center;
     padding-left: 4px;
     color: #f4fcfa;
-    background: linear-gradient(95deg, #5cb536, #0a986e);
-    box-shadow: 0 0 0 0 rgba(10, 152, 110, 0.55);
+    background: linear-gradient(95deg, #8cd44e, #0a7179);
+    box-shadow: 0 0 0 0 rgba(13, 141, 149, 0.55);
     animation: ck-pulse 1.8s ease-out infinite;
 }
 @keyframes ck-pulse {
-    to { box-shadow: 0 0 0 20px rgba(10, 152, 110, 0); }
+    to { box-shadow: 0 0 0 20px rgba(13, 141, 149, 0); }
 }
 .ck-pg-benefits {
     list-style: none;
@@ -340,7 +340,7 @@ onBeforeUnmount(() => mm?.revert());
     border: 1px solid #dde7dd;
     display: grid;
     gap: 0.55rem;
-    box-shadow: 0 18px 40px -24px rgba(21, 32, 26, 0.4);
+    box-shadow: 0 18px 40px -24px rgba(12, 44, 53, 0.4);
 }
 .ck-pg-price {
     display: grid;
@@ -365,7 +365,7 @@ onBeforeUnmount(() => mm?.revert());
     font-size: 0.84rem;
     font-weight: 600;
     color: #f4fcfa;
-    background: linear-gradient(95deg, #5cb536, #0a986e);
+    background: linear-gradient(95deg, #8cd44e, #0a7179);
 }
 .ck-lock {
     width: 10px;
@@ -410,9 +410,9 @@ onBeforeUnmount(() => mm?.revert());
     display: grid;
     justify-items: center;
     gap: 0.25rem;
-    background: rgba(9, 19, 21, 0.94);
-    border: 1px solid rgba(10, 152, 110, 0.5);
-    box-shadow: 0 0 60px -10px rgba(10, 152, 110, 0.45);
+    background: rgba(9, 36, 44, 0.94);
+    border: 1px solid rgba(13, 141, 149, 0.5);
+    box-shadow: 0 0 60px -10px rgba(13, 141, 149, 0.45);
     will-change: transform;
 }
 .ck-paid-mark {
@@ -421,7 +421,7 @@ onBeforeUnmount(() => mm?.revert());
     border-radius: 50%;
     display: grid;
     place-items: center;
-    background: linear-gradient(135deg, #5cb536, #0a986e);
+    background: linear-gradient(135deg, #8cd44e, #0a7179);
     color: #f4fcfa;
     margin-bottom: 0.3rem;
 }
@@ -435,8 +435,8 @@ onBeforeUnmount(() => mm?.revert());
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: linear-gradient(95deg, #5cb536, #0a986e);
-    box-shadow: 0 0 12px rgba(10, 152, 110, 0.9);
+    background: linear-gradient(95deg, #8cd44e, #0a7179);
+    box-shadow: 0 0 12px rgba(13, 141, 149, 0.9);
     pointer-events: none;
 }
 </style>

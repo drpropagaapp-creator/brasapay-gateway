@@ -24,8 +24,8 @@ let io = null;
 const mouse = { x: -1e4, y: -1e4 };
 
 const HUES = [
-    { color: '47,213,127', weight: 0.58 }, // esmeralda
-    { color: '207,235,43', weight: 0.3 }, // lime
+    { color: '40,170,175', weight: 0.58 }, // esmeralda
+    { color: '140,212,78', weight: 0.3 }, // lime
     { color: '255,179,72', weight: 0.12 }, // âmbar (brasa)
 ];
 

@@ -38,8 +38,8 @@ const turnstileActive = computed(
     () => Boolean(props.login_turnstile?.enabled && props.login_turnstile?.site_key)
 );
 
-const pageTitle = computed(() => 'Bem-vindo de volta');
-const pageSubtitle = computed(() => 'Entre com sua conta para acompanhar vendas, produtos e métricas em tempo real.');
+const pageTitle = computed(() => 'Bem-vindo de volta.');
+const pageSubtitle = computed(() => 'Entre para acompanhar suas vendas, seu saldo e seus saques.');
 
 const form = useForm({
     email: '',
@@ -77,67 +77,59 @@ function loginDemo(role) {
         :title="pageTitle"
         :subtitle="pageSubtitle"
         variant="seller"
+        :top-link="page.props.allow_new_infoproducers !== false ? { text: 'Ainda não tem conta?', label: 'Criar conta', href: '/cadastro' } : null"
     >
-        <p v-if="flashError" :class="alertErrorClass">
+        <p v-if="flashError" :class="[alertErrorClass, 'mb-5']" role="alert">
             {{ flashError }}
         </p>
-        <p v-else-if="sessionExpired" :class="alertErrorClass" role="alert">
+        <p v-else-if="sessionExpired" :class="[alertErrorClass, 'mb-5']" role="alert">
             Sessão expirada. Tente entrar novamente.
         </p>
 
-
-        <form class="space-y-5" @submit.prevent="submit">
-                <div>
-                    <label for="email" :class="labelClass">E-mail</label>
+        <form class="flex flex-col gap-[18px]" @submit.prevent="submit">
+            <div>
+                <label for="email" :class="labelClass">E-mail</label>
+                <input
+                    id="email"
+                    v-model="form.email"
+                    type="email"
+                    autocomplete="email"
+                    required
+                    :class="inputClass"
+                    placeholder="voce@seunegocio.com.br"
+                />
+                <p v-if="form.errors.email" class="bp-error">{{ form.errors.email }}</p>
+            </div>
+            <div>
+                <label for="password" :class="labelClass">Senha</label>
+                <div class="bp-field-pw">
                     <input
-                        id="email"
-                        v-model="form.email"
-                        type="email"
-                        autocomplete="email"
+                        id="password"
+                        v-model="form.password"
+                        :type="showPassword ? 'text' : 'password'"
+                        autocomplete="current-password"
                         required
-                        :class="inputClass"
-                        placeholder="seu@email.com"
+                        class="bp-input bp-input--pw"
+                        placeholder="Sua senha"
                     />
-                    <p v-if="form.errors.email" class="mt-1.5 text-sm text-red-600 dark:text-red-400">{{ form.errors.email }}</p>
+                    <button
+                        type="button"
+                        class="bp-pw-toggle"
+                        :aria-label="showPassword ? 'Ocultar senha' : 'Mostrar senha'"
+                        @click="showPassword = !showPassword"
+                    >
+                        {{ showPassword ? 'Ocultar' : 'Mostrar' }}
+                    </button>
                 </div>
-                <div>
-                    <label for="password" :class="labelClass">Senha</label>
-                    <div class="relative mt-1.5">
-                        <input
-                            id="password"
-                            v-model="form.password"
-                            :type="showPassword ? 'text' : 'password'"
-                            autocomplete="current-password"
-                            required
-                            class="wl-input block w-full rounded-xl border border-zinc-300 bg-white py-3 pl-4 pr-12 text-zinc-900 placeholder-zinc-500 shadow-sm transition dark:border-zinc-600 dark:bg-zinc-900 dark:text-white dark:placeholder-zinc-500"
-                            placeholder="••••••••"
-                        />
-                        <button
-                            type="button"
-                            class="wl-focus-ring absolute right-3 top-1/2 -translate-y-1/2 rounded p-1.5 text-zinc-500 transition hover:text-zinc-700 focus:outline-none dark:text-zinc-400 dark:hover:text-zinc-200"
-                            :aria-label="showPassword ? 'Ocultar senha' : 'Mostrar senha'"
-                            @click="showPassword = !showPassword"
-                        >
-                            <Eye v-if="showPassword" class="h-5 w-5" />
-                            <EyeOff v-else class="h-5 w-5" />
-                        </button>
-                    </div>
-                    <p v-if="form.errors.password" class="mt-1.5 text-sm text-red-600 dark:text-red-400">{{ form.errors.password }}</p>
-                </div>
+                <p v-if="form.errors.password" class="bp-error">{{ form.errors.password }}</p>
+            </div>
 
-            <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-3">
-                    <input
-                        id="remember"
-                        v-model="form.remember"
-                        type="checkbox"
-                        :class="checkboxClass"
-                    />
-                    <label for="remember" :class="mutedTextClass">Lembrar de mim</label>
-                </div>
-                <Link href="/esqueci-senha" :class="linkClass">
-                    Esqueci a senha
-                </Link>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <label for="remember" class="inline-flex cursor-pointer items-center gap-2 text-[#4A6670]">
+                    <input id="remember" v-model="form.remember" type="checkbox" :class="checkboxClass" />
+                    Manter conectado
+                </label>
+                <Link href="/esqueci-senha" :class="linkClass">Esqueci minha senha</Link>
             </div>
 
             <AuthTurnstileField
@@ -146,27 +138,36 @@ function loginDemo(role) {
                 :error="form.errors.turnstile_token"
             />
 
-            <Button
+            <button
                 type="submit"
                 :class="submitButtonClass"
                 :disabled="form.processing || (turnstileActive && !turnstileToken)"
             >
-                {{ form.processing ? 'Entrando…' : (turnstileActive && !turnstileToken ? 'Aguardando verificação…' : 'Entrar') }}
-            </Button>
+                {{ form.processing ? 'Entrando…' : (turnstileActive && !turnstileToken ? 'Aguardando verificação…' : 'Entrar no painel') }}
+                <ArrowRight v-if="!form.processing && !(turnstileActive && !turnstileToken)" class="bp-arrow h-[18px] w-[18px]" />
+            </button>
         </form>
 
-        <p v-if="page.props.allow_new_infoproducers !== false" :class="['mt-6 text-center', mutedTextClass]">
-            Não tem conta?
-            <Link href="/cadastro" :class="[linkClass, 'font-medium']">Criar conta</Link>
-        </p>
+        <div class="mt-6 flex items-center gap-3 text-[13px] text-[#6B858C]">
+            <span class="h-px flex-1 bg-[#E3ECEC]" />
+            ou
+            <span class="h-px flex-1 bg-[#E3ECEC]" />
+        </div>
+
+        <div class="mt-5 flex items-center gap-3 rounded-[18px] bg-[#F4F8F8] px-4 py-3.5 text-[13px] leading-normal text-[#4A6670]">
+            <span class="inline-flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[#E6F3F1] text-[#0A7179]">
+                <Lock class="h-[18px] w-[18px]" />
+            </span>
+            <span><b class="font-medium text-[#0B2A33]">Conta protegida.</b> Ative a verificação em duas etapas no painel para mais segurança.</span>
+        </div>
 
         <div
             v-if="demoMode.enabled"
             class="mt-8 space-y-3 border-t pt-6"
             :class="demoDividerClass"
         >
-            <p class="text-center text-xs font-medium uppercase tracking-wide text-zinc-500">Demonstração</p>
-            <p class="text-center text-xs text-zinc-500">Ambiente somente leitura — explore sem alterar dados reais.</p>
+            <p class="text-center text-xs font-medium uppercase tracking-wide text-[#6B858C]">Demonstração</p>
+            <p class="text-center text-xs text-[#6B858C]">Ambiente somente leitura — explore sem alterar dados reais.</p>
             <Button
                 type="button"
                 variant="outline"
@@ -194,27 +195,3 @@ function loginDemo(role) {
         </template>
     </AuthPageShell>
 </template>
-
-<style scoped>
-.wl-root {
-    --wl-primary: v-bind(primary);
-}
-.wl-input:hover {
-    border-color: color-mix(in srgb, var(--wl-primary) 45%, var(--tw-border-color, #d4d4d8));
-}
-.wl-input:focus {
-    border-color: var(--wl-primary);
-    outline: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--wl-primary) 35%, transparent);
-}
-.wl-focus-ring:focus {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--wl-primary) 35%, transparent);
-}
-.wl-submit {
-    background-color: var(--wl-primary) !important;
-    color: #18181b !important;
-}
-.wl-link {
-    color: var(--wl-primary);
-}
-</style>

@@ -12,7 +12,7 @@ export const MARK_PATH = `${MARK_OUTER} ${MARK_INNER}`;
 
 /** Paradas do degradê da marca (lime → esmeralda → teal). */
 export const MARK_STOPS = [
-    ['0%', '#5cb536'],
-    ['55%', '#0a986e'],
-    ['100%', '#008894'],
+    ['0%', '#8cd44e'],
+    ['55%', '#0a7179'],
+    ['100%', '#0d8d95'],
 ];

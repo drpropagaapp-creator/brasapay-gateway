@@ -2,7 +2,6 @@
 import { ref, computed, watch, watchEffect, onMounted, nextTick } from 'vue';
 import { useForm, Link, usePage } from '@inertiajs/vue3';
 import { User, Building2, ChevronLeft } from 'lucide-vue-next';
-import Button from '@/components/ui/Button.vue';
 import AuthTurnstileField from '@/components/auth/AuthTurnstileField.vue';
 import AuthPageShell from '@/components/auth/AuthPageShell.vue';
 import LegalFooterLinks from '@/components/legal/LegalFooterLinks.vue';
@@ -561,7 +560,32 @@ function prevStep() {
     if (step.value > 1) step.value -= 1;
 }
 
-const tagline = 'Rápido, seguro e sem complicação.';
+const tagline = 'Abra grátis e comece a receber por Pix, cartão e boleto.';
+
+/** Etapas mostradas no painel lateral (acendem conforme o cadastro avança). */
+const panelSteps = computed(() => [
+    { title: 'Seus dados', text: 'Nome, e-mail e WhatsApp' },
+    { title: form.person_type === 'pf' ? 'Seu CPF' : 'Dados da empresa', text: form.person_type === 'pf' ? 'Documento do titular' : 'CNPJ e representante' },
+    { title: 'Endereço', text: 'Onde você ou a empresa fica' },
+    { title: 'Faturamento', text: 'Quanto o negócio vende por mês' },
+    { title: 'Senha e acesso', text: 'Proteja sua conta' },
+]);
+
+const showPassword = ref(false);
+/** Só visual: indica a força da senha enquanto a pessoa digita (a regra continua no servidor). */
+const passwordStrength = computed(() => {
+    const p = String(form.password || '');
+    if (!p) return 0;
+    let n = 0;
+    if (p.length >= 8) n++;
+    if (/[A-Z]/.test(p) && /[a-z]/.test(p)) n++;
+    if (/\d/.test(p)) n++;
+    if (/[^A-Za-z0-9]/.test(p) || p.length >= 12) n++;
+    return Math.max(1, n);
+});
+const passwordStrengthLabel = computed(
+    () => ['Use 8 ou mais caracteres, com letras e números.', 'Senha fraca.', 'Senha razoável.', 'Senha boa.', 'Senha forte.'][passwordStrength.value]
+);
 
 watchEffect(() => {
     const p = primary.value;
@@ -569,6 +593,20 @@ watchEffect(() => {
         document.documentElement.style.setProperty('--color-primary', p);
     }
 });
+
+/* Ao trocar de etapa, volta para o topo do formulário (no celular a etapa 3 é longa). */
+watch(step, () => {
+    nextTick(() => {
+        const el = document.querySelector('.rw-progress');
+        if (el && el.getBoundingClientRect().top < 0) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    });
+});
+
+const passwordsMatch = computed(
+    () => String(form.password_confirmation || '').length > 0 && form.password === form.password_confirmation
+);
 
 function nextStep() {
     if (step.value < totalSteps) {
@@ -642,309 +680,523 @@ function submitRegistration() {
 
 <template>
     <AuthPageShell
-        title="Criar conta"
+        title="Crie sua conta grátis."
         :subtitle="tagline"
         variant="seller"
         wide
+        :steps="panelSteps"
+        :current-step="step"
+        :top-link="{ text: 'Já tem conta?', label: 'Entrar', href: '/login' }"
     >
+        <div class="rw-progress" aria-hidden="true">
+            <i v-for="n in totalSteps" :key="n" :class="{ 'is-done': n < step, 'is-on': n === step }"></i>
+        </div>
+        <p class="rw-stepline">
+            Etapa {{ step }} de {{ totalSteps }} <span>· {{ stepTitle }}</span>
+        </p>
 
-        <div class="mt-2">
-                <div class="flex items-start justify-between gap-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
-                    <span>Etapa {{ step }} de {{ totalSteps }}</span>
-                    <span class="text-[var(--color-primary)]">{{ stepTitle }}</span>
-                </div>
-                <div class="mt-2 h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
-                    <div
-                        class="h-full rounded-full transition-all duration-300"
-                        :style="{ width: progressPct + '%', backgroundColor: primary }"
-                    />
-                </div>
-                <div class="mt-3 flex justify-center gap-2">
-                    <span
-                        v-for="n in totalSteps"
-                        :key="n"
-                        class="h-2 rounded-full transition-all"
-                        :class="n === step ? 'w-8' : 'w-2 bg-zinc-300 dark:bg-zinc-600'"
-                        :style="n === step ? { backgroundColor: primary } : {}"
-                    />
-                </div>
-
-                <form class="mt-8 space-y-4" novalidate @submit.prevent="onWizardSubmit" @keydown.enter="onWizardKeydownEnter">
-                    <div class="absolute -left-[9999px] h-0 w-0 overflow-hidden opacity-0" aria-hidden="true">
-                        <label for="registration-website">Website</label>
-                        <input
-                            id="registration-website"
-                            v-model="form.website"
-                            type="text"
-                            name="website"
-                            tabindex="-1"
-                            autocomplete="off"
-                        />
-                    </div>
-                    <!-- Step 1 -->
-                    <div v-show="step === 1" class="space-y-4">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Tipo de conta</p>
-                        <div class="grid grid-cols-2 gap-3">
-                            <button
-                                type="button"
-                                class="rounded-xl border-2 p-4 text-left transition"
-                                :class="form.person_type === 'pf' ? 'border-[var(--color-primary)]' : 'border-zinc-200 dark:border-zinc-600'"
-                                @click="form.person_type = 'pf'"
-                            >
-                                <div class="flex h-10 w-10 items-center justify-center rounded-full" :style="{ backgroundColor: form.person_type === 'pf' ? primary : '#27272a' }">
-                                    <User class="h-5 w-5 text-zinc-900" />
-                                </div>
-                                <p class="mt-2 text-sm font-semibold text-zinc-900 dark:text-white">Pessoa física</p>
-                                <p class="text-xs text-zinc-500">Cadastro com CPF</p>
-                            </button>
-                            <button
-                                type="button"
-                                class="rounded-xl border-2 p-4 text-left transition"
-                                :class="form.person_type === 'pj' ? 'border-[var(--color-primary)]' : 'border-zinc-200 dark:border-zinc-600'"
-                                @click="form.person_type = 'pj'"
-                            >
-                                <div class="flex h-10 w-10 items-center justify-center rounded-full" :style="{ backgroundColor: form.person_type === 'pj' ? primary : '#27272a' }">
-                                    <Building2 class="h-5 w-5 text-zinc-900" />
-                                </div>
-                                <p class="mt-2 text-sm font-semibold text-zinc-900 dark:text-white">Pessoa jurídica</p>
-                                <p class="text-xs text-zinc-500">Cadastro com CNPJ</p>
-                            </button>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold uppercase text-zinc-500">Nome completo</label>
-                            <input v-model="form.name" type="text" required class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white" />
-                            <p v-if="form.errors.name" class="mt-1 text-sm text-red-600">{{ form.errors.name }}</p>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold uppercase text-zinc-500">E-mail</label>
-                            <input
-                                v-model="form.email"
-                                type="email"
-                                required
-                                autocomplete="email"
-                                class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white"
-                                @blur="checkEmailBlur"
-                            />
-                            <p class="mt-1 text-xs text-zinc-500">Ao continuar, verificamos se o e-mail já está em uso.</p>
-                            <p v-if="emailCheckMsg" class="mt-1 text-sm text-amber-700 dark:text-amber-400">{{ emailCheckMsg }}</p>
-                            <p v-if="form.errors.email" class="mt-1 text-sm text-red-600">{{ form.errors.email }}</p>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold uppercase text-zinc-500">WhatsApp</label>
-                            <input
-                                :value="form.phone"
-                                type="tel"
-                                inputmode="tel"
-                                required
-                                autocomplete="tel"
-                                placeholder="(11) 99999-9999 ou +351..."
-                                class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white"
-                                @input="form.phone = maskPhone($event.target.value)"
-                            />
-                            <p class="mt-1 text-xs text-zinc-500">Brasil com DDD ou internacional com +DDI. Usado para contato da plataforma.</p>
-                            <p v-if="form.errors.phone" class="mt-1 text-sm text-red-600">{{ form.errors.phone }}</p>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold uppercase text-zinc-500">Data de nascimento</label>
-                            <input v-model="form.birth_date" type="date" required class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white" />
-                            <p class="mt-1 text-xs text-zinc-500">Usamos apenas para validação cadastral e conformidade.</p>
-                            <p v-if="form.errors.birth_date" class="mt-1 text-sm text-red-600">{{ form.errors.birth_date }}</p>
-                        </div>
-                    </div>
-
-                    <!-- Step 2 -->
-                    <div v-show="step === 2" class="space-y-4">
-                        <div>
-                            <label class="block text-xs font-semibold uppercase text-zinc-500">{{ form.person_type === 'pf' ? 'CPF' : 'CNPJ' }}</label>
-                            <input
-                                :value="form.document"
-                                type="text"
-                                required
-                                class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white"
-                                @input="form.document = maskCpfCnpj($event.target.value)"
-                            />
-                            <p v-if="form.errors.document" class="mt-1 text-sm text-red-600">{{ form.errors.document }}</p>
-                        </div>
-                        <template v-if="form.person_type === 'pj'">
-                            <p v-if="cnpjLookupLoading" class="text-xs text-zinc-500">Consultando CNPJ na Receita…</p>
-                            <div
-                                v-if="cnpjSituacaoWarning"
-                                class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
-                            >
-                                {{ cnpjSituacaoWarning }}
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold uppercase text-zinc-500">Razão social</label>
-                                <input v-model="form.company_name" type="text" class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white" />
-                                <p v-if="cnpjOfficialRazaoHint" class="mt-1 text-xs text-zinc-500">{{ cnpjOfficialRazaoHint }}</p>
-                                <p v-if="form.errors.company_name" class="mt-1 text-sm text-red-600">{{ form.errors.company_name }}</p>
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold uppercase text-zinc-500">CPF do representante legal</label>
-                                <input
-                                    :value="form.legal_representative_cpf"
-                                    type="text"
-                                    class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white"
-                                    @input="form.legal_representative_cpf = maskCpf($event.target.value)"
-                                />
-                                <p v-if="form.errors.legal_representative_cpf" class="mt-1 text-sm text-red-600">{{ form.errors.legal_representative_cpf }}</p>
-                            </div>
-                        </template>
-                    </div>
-
-                    <!-- Step 3 -->
-                    <div v-show="step === 3" class="space-y-4">
-                        <div>
-                            <label class="block text-xs font-semibold uppercase text-zinc-500">CEP</label>
-                            <input
-                                :value="form.address_zip"
-                                type="text"
-                                class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white"
-                                placeholder="00000-000"
-                                autocomplete="postal-code"
-                                @input="form.address_zip = maskCep($event.target.value)"
-                                @blur="fetchCep"
-                            />
-                            <p v-if="cepLoading" class="mt-1 text-xs text-zinc-500">Buscando endereço…</p>
-                            <p v-else-if="cepLookupHint" class="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{{ cepLookupHint }}</p>
-                            <p v-if="form.errors.address_zip" class="mt-1 text-sm text-red-600">{{ form.errors.address_zip }}</p>
-                            <Button
-                                v-if="digitsOnly(form.address_zip).length === 8"
-                                type="button"
-                                variant="outline"
-                                class="mt-2 w-full text-xs sm:w-auto"
-                                :disabled="cepLoading"
-                                @click="fetchCep"
-                            >
-                                Buscar endereço pelo CEP
-                            </Button>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold uppercase text-zinc-500">Logradouro</label>
-                            <input v-model="form.address_street" type="text" class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white" />
-                            <p v-if="form.errors.address_street" class="mt-1 text-sm text-red-600">{{ form.errors.address_street }}</p>
-                        </div>
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-xs font-semibold uppercase text-zinc-500">Número</label>
-                                <input v-model="form.address_number" type="text" class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white" />
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold uppercase text-zinc-500">Complemento</label>
-                                <input v-model="form.address_complement" type="text" class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white" />
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold uppercase text-zinc-500">Bairro</label>
-                            <input v-model="form.address_neighborhood" type="text" class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white" />
-                        </div>
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-xs font-semibold uppercase text-zinc-500">Cidade</label>
-                                <input v-model="form.address_city" type="text" class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white" />
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold uppercase text-zinc-500">UF</label>
-                                <input v-model="form.address_state" maxlength="2" type="text" class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 uppercase dark:border-zinc-600 dark:bg-zinc-950 dark:text-white" />
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Step 4 -->
-                    <div v-show="step === 4" class="space-y-4">
-                        <div class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-600">
-                            <p class="text-sm font-semibold text-zinc-900 dark:text-white">Faturamento mensal estimado</p>
-                            <p class="mt-1 text-xs text-zinc-500">Ajuda a personalizar sua experiência. Escolha a faixa mais próxima da realidade do negócio.</p>
-                        </div>
-                        <div class="space-y-2">
-                            <label
-                                v-for="opt in revenue_ranges"
-                                :key="opt.value"
-                                class="flex cursor-pointer items-center justify-between rounded-xl border-2 px-4 py-3 transition"
-                                :class="form.monthly_revenue_range === opt.value ? 'border-[var(--color-primary)]' : 'border-zinc-200 dark:border-zinc-600'"
-                            >
-                                <span class="text-sm text-zinc-900 dark:text-white">{{ opt.label }}</span>
-                                <input v-model="form.monthly_revenue_range" type="radio" class="sr-only" :value="opt.value" />
-                                <span
-                                    class="flex h-5 w-5 items-center justify-center rounded-full border-2"
-                                    :class="form.monthly_revenue_range === opt.value ? 'border-[var(--color-primary)] bg-[var(--color-primary)]' : 'border-zinc-400'"
-                                >
-                                    <span v-if="form.monthly_revenue_range === opt.value" class="h-2 w-2 rounded-full bg-zinc-900" />
-                                </span>
-                            </label>
-                        </div>
-                        <p v-if="form.errors.monthly_revenue_range" class="text-sm text-red-600">{{ form.errors.monthly_revenue_range }}</p>
-                    </div>
-
-                    <!-- Step 5 -->
-                    <div v-show="step === 5" class="space-y-4">
-                        <div>
-                            <label class="block text-xs font-semibold uppercase text-zinc-500">Senha</label>
-                            <input v-model="form.password" type="password" required autocomplete="new-password" class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white" />
-                            <p v-if="form.errors.password" class="mt-1 text-sm text-red-600">{{ form.errors.password }}</p>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold uppercase text-zinc-500">Confirmar senha</label>
-                            <input v-model="form.password_confirmation" type="password" required autocomplete="new-password" class="wl-input mt-1 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white" />
-                        </div>
-                        <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-600 dark:bg-zinc-950">
-                            <input
-                                v-model="form.accept_terms_privacy"
-                                type="checkbox"
-                                class="wl-checkbox mt-0.5 h-4 w-4 shrink-0 rounded border-zinc-300"
-                            />
-                            <span class="text-sm leading-snug text-zinc-700 dark:text-zinc-300">
-                                Li e aceito os
-                                <a href="/termos-de-uso" target="_blank" rel="noopener" class="font-medium text-[var(--color-primary)] underline">Termos de Uso</a>
-                                e a
-                                <a href="/politica-privacidade" target="_blank" rel="noopener" class="font-medium text-[var(--color-primary)] underline">Política de Privacidade</a>.
-                            </span>
-                        </label>
-                        <p v-if="form.errors.accept_terms_privacy" class="text-sm text-red-600">
-                            {{ form.errors.accept_terms_privacy }}
-                        </p>
-                    </div>
-
-                    <!-- P1.4: Turnstile disponível cedo para oráculos (ex.: consultar-cnpj), não só no submit. -->
-                    <div
-                        v-if="registration_turnstile?.enabled && registration_turnstile?.site_key"
-                        class="pt-2"
-                    >
-                        <AuthTurnstileField
-                            :config="registration_turnstile"
-                            v-model="turnstileToken"
-                            :error="form.errors.turnstile_token"
-                        />
-                    </div>
-
-                    <p
-                        v-if="registrationAlert"
-                        class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200"
-                        role="alert"
-                    >
-                        {{ registrationAlert }}
-                    </p>
-
-                    <div class="flex items-center justify-between gap-3 pt-2">
-                        <Button v-if="step > 1" type="button" variant="outline" class="gap-1" @click="prevStep">
-                            <ChevronLeft class="h-4 w-4" />
-                            Voltar
-                        </Button>
-                        <span v-else />
-                        <Button type="submit" class="min-w-[120px]" :style="{ backgroundColor: primary, color: '#0a0a0a' }" :disabled="form.processing">
-                            {{ step === totalSteps ? (form.processing ? 'Criando…' : 'Criar conta') : 'Continuar' }}
-                        </Button>
-                    </div>
-                </form>
+        <form class="mt-6" novalidate @submit.prevent="onWizardSubmit" @keydown.enter="onWizardKeydownEnter">
+            <div class="absolute -left-[9999px] h-0 w-0 overflow-hidden opacity-0" aria-hidden="true">
+                <label for="registration-website">Website</label>
+                <input
+                    id="registration-website"
+                    v-model="form.website"
+                    type="text"
+                    name="website"
+                    tabindex="-1"
+                    autocomplete="off"
+                />
             </div>
 
-            <p class="mt-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
-                Já tem conta?
-                <Link href="/login" class="font-medium text-[var(--color-primary)] hover:underline">Entrar</Link>
+            <!-- Etapa 1 -->
+            <div v-show="step === 1" class="rw-step">
+                <div class="rw-seg" role="radiogroup" aria-label="Tipo de conta" :class="{ 'is-pj': form.person_type === 'pj' }">
+                    <i class="rw-seg-ind" aria-hidden="true"></i>
+                    <button type="button" role="radio" :aria-checked="form.person_type === 'pf'" :class="{ 'is-on': form.person_type === 'pf' }" @click="form.person_type = 'pf'">
+                        <User class="h-4 w-4" /> Pessoa física
+                    </button>
+                    <button type="button" role="radio" :aria-checked="form.person_type === 'pj'" :class="{ 'is-on': form.person_type === 'pj' }" @click="form.person_type = 'pj'">
+                        <Building2 class="h-4 w-4" /> Pessoa jurídica
+                    </button>
+                </div>
+                <div>
+                    <label class="bp-label" for="rw-name">Nome completo</label>
+                    <input id="rw-name" v-model="form.name" type="text" required autocomplete="name" class="bp-input" placeholder="Como no seu documento" />
+                    <p v-if="form.errors.name" class="bp-error">{{ form.errors.name }}</p>
+                </div>
+                <div>
+                    <label class="bp-label" for="rw-email">E-mail</label>
+                    <input
+                        id="rw-email"
+                        v-model="form.email"
+                        type="email"
+                        required
+                        autocomplete="email"
+                        class="bp-input"
+                        placeholder="voce@seunegocio.com.br"
+                        @blur="checkEmailBlur"
+                    />
+                    <p class="bp-hint">Ao continuar, verificamos se o e-mail já está em uso.</p>
+                    <p v-if="emailCheckMsg" class="bp-error" style="color: #93370d">{{ emailCheckMsg }}</p>
+                    <p v-if="form.errors.email" class="bp-error">{{ form.errors.email }}</p>
+                </div>
+                <div class="rw-2col">
+                    <div>
+                        <label class="bp-label" for="rw-phone">WhatsApp</label>
+                        <input
+                            id="rw-phone"
+                            :value="form.phone"
+                            type="tel"
+                            inputmode="tel"
+                            required
+                            autocomplete="tel"
+                            placeholder="(11) 99999-9999"
+                            class="bp-input"
+                            @input="form.phone = maskPhone($event.target.value)"
+                        />
+                        <p v-if="form.errors.phone" class="bp-error">{{ form.errors.phone }}</p>
+                    </div>
+                    <div>
+                        <label class="bp-label" for="rw-birth">Data de nascimento</label>
+                        <input id="rw-birth" v-model="form.birth_date" type="date" required class="bp-input" />
+                        <p v-if="form.errors.birth_date" class="bp-error">{{ form.errors.birth_date }}</p>
+                    </div>
+                </div>
+                <p class="bp-hint -mt-2">WhatsApp do Brasil com DDD ou internacional com +DDI. A data de nascimento é usada só para validação cadastral.</p>
+            </div>
+
+            <!-- Etapa 2 -->
+            <div v-show="step === 2" class="rw-step">
+                <div>
+                    <label class="bp-label" for="rw-doc">{{ form.person_type === 'pf' ? 'CPF' : 'CNPJ' }}</label>
+                    <input
+                        id="rw-doc"
+                        :value="form.document"
+                        type="text"
+                        inputmode="numeric"
+                        required
+                        class="bp-input"
+                        :placeholder="form.person_type === 'pf' ? '000.000.000-00' : '00.000.000/0000-00'"
+                        @input="form.document = maskCpfCnpj($event.target.value)"
+                    />
+                    <p v-if="form.errors.document" class="bp-error">{{ form.errors.document }}</p>
+                </div>
+                <template v-if="form.person_type === 'pj'">
+                    <p v-if="cnpjLookupLoading" class="bp-hint rw-loading">Consultando CNPJ na Receita…</p>
+                    <div v-if="cnpjSituacaoWarning" class="bp-alert">{{ cnpjSituacaoWarning }}</div>
+                    <div>
+                        <label class="bp-label" for="rw-company">Razão social</label>
+                        <input id="rw-company" v-model="form.company_name" type="text" class="bp-input" />
+                        <p v-if="cnpjOfficialRazaoHint" class="bp-hint">{{ cnpjOfficialRazaoHint }}</p>
+                        <p v-if="form.errors.company_name" class="bp-error">{{ form.errors.company_name }}</p>
+                    </div>
+                    <div>
+                        <label class="bp-label" for="rw-rep">CPF do representante legal</label>
+                        <input
+                            id="rw-rep"
+                            :value="form.legal_representative_cpf"
+                            type="text"
+                            inputmode="numeric"
+                            class="bp-input"
+                            placeholder="000.000.000-00"
+                            @input="form.legal_representative_cpf = maskCpf($event.target.value)"
+                        />
+                        <p v-if="form.errors.legal_representative_cpf" class="bp-error">{{ form.errors.legal_representative_cpf }}</p>
+                    </div>
+                </template>
+                <div v-else class="bp-alert bp-alert--info">
+                    Usamos o CPF para confirmar sua identidade e liberar os saques na sua conta.
+                </div>
+            </div>
+
+            <!-- Etapa 3 -->
+            <div v-show="step === 3" class="rw-step">
+                <div>
+                    <label class="bp-label" for="rw-cep">CEP</label>
+                    <div class="bp-field-pw">
+                        <input
+                            id="rw-cep"
+                            :value="form.address_zip"
+                            type="text"
+                            inputmode="numeric"
+                            class="bp-input bp-input--pw"
+                            placeholder="00000-000"
+                            autocomplete="postal-code"
+                            @input="form.address_zip = maskCep($event.target.value)"
+                            @blur="fetchCep"
+                        />
+                        <button
+                            v-if="digitsOnly(form.address_zip).length === 8"
+                            type="button"
+                            class="bp-pw-toggle"
+                            :disabled="cepLoading"
+                            @click="fetchCep"
+                        >
+                            {{ cepLoading ? 'Buscando…' : 'Buscar' }}
+                        </button>
+                    </div>
+                    <p v-if="cepLoading" class="bp-hint rw-loading">Buscando endereço…</p>
+                    <p v-else-if="cepLookupHint" class="bp-hint">{{ cepLookupHint }}</p>
+                    <p v-if="form.errors.address_zip" class="bp-error">{{ form.errors.address_zip }}</p>
+                </div>
+                <div>
+                    <label class="bp-label" for="rw-street">Logradouro</label>
+                    <input id="rw-street" v-model="form.address_street" type="text" class="bp-input" autocomplete="address-line1" />
+                    <p v-if="form.errors.address_street" class="bp-error">{{ form.errors.address_street }}</p>
+                </div>
+                <div class="rw-2col">
+                    <div>
+                        <label class="bp-label" for="rw-num">Número</label>
+                        <input id="rw-num" v-model="form.address_number" type="text" class="bp-input" />
+                    </div>
+                    <div>
+                        <label class="bp-label" for="rw-comp">Complemento</label>
+                        <input id="rw-comp" v-model="form.address_complement" type="text" class="bp-input" placeholder="Opcional" />
+                    </div>
+                </div>
+                <div>
+                    <label class="bp-label" for="rw-nb">Bairro</label>
+                    <input id="rw-nb" v-model="form.address_neighborhood" type="text" class="bp-input" />
+                </div>
+                <div class="rw-2col rw-2col--city">
+                    <div>
+                        <label class="bp-label" for="rw-city">Cidade</label>
+                        <input id="rw-city" v-model="form.address_city" type="text" class="bp-input" />
+                    </div>
+                    <div>
+                        <label class="bp-label" for="rw-uf">UF</label>
+                        <input id="rw-uf" v-model="form.address_state" maxlength="2" type="text" class="bp-input uppercase" />
+                    </div>
+                </div>
+            </div>
+
+            <!-- Etapa 4 -->
+            <div v-show="step === 4" class="rw-step">
+                <p class="bp-muted -mt-1">Escolha a faixa mais próxima do quanto o seu negócio fatura por mês. Isso ajuda a personalizar sua experiência.</p>
+                <div class="rw-options" role="radiogroup" aria-label="Faturamento mensal estimado">
+                    <label
+                        v-for="(opt, i) in revenue_ranges"
+                        :key="opt.value"
+                        class="rw-option"
+                        :class="{ 'is-on': form.monthly_revenue_range === opt.value }"
+                        :style="{ '--d': `${i * 0.05}s` }"
+                    >
+                        <input v-model="form.monthly_revenue_range" type="radio" class="sr-only" :value="opt.value" />
+                        <span>{{ opt.label }}</span>
+                        <span class="rw-radio" aria-hidden="true"><i></i></span>
+                    </label>
+                </div>
+                <p v-if="form.errors.monthly_revenue_range" class="bp-error">{{ form.errors.monthly_revenue_range }}</p>
+            </div>
+
+            <!-- Etapa 5 -->
+            <div v-show="step === 5" class="rw-step">
+                <div>
+                    <label class="bp-label" for="rw-pw">Senha</label>
+                    <div class="bp-field-pw">
+                        <input
+                            id="rw-pw"
+                            v-model="form.password"
+                            :type="showPassword ? 'text' : 'password'"
+                            required
+                            autocomplete="new-password"
+                            class="bp-input bp-input--pw"
+                            placeholder="Crie uma senha forte"
+                        />
+                        <button type="button" class="bp-pw-toggle" @click="showPassword = !showPassword">{{ showPassword ? 'Ocultar' : 'Mostrar' }}</button>
+                    </div>
+                    <div class="rw-strength" :data-level="passwordStrength" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                    <p class="bp-hint">{{ passwordStrengthLabel }}</p>
+                    <p v-if="form.errors.password" class="bp-error">{{ form.errors.password }}</p>
+                </div>
+                <div>
+                    <label class="bp-label" for="rw-pw2">Confirmar senha</label>
+                    <input
+                        id="rw-pw2"
+                        v-model="form.password_confirmation"
+                        :type="showPassword ? 'text' : 'password'"
+                        required
+                        autocomplete="new-password"
+                        class="bp-input"
+                        placeholder="Repita a senha"
+                    />
+                    <p v-if="form.password_confirmation" class="bp-hint" :style="{ color: passwordsMatch ? 'var(--bp-green-ink)' : '#93370d' }">
+                        {{ passwordsMatch ? '✓ As senhas conferem.' : 'As senhas ainda não conferem.' }}
+                    </p>
+                </div>
+                <label class="rw-terms">
+                    <input v-model="form.accept_terms_privacy" type="checkbox" class="bp-check" />
+                    <span>
+                        Li e aceito os
+                        <a href="/termos-de-uso" target="_blank" rel="noopener" class="bp-link">Termos de uso</a>
+                        e a
+                        <a href="/politica-privacidade" target="_blank" rel="noopener" class="bp-link">Política de privacidade</a>.
+                    </span>
+                </label>
+                <p v-if="form.errors.accept_terms_privacy" class="bp-error">
+                    {{ form.errors.accept_terms_privacy }}
+                </p>
+            </div>
+
+            <!-- P1.4: Turnstile disponível cedo para oráculos (ex.: consultar-cnpj), não só no submit. -->
+            <div
+                v-if="registration_turnstile?.enabled && registration_turnstile?.site_key"
+                class="pt-4"
+            >
+                <AuthTurnstileField
+                    :config="registration_turnstile"
+                    v-model="turnstileToken"
+                    :error="form.errors.turnstile_token"
+                />
+            </div>
+
+            <p v-if="registrationAlert" class="bp-alert mt-5" role="alert">
+                {{ registrationAlert }}
             </p>
+
+            <div class="rw-actions">
+                <button v-if="step > 1" type="button" class="bp-btn bp-btn--ghost" @click="prevStep">
+                    <ChevronLeft class="h-4 w-4" />
+                    Voltar
+                </button>
+                <button type="submit" class="bp-btn bp-btn--primary rw-next" :disabled="form.processing">
+                    {{ step === totalSteps ? (form.processing ? 'Criando sua conta…' : 'Criar minha conta') : 'Continuar' }}
+                    <span v-if="!form.processing" class="bp-arrow" aria-hidden="true">→</span>
+                </button>
+            </div>
+        </form>
 
         <template #footer>
             <LegalFooterLinks class="mt-4" />
         </template>
     </AuthPageShell>
 </template>
+
+<style scoped>
+.rw-progress {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+}
+.rw-progress i {
+    position: relative;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--bp-line);
+    overflow: hidden;
+}
+.rw-progress i::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--bp-teal), var(--bp-lime));
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.7s var(--bp-ease);
+}
+.rw-progress i.is-done::after,
+.rw-progress i.is-on::after {
+    transform: scaleX(1);
+}
+.rw-progress i.is-on::after {
+    background: var(--bp-teal);
+}
+.rw-stepline {
+    margin: 10px 0 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--bp-teal);
+}
+.rw-stepline span {
+    color: var(--bp-ink-4);
+    font-weight: 400;
+}
+.rw-step {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    animation: rw-in 0.6s var(--bp-ease) both;
+}
+@keyframes rw-in {
+    from {
+        opacity: 0;
+        transform: translate3d(24px, 0, 0);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+.rw-2col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+.rw-2col--city {
+    grid-template-columns: 1fr 90px;
+}
+@media (max-width: 520px) {
+    .rw-2col:not(.rw-2col--city) {
+        grid-template-columns: 1fr;
+    }
+}
+.rw-seg {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--bp-chip);
+}
+.rw-seg-ind {
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    bottom: 4px;
+    width: calc(50% - 4px);
+    border-radius: 999px;
+    background: var(--bp-ink);
+    transition: transform 0.5s var(--bp-ease);
+}
+.rw-seg.is-pj .rw-seg-ind {
+    transform: translateX(100%);
+}
+.rw-seg button {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    border: 0;
+    background: none;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--bp-ink-3);
+    cursor: pointer;
+    transition: color 0.3s;
+}
+.rw-seg button.is-on {
+    color: #fff;
+    font-weight: 500;
+}
+.rw-loading::before {
+    content: '';
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 8px;
+    vertical-align: -1px;
+    border-radius: 50%;
+    border: 2px solid var(--bp-line-2);
+    border-top-color: var(--bp-teal);
+    animation: bp-spin 0.8s linear infinite;
+}
+.rw-options {
+    display: grid;
+    gap: 10px;
+}
+.rw-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 56px;
+    padding: 0 18px 0 22px;
+    border-radius: 999px;
+    border: 1px solid var(--bp-line-2);
+    background: #fff;
+    font-size: 15px;
+    cursor: pointer;
+    animation: bp-rise 0.6s var(--bp-ease) both;
+    animation-delay: var(--d);
+    transition:
+        border-color 0.25s,
+        background-color 0.25s,
+        transform 0.3s var(--bp-ease),
+        box-shadow 0.3s;
+}
+.rw-option:hover {
+    border-color: #b9cfd1;
+    transform: translateY(-1px);
+}
+.rw-option.is-on {
+    border-color: var(--bp-teal);
+    background: #f2f9f8;
+    box-shadow: 0 0 0 4px rgba(10, 113, 121, 0.1);
+}
+.rw-radio {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    border-radius: 50%;
+    border: 2px solid #b9cfd1;
+    display: grid;
+    place-items: center;
+    transition: border-color 0.25s;
+}
+.rw-radio i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--bp-teal);
+    transform: scale(0);
+    transition: transform 0.35s var(--bp-ease);
+}
+.rw-option.is-on .rw-radio {
+    border-color: var(--bp-teal);
+}
+.rw-option.is-on .rw-radio i {
+    transform: scale(1);
+}
+.rw-strength {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-top: 10px;
+}
+.rw-strength i {
+    height: 5px;
+    border-radius: 999px;
+    background: var(--bp-line);
+    transition: background-color 0.4s;
+}
+.rw-strength[data-level='1'] i:nth-child(-n + 1) {
+    background: #e5484d;
+}
+.rw-strength[data-level='2'] i:nth-child(-n + 2) {
+    background: #f5a524;
+}
+.rw-strength[data-level='3'] i:nth-child(-n + 3) {
+    background: var(--bp-lime);
+}
+.rw-strength[data-level='4'] i {
+    background: var(--bp-teal);
+}
+.rw-terms {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: var(--bp-bg);
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--bp-ink-3);
+    cursor: pointer;
+}
+.rw-terms .bp-check {
+    margin-top: 2px;
+}
+.rw-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 26px;
+}
+.rw-next {
+    flex: 1;
+}
+</style>
