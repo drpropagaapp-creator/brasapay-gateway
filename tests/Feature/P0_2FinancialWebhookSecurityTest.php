@@ -110,13 +110,19 @@ class P0_2FinancialWebhookSecurityTest extends TestCase
         ], $overrides));
     }
 
-    public function test_xpag_cashout_without_signature_is_rejected(): void
+    /**
+     * BrasaPay: a XPag nem sempre assina o aviso, então o aviso sem assinatura é recebido,
+     * mas não mexe em dinheiro: o PayoutWebhookGuard reconsulta a API e, sem confirmação,
+     * o saque continua em processamento.
+     */
+    public function test_xpag_cashout_without_signature_does_not_move_money(): void
     {
         if (! Schema::hasTable('withdrawals')) {
             $this->markTestSkipped('withdrawals');
         }
         $this->seedXpagCredential();
         $w = $this->makeProcessingWithdrawal('xpag', ['payout_external_id' => 'E-X1']);
+        Http::fake(['*' => Http::response(['message' => 'indisponível'], 503)]);
 
         $this->postJson('/webhooks/gateways/xpag', [
             'type' => 'cashout',
@@ -124,7 +130,7 @@ class P0_2FinancialWebhookSecurityTest extends TestCase
             'e2e' => 'E-X1',
             'currency' => 'BRL',
             'amount' => 100,
-        ])->assertUnauthorized();
+        ])->assertOk();
 
         $this->assertSame('processing', $w->fresh()->status);
         $this->assertSame(0.0, (float) TenantWallet::query()->where('tenant_id', $w->tenant_id)->value('available_pix'));
@@ -335,7 +341,11 @@ class P0_2FinancialWebhookSecurityTest extends TestCase
         $this->assertSame('processing', $w->fresh()->status);
     }
 
-    public function test_bspay_cashout_reconfirm_failed_refunds_once(): void
+    /**
+     * BrasaPay: saque BSPay só com aviso assinado (verifyBspaySigned), mesmo que a API diga
+     * "failed": em 2026-12 o webhook sem assinatura foi forjado em massa.
+     */
+    public function test_bspay_cashout_without_signature_is_rejected_even_if_api_says_failed(): void
     {
         if (! Schema::hasTable('withdrawals')) {
             $this->markTestSkipped('withdrawals');
@@ -366,10 +376,10 @@ class P0_2FinancialWebhookSecurityTest extends TestCase
         ], [
             'X-Webhook-Event' => 'cashout.failed',
             'X-Webhook-Id' => 'evt_bspay_b2',
-        ])->assertOk();
+        ])->assertUnauthorized();
 
-        $this->assertSame('failed', $w->fresh()->status);
-        $this->assertSame(100.0, (float) TenantWallet::query()->where('tenant_id', $w->tenant_id)->value('available_pix'));
+        $this->assertSame('processing', $w->fresh()->status);
+        $this->assertSame(0.0, (float) TenantWallet::query()->where('tenant_id', $w->tenant_id)->value('available_pix'));
     }
 
     public function test_versell_cashout_without_secret_is_rejected(): void
