@@ -1,0 +1,352 @@
+/*
+ * BrasaPay — visual da página inicial e das telas de acesso (entrar, cadastro, senha).
+ * Tudo fica dentro de .bp-root, sem depender do tema claro/escuro do painel.
+ */
+.bp-root {
+    --bp-ink: #0b2a33;
+    --bp-ink-2: #3d5961;
+    --bp-ink-3: #4a6670;
+    --bp-ink-4: #6b858c;
+    --bp-teal: #0a7179;
+    --bp-teal-hover: #06545a;
+    --bp-teal-soft: #e6f3f1;
+    --bp-lime: #8cd44e;
+    --bp-green-ink: #2f6b1f;
+    --bp-green-soft: #eef7ef;
+    --bp-bg: #f4f8f8;
+    --bp-bg-2: #eaf2f2;
+    --bp-chip: #eef5f5;
+    --bp-line: #e3ecec;
+    --bp-line-2: #d5e2e3;
+    --bp-deep: #072128;
+    --bp-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+    font-family: 'Lexend', system-ui, sans-serif;
+    font-weight: 300;
+    color: var(--bp-ink);
+    background: var(--bp-bg);
+    -webkit-font-smoothing: antialiased;
+    color-scheme: light;
+}
+.bp-root *,
+.bp-root *::before,
+.bp-root *::after {
+    box-sizing: border-box;
+}
+.bp-root a {
+    text-decoration: none;
+}
+.bp-root ::selection {
+    background: rgba(10, 113, 121, 0.18);
+}
+
+/* ——— Formulários ——— */
+.bp-label {
+    display: block;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--bp-ink);
+}
+.bp-hint {
+    margin-top: 6px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--bp-ink-4);
+}
+.bp-error {
+    margin-top: 6px;
+    font-size: 13px;
+    color: #b42318;
+}
+.bp-input {
+    display: block;
+    width: 100%;
+    height: 52px;
+    margin-top: 8px;
+    padding: 0 18px;
+    border-radius: 999px;
+    border: 1px solid var(--bp-line-2);
+    background: #fff;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 300;
+    color: var(--bp-ink);
+    transition:
+        border-color 0.2s,
+        box-shadow 0.25s var(--bp-ease),
+        transform 0.25s var(--bp-ease);
+}
+.bp-input::placeholder {
+    color: #8aa0a6;
+}
+.bp-input:hover {
+    border-color: #b9cfd1;
+}
+.bp-input:focus {
+    outline: none;
+    border-color: var(--bp-teal);
+    box-shadow: 0 0 0 4px rgba(10, 113, 121, 0.14);
+}
+.bp-input[type='date'] {
+    padding-right: 14px;
+}
+.bp-input--pw {
+    padding-right: 96px;
+}
+.bp-field-pw {
+    position: relative;
+    margin-top: 8px;
+}
+.bp-field-pw .bp-input {
+    margin-top: 0;
+}
+.bp-pw-toggle {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--bp-chip);
+    color: var(--bp-teal);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+.bp-pw-toggle:hover {
+    background: #e1eeee;
+}
+.bp-check {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    accent-color: var(--bp-teal);
+    cursor: pointer;
+}
+.bp-link {
+    color: var(--bp-teal);
+    font-weight: 500;
+    transition: color 0.2s;
+}
+.bp-link:hover {
+    color: var(--bp-teal-hover);
+}
+.bp-muted {
+    font-size: 14px;
+    color: var(--bp-ink-3);
+}
+.bp-alert {
+    border-radius: 18px;
+    padding: 12px 16px;
+    font-size: 14px;
+    line-height: 1.5;
+    background: #fff4ed;
+    color: #93370d;
+    border: 1px solid #fcd9bd;
+}
+.bp-alert--info {
+    background: var(--bp-teal-soft);
+    color: var(--bp-teal-hover);
+    border-color: #cfe7e4;
+}
+
+/* ——— Botões ——— */
+.bp-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 54px;
+    padding: 0 28px;
+    border-radius: 999px;
+    border: 0;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    cursor: pointer;
+    overflow: hidden;
+    isolation: isolate;
+    transition:
+        transform 0.3s var(--bp-ease),
+        box-shadow 0.3s var(--bp-ease),
+        background 0.2s,
+        filter 0.2s;
+}
+.bp-btn--block {
+    width: 100%;
+}
+.bp-btn--sm {
+    height: 44px;
+    padding: 0 20px;
+    font-size: 14px;
+}
+.bp-btn--primary {
+    background: var(--bp-teal);
+    color: #fff;
+    box-shadow: 0 10px 30px rgba(10, 113, 121, 0.26);
+}
+.bp-btn--primary:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 36px rgba(10, 113, 121, 0.34);
+    filter: brightness(1.06);
+}
+/* Brilho que atravessa o botão principal */
+.bp-btn--primary::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.28) 48%, transparent 66%);
+    transform: translateX(-120%);
+    transition: transform 0.8s var(--bp-ease);
+}
+.bp-btn--primary:hover::after {
+    transform: translateX(120%);
+}
+.bp-btn--ghost {
+    background: #fff;
+    color: var(--bp-ink);
+    border: 1px solid var(--bp-line-2);
+}
+.bp-btn--ghost:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: #b9cfd1;
+    box-shadow: 0 10px 24px rgba(11, 42, 51, 0.08);
+}
+.bp-btn--dark {
+    background: var(--bp-ink);
+    color: #fff;
+}
+.bp-btn--white {
+    background: #fff;
+    color: var(--bp-ink);
+}
+.bp-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+    box-shadow: none;
+}
+.bp-btn .bp-arrow {
+    transition: transform 0.3s var(--bp-ease);
+}
+.bp-btn:hover:not(:disabled) .bp-arrow {
+    transform: translateX(4px);
+}
+
+/* Botões do componente <Button> (pn-btn) dentro das telas de acesso. */
+.bp-root .pn-btn {
+    font-family: inherit;
+    border-radius: 999px;
+}
+.bp-root .pn-btn--primary,
+.bp-root .bp-btn--primary.pn-btn {
+    background: var(--bp-teal);
+    color: #fff;
+    border: 0;
+    height: 54px;
+    font-size: 16px;
+    font-weight: 500;
+    box-shadow: 0 10px 30px rgba(10, 113, 121, 0.26);
+}
+.bp-root .pn-btn--primary:hover:not(:disabled) {
+    background: var(--bp-teal);
+    filter: brightness(1.06);
+    transform: translateY(-2px);
+}
+.bp-root .pn-btn--secondary {
+    background: #fff;
+    color: var(--bp-ink);
+    border: 1px solid var(--bp-line-2);
+    box-shadow: none;
+}
+.bp-root .pn-btn--secondary:hover:not(:disabled) {
+    background: var(--bp-bg);
+    border-color: #b9cfd1;
+}
+/* Campos antigos (wl-input / zinc) herdam o visual novo. */
+.bp-root input.wl-input {
+    border-radius: 999px;
+    border-color: var(--bp-line-2);
+    height: 52px;
+    padding-left: 18px;
+}
+
+/* ——— Animações reutilizáveis ——— */
+@keyframes bp-rise {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 22px, 0);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+@keyframes bp-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.86) translate3d(0, 16px, 0);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+@keyframes bp-float {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0);
+    }
+    50% {
+        transform: translate3d(0, -10px, 0);
+    }
+}
+@keyframes bp-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@keyframes bp-pulse-ring {
+    0% {
+        transform: scale(0.9);
+        opacity: 0.6;
+    }
+    100% {
+        transform: scale(1.6);
+        opacity: 0;
+    }
+}
+@keyframes bp-breathe {
+    0%,
+    100% {
+        opacity: 0.75;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1.06);
+    }
+}
+.bp-rise {
+    animation: bp-rise 0.9s var(--bp-ease) both;
+    animation-delay: var(--d, 0s);
+}
+.bp-pop {
+    animation: bp-pop 0.9s var(--bp-ease) both;
+    animation-delay: var(--d, 0s);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bp-root *,
+    .bp-root *::before,
+    .bp-root *::after {
+        animation-duration: 0.001s !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001s !important;
+    }
+}

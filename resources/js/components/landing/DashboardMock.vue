@@ -211,13 +211,13 @@ onBeforeUnmount(() => {
                         <svg :viewBox="`0 0 ${VB.w} ${VB.h}`" class="db-svg" preserveAspectRatio="none">
                             <defs>
                                 <linearGradient id="db-line" x1="0" y1="0" x2="1" y2="0">
-                                    <stop offset="0%" stop-color="#5cb536" />
-                                    <stop offset="55%" stop-color="#0a986e" />
-                                    <stop offset="100%" stop-color="#008894" />
+                                    <stop offset="0%" stop-color="#8cd44e" />
+                                    <stop offset="55%" stop-color="#0a7179" />
+                                    <stop offset="100%" stop-color="#0d8d95" />
                                 </linearGradient>
                                 <linearGradient id="db-area" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stop-color="#0a986e" stop-opacity="0.35" />
-                                    <stop offset="100%" stop-color="#0a986e" stop-opacity="0" />
+                                    <stop offset="0%" stop-color="#0a7179" stop-opacity="0.35" />
+                                    <stop offset="100%" stop-color="#0a7179" stop-opacity="0" />
                                 </linearGradient>
                             </defs>
                             <line v-for="g in 4" :key="g" x1="0" :x2="VB.w" :y1="g * 40" :y2="g * 40" class="db-gridline" />
@@ -268,8 +268,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .db {
-    --p: #0b1c20;
-    --p2: #0e2327;
+    --p: #0e3039;
+    --p2: #11363f;
     --ln: rgba(100, 175, 180, 0.14);
     --t: #eaf4f3;
     --m: #8aa3a3;
@@ -277,13 +277,13 @@ onBeforeUnmount(() => {
     width: 100%;
     border-radius: 18px;
     overflow: hidden;
-    background: linear-gradient(170deg, #0a181b, #061013);
+    background: linear-gradient(170deg, #0b2a33, #072128);
     border: 1px solid rgba(100, 175, 180, 0.22);
     color: var(--t);
     font-size: 13px;
     text-align: left;
     box-shadow:
-        0 -1px 0 0 rgba(10, 152, 110, 0.6),
+        0 -1px 0 0 rgba(13, 141, 149, 0.6),
         0 60px 140px -50px rgba(0, 0, 0, 0.95);
 }
 .db-bar {
@@ -292,7 +292,7 @@ onBeforeUnmount(() => {
     gap: 1rem;
     padding: 0.6rem 0.9rem;
     border-bottom: 1px solid var(--ln);
-    background: rgba(6, 16, 19, 0.85);
+    background: rgba(7, 33, 40, 0.85);
 }
 .db-dots { display: flex; gap: 6px; }
 .db-dots i { width: 10px; height: 10px; border-radius: 50%; background: rgba(140, 195, 200, 0.22); }
@@ -336,8 +336,8 @@ onBeforeUnmount(() => {
 .db-nav-item svg { width: 16px; height: 16px; flex: none; }
 .db-nav-item.is-active {
     color: var(--t);
-    background: linear-gradient(95deg, rgba(10, 152, 110, 0.28), rgba(0, 136, 148, 0.12));
-    box-shadow: inset 2px 0 0 #0a986e;
+    background: linear-gradient(95deg, rgba(13, 141, 149, 0.28), rgba(13, 141, 149, 0.12));
+    box-shadow: inset 2px 0 0 #0a7179;
 }
 .db-side-card {
     margin-top: auto;
@@ -359,7 +359,7 @@ onBeforeUnmount(() => {
     padding: 0.35rem;
     border-radius: 8px;
     color: #f4fcfa;
-    background: linear-gradient(95deg, #5cb536, #0a986e 60%, #008894);
+    background: linear-gradient(95deg, #8cd44e, #0a7179 60%, #0d8d95);
 }
 .db-main { padding: 1.1rem 1.2rem 1.2rem; display: flex; flex-direction: column; gap: 0.9rem; min-width: 0; }
 .db-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
@@ -374,7 +374,7 @@ onBeforeUnmount(() => {
     color: var(--m);
     white-space: nowrap;
 }
-.db-chip-green { color: #f4fcfa; border-color: transparent; background: linear-gradient(95deg, #0a986e, #008894); }
+.db-chip-green { color: #f4fcfa; border-color: transparent; background: linear-gradient(95deg, #0a7179, #0d8d95); }
 .db-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
 .db-kpi {
     display: grid;
@@ -387,7 +387,7 @@ onBeforeUnmount(() => {
 .db-kpi span { font-size: 0.68rem; color: var(--m); }
 .db-kpi strong { font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .db-kpi em { font-style: normal; font-size: 0.64rem; }
-.db-kpi em.up { color: #6fd39a; }
+.db-kpi em.up { color: #a8e27a; }
 .db-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 0.6rem; flex: 1; }
 .db-card {
     padding: 0.85rem 0.9rem;
@@ -403,15 +403,15 @@ onBeforeUnmount(() => {
 .db-svg { width: 100%; height: 170px; overflow: visible; }
 .db-gridline { stroke: rgba(140, 195, 200, 0.08); stroke-width: 1; }
 .db-line { fill: none; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
-.db-dot { fill: #eaf4f3; stroke: #0a986e; stroke-width: 2.5; }
-.db-pulse { fill: rgba(10, 152, 110, 0.35); transform-origin: center; transform-box: fill-box; animation: db-pulse 1.8s ease-out infinite; }
+.db-dot { fill: #eaf4f3; stroke: #0a7179; stroke-width: 2.5; }
+.db-pulse { fill: rgba(13, 141, 149, 0.35); transform-origin: center; transform-box: fill-box; animation: db-pulse 1.8s ease-out infinite; }
 @keyframes db-pulse {
     from { transform: scale(0.6); opacity: 1; }
     to { transform: scale(2.2); opacity: 0; }
 }
 .db-days { display: flex; justify-content: space-between; margin-top: 0.4rem; font-size: 0.64rem; color: var(--m); text-transform: capitalize; }
-.db-live { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.66rem; color: #6fd39a; }
-.db-live i { width: 7px; height: 7px; border-radius: 50%; background: #2fbf71; animation: db-blink 1.2s ease-in-out infinite; }
+.db-live { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.66rem; color: #a8e27a; }
+.db-live i { width: 7px; height: 7px; border-radius: 50%; background: #8cd44e; animation: db-blink 1.2s ease-in-out infinite; }
 @keyframes db-blink {
     50% { opacity: 0.25; }
 }
@@ -424,7 +424,7 @@ onBeforeUnmount(() => {
     border-radius: 10px;
     transition: background-color 1.2s ease;
 }
-.db-row.is-fresh { background: rgba(10, 152, 110, 0.18); transition: none; }
+.db-row.is-fresh { background: rgba(13, 141, 149, 0.18); transition: none; }
 .db-avatar {
     flex: none;
     width: 28px;
@@ -434,13 +434,13 @@ onBeforeUnmount(() => {
     place-items: center;
     font-size: 0.62rem;
     font-weight: 600;
-    background: linear-gradient(135deg, rgba(92, 181, 54, 0.35), rgba(0, 136, 148, 0.35));
+    background: linear-gradient(135deg, rgba(140, 212, 78, 0.35), rgba(13, 141, 149, 0.35));
 }
 .db-row-main, .db-row-side { display: grid; line-height: 1.25; min-width: 0; }
 .db-row-main strong { font-size: 0.74rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .db-row-main span { font-size: 0.64rem; color: var(--m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .db-row-side { margin-left: auto; text-align: right; flex: none; }
-.db-row-side strong { font-size: 0.74rem; font-weight: 600; color: #7fe0b0; font-variant-numeric: tabular-nums; }
+.db-row-side strong { font-size: 0.74rem; font-weight: 600; color: #b4e88a; font-variant-numeric: tabular-nums; }
 .db-row-side span { font-size: 0.62rem; color: var(--m); }
 .db-row-enter-from { opacity: 0; transform: translateY(-16px); }
 .db-row-enter-active { transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
@@ -455,16 +455,16 @@ onBeforeUnmount(() => {
     gap: 0.6rem;
     padding: 0.6rem 0.9rem 0.6rem 0.6rem;
     border-radius: 14px;
-    background: rgba(13, 31, 35, 0.95);
-    border: 1px solid rgba(10, 152, 110, 0.55);
-    box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.8), 0 0 30px -8px rgba(10, 152, 110, 0.5);
+    background: rgba(14, 48, 57, 0.95);
+    border: 1px solid rgba(13, 141, 149, 0.55);
+    box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.8), 0 0 30px -8px rgba(13, 141, 149, 0.5);
     backdrop-filter: blur(10px);
     z-index: 3;
 }
 .db-toast img { width: 28px; height: 28px; object-fit: contain; }
 .db-toast span { display: grid; line-height: 1.25; }
 .db-toast strong { font-size: 0.78rem; font-weight: 600; }
-.db-toast em { font-style: normal; font-size: 0.7rem; color: #7fe0b0; }
+.db-toast em { font-style: normal; font-size: 0.7rem; color: #b4e88a; }
 .db-toast-enter-from { opacity: 0; transform: translateY(-14px) scale(0.94); }
 .db-toast-leave-to { opacity: 0; transform: translateX(20px); }
 .db-toast-enter-active { transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }

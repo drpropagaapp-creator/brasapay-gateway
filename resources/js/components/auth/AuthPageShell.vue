@@ -1,6 +1,5 @@
 <script setup>
-import { useAuthTheme } from '@/composables/useAuthTheme';
-import AuthPageShellPaynext from '@/components/auth/AuthPageShellPaynext.vue';
+import AuthPageShellBrasa from '@/components/auth/AuthPageShellBrasa.vue';
 
 defineProps({
     title: { type: String, default: '' },
@@ -11,17 +10,27 @@ defineProps({
         validator: (v) => ['seller', 'platform', 'neutral'].includes(v),
     },
     wide: { type: Boolean, default: false },
+    /** Etapas mostradas no painel lateral do cadastro: [{ title, text }]. */
+    steps: { type: Array, default: () => [] },
+    currentStep: { type: Number, default: 1 },
+    /** Link do topo do cartão: { text, label, href }. */
+    topLink: { type: Object, default: null },
 });
-
-// Sincroniza tema global (panel_color_scheme) nas telas de auth — ignora localStorage do painel
-useAuthTheme();
 </script>
 
 <template>
-    <AuthPageShellPaynext :title="title" :subtitle="subtitle" :variant="variant" :wide="wide">
+    <AuthPageShellBrasa
+        :title="title"
+        :subtitle="subtitle"
+        :variant="variant"
+        :wide="wide"
+        :steps="steps"
+        :current-step="currentStep"
+        :top-link="topLink"
+    >
         <slot />
         <template v-if="$slots.footer" #footer>
             <slot name="footer" />
         </template>
-    </AuthPageShellPaynext>
+    </AuthPageShellBrasa>
 </template>
