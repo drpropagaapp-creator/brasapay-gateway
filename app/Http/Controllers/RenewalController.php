@@ -11,6 +11,7 @@ use App\Models\GatewayCredential;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Subscription;
+use App\Models\SubscriptionPlan;
 use App\Services\EfiPixRecorrenteService;
 use App\Services\MinimumChargeService;
 use App\Services\PaymentService;
@@ -50,7 +51,7 @@ class RenewalController extends Controller
         }
 
         $tenantId = $subscription->tenant_id;
-        $availablePaymentMethods = app(PaymentService::class)->availablePaymentMethodsForCheckout($product, $plan, $subscription);
+        $availablePaymentMethods = $this->paymentMethodsForRenewalPage($product, $plan, $subscription);
         $savedPaymentMethods = $subscription->user->savedPaymentMethods()->forTenant($tenantId)->get()->map(fn ($m) => [
             'id' => $m->id,
             'type' => $m->type,
@@ -262,14 +263,9 @@ class RenewalController extends Controller
         [$periodStart, $periodEnd] = $plan->getCurrentPeriod();
         $paymentMethod = $request->input('payment_method', 'manual');
 
-        if ($paymentMethod !== 'manual') {
-            $allowedIds = array_column(
-                app(PaymentService::class)->availablePaymentMethodsForCheckout($product, $plan, $subscription),
-                'id'
-            );
-            if (! in_array($paymentMethod, $allowedIds, true)) {
-                return back()->with('error', 'Método de pagamento não disponível para este produto.');
-            }
+        $renewalMethodIds = array_column($this->paymentMethodsForRenewalPage($product, $plan, $subscription), 'id');
+        if ($paymentMethod !== 'manual' && ! in_array($paymentMethod, $renewalMethodIds, true)) {
+            return back()->with('error', 'Este método não confirma o pagamento nesta página. Use PIX, boleto ou cartão.');
         }
 
         $orderPayload = [
@@ -539,15 +535,34 @@ class RenewalController extends Controller
             }
         }
 
-        $order = Order::create(array_merge($orderPayload, [
-            'status' => 'completed',
-            'gateway' => 'manual',
-            'payment_method' => 'pix',
-        ]));
-        app(SubscriptionRenewalService::class)->applySuccessfulRenewal($order, $subscription, $plan);
+        if ($paymentMethod === 'manual' && $renewalMethodIds === []) {
+            $order = Order::create(array_merge($orderPayload, [
+                'status' => 'completed',
+                'gateway' => 'manual',
+                'payment_method' => 'pix',
+            ]));
+            app(SubscriptionRenewalService::class)->applySuccessfulRenewal($order, $subscription, $plan);
 
-        return redirect()->route('renewal.show', $request->input('token'))
-            ->with('success', 'Renovação concluída. Seu acesso foi estendido.');
+            return redirect()->route('renewal.show', $request->input('token'))
+                ->with('success', 'Renovação concluída. Seu acesso foi estendido.');
+        }
+
+        return back()->with('error', 'Selecione PIX, boleto ou cartão para concluir a renovação. Google Pay e Apple Pay só confirmam no checkout do produto, depois do pagamento.');
+    }
+
+    /**
+     * A página de renovação não abre o SDK da carteira. Google Pay e Apple Pay
+     * ficam de fora para não concluir a assinatura sem cobrança.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function paymentMethodsForRenewalPage(Product $product, SubscriptionPlan $plan, Subscription $subscription): array
+    {
+        $methods = app(PaymentService::class)->availablePaymentMethodsForCheckout($product, $plan, $subscription);
+
+        return array_values(array_filter($methods, function (array $method): bool {
+            return ! in_array((string) ($method['id'] ?? ''), ['apple_pay', 'google_pay'], true);
+        }));
     }
 
     /**

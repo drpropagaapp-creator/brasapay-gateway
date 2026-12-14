@@ -49,7 +49,7 @@ const flashInfo = computed(() => page.props.flash?.info ?? null);
 
 const form = useForm({
     token: props.token,
-    payment_method: 'manual',
+    payment_method: props.available_payment_methods?.[0]?.id || 'manual',
     payment_token: '',
     card_mask: '',
 });
@@ -387,7 +387,11 @@ function submitRenewal() {
         return;
     }
     const method = methods.value.find((m) => m.id === form.payment_method);
-    form.payment_method = method ? method.id : 'manual';
+    if (!method) {
+        cardError.value = 'Selecione uma forma de pagamento.';
+        return;
+    }
+    form.payment_method = method.id;
     form.payment_token = '';
     form.card_mask = '';
     form.post('/renovar', { preserveScroll: true });
