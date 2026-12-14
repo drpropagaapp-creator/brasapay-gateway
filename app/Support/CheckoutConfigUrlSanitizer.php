@@ -55,6 +55,67 @@ final class CheckoutConfigUrlSanitizer
             $config['deliverable_link'] = SafeUrl::normalizeCheckoutRedirect($config['deliverable_link']) ?? '';
         }
 
+        if (isset($config['appearance']) && is_array($config['appearance'])) {
+            foreach (['banners', 'side_banners'] as $bannerKey) {
+                if (! isset($config['appearance'][$bannerKey]) || ! is_array($config['appearance'][$bannerKey])) {
+                    continue;
+                }
+                $config['appearance'][$bannerKey] = self::sanitizeBannerList($config['appearance'][$bannerKey]);
+            }
+        }
+
         return $config;
+    }
+
+    /**
+     * @param  array<int, mixed>  $banners
+     * @return list<string|array{image: string, link: string, open_in_new_tab: bool}>
+     */
+    private static function sanitizeBannerList(array $banners): array
+    {
+        $out = [];
+        foreach ($banners as $banner) {
+            if (is_string($banner)) {
+                $image = self::sanitizeBannerImage($banner);
+                if ($image !== '') {
+                    $out[] = $image;
+                }
+                continue;
+            }
+            if (! is_array($banner)) {
+                continue;
+            }
+            $image = self::sanitizeBannerImage($banner['image'] ?? $banner['url'] ?? '');
+            if ($image === '') {
+                continue;
+            }
+            $rawLink = $banner['link'] ?? null;
+            $out[] = [
+                'image' => $image,
+                'link' => SafeUrl::normalizeHttpUrl(is_string($rawLink) ? $rawLink : null) ?? '',
+                'open_in_new_tab' => (bool) ($banner['open_in_new_tab'] ?? false),
+            ];
+        }
+
+        return $out;
+    }
+
+    private static function sanitizeBannerImage(mixed $value): string
+    {
+        if (! is_string($value)) {
+            return '';
+        }
+        $url = trim($value);
+        if ($url === '') {
+            return '';
+        }
+        $lower = strtolower($url);
+        foreach (['javascript:', 'data:', 'vbscript:', 'file:'] as $bad) {
+            if (str_starts_with($lower, $bad)) {
+                return '';
+            }
+        }
+
+        return $url;
     }
 }

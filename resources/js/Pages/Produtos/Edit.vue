@@ -1,5 +1,6 @@
 <script setup>
 import { computed, reactive, ref, onMounted, watch } from 'vue';
+import Draggable from 'vuedraggable';
 import { useForm, Link, router, usePage } from '@inertiajs/vue3';
 import { useSidebar } from '@/composables/useSidebar';
 import LayoutInfoprodutor from '@/Layouts/LayoutInfoprodutor.vue';
@@ -28,6 +29,7 @@ import {
     X,
     Plus,
     Pencil,
+    GripVertical,
     Trash2,
     Repeat2,
     Truck,
@@ -974,6 +976,30 @@ function submitOrderBump() {
 function confirmDestroyOrderBump(bump) {
     if (!window.confirm(`Remover o order bump "${bump.title}"?`)) return;
     router.delete(`/produtos/${props.produto.id}/order-bumps/${bump.id}`, { preserveScroll: true, onSuccess: () => router.reload() });
+}
+
+const orderBumpCards = ref([]);
+const bumpReorderSaving = ref(false);
+watch(
+    () => props.produto.order_bumps,
+    (list) => {
+        orderBumpCards.value = Array.isArray(list) ? list.map((bump) => ({ ...bump })) : [];
+    },
+    { immediate: true },
+);
+async function onOrderBumpsReordered() {
+    const ids = orderBumpCards.value.map((bump) => bump.id);
+    const previous = (props.produto.order_bumps || []).map((bump) => bump.id);
+    if (ids.join(',') === previous.join(',')) return;
+    bumpReorderSaving.value = true;
+    try {
+        await axios.post(`/produtos/${props.produto.id}/order-bumps/reorder`, { ids });
+        router.reload({ only: ['produto'], preserveScroll: true });
+    } catch {
+        orderBumpCards.value = (props.produto.order_bumps || []).map((bump) => ({ ...bump }));
+    } finally {
+        bumpReorderSaving.value = false;
+    }
 }
 
 const defaultUpsellPage = {
@@ -2923,7 +2949,7 @@ function submit() {
                                 <div>
                                     <h2 class="text-base font-semibold text-zinc-900 dark:text-white">{{ t('products.edit.tab_order_bump', 'Order Bump') }}</h2>
                                     <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                                        {{ t('products.edit.order_bump_hint', 'Ofereça outros produtos no checkout para o cliente comprar junto. Escolha o produto, personalize título, descrição e preço.') }}
+                                        {{ t('products.edit.order_bump_hint', 'Ofereça outros produtos no checkout para o cliente comprar junto. Arraste os cards para mudar a ordem em que aparecem.') }}
                                     </p>
                                 </div>
                                 <Button type="button" class="inline-flex items-center gap-2 rounded-xl" @click="openNewOrderBump">
@@ -2948,13 +2974,30 @@ function submit() {
                         </Button>
                     </div>
 
-                    <ul v-else class="space-y-4">
+                    <Draggable
+                        v-else
+                        v-model="orderBumpCards"
+                        tag="ul"
+                        item-key="id"
+                        handle=".ob-drag-handle"
+                        class="space-y-4"
+                        :disabled="bumpReorderSaving"
+                        @end="onOrderBumpsReordered"
+                    >
+                        <template #item="{ element: bump }">
                         <li
-                            v-for="bump in produto.order_bumps"
-                            :key="bump.id"
                             class="flex flex-col overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-sm transition hover:shadow-md dark:border-zinc-600/80 dark:bg-zinc-800/80"
                         >
                             <div class="flex flex-wrap items-start gap-4 p-4 sm:flex-nowrap">
+                                <button
+                                    type="button"
+                                    class="ob-drag-handle mt-1 shrink-0 cursor-grab rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 active:cursor-grabbing dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
+                                    title="Arrastar para mudar a ordem no checkout"
+                                    aria-label="Arrastar order bump"
+                                    @click.prevent
+                                >
+                                    <GripVertical class="h-5 w-5" />
+                                </button>
                                 <div class="flex h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-700">
                                     <img
                                         v-if="bump.target_image_url"
@@ -2985,7 +3028,8 @@ function submit() {
                                 </div>
                             </div>
                         </li>
-                    </ul>
+                        </template>
+                    </Draggable>
             </div>
 
             <!-- Modal: Adicionar/Editar Order Bump -->
