@@ -15,7 +15,7 @@
         $forcedTheme = 'dark';
     }
 @endphp
-<script>
+<script @if(!empty($cspNonce)) nonce="{{ $cspNonce }}" @endif>
 (function(){try{
     var policy=@json($scheme);
     var ignoreStored=@json($ignoreStoredTheme);

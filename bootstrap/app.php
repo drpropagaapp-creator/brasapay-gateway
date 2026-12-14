@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Responses\ThrottleLimitResponse;
+use App\Support\TrustedProxyResolver;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
@@ -20,14 +22,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $trustedProxies = env('TRUSTED_PROXIES');
-        $proxyList = is_string($trustedProxies) && trim($trustedProxies) !== ''
-            ? array_map('trim', explode(',', trim($trustedProxies)))
-            : (env('APP_ENV', 'production') === 'local' ? '*' : null);
         $middleware->trustProxies(
-            at: $proxyList,
+            at: TrustedProxyResolver::resolve(
+                is_string(env('TRUSTED_PROXIES')) ? env('TRUSTED_PROXIES') : null,
+                is_string(env('APP_ENV')) ? env('APP_ENV') : null
+            ),
             headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO | Request::HEADER_X_FORWARDED_PREFIX | Request::HEADER_X_FORWARDED_AWS_ELB
         );
+        // Depois do TrustProxies: só então o peer do Caddy (faixa Cloudflare) pode virar o IP do visitante.
+        $middleware->append(\App\Http\Middleware\ResolveCloudflareClientIp::class);
 
         // Convites: painel da plataforma exige login em /plataforma/login
         $middleware->redirectGuestsTo(function (\Illuminate\Http\Request $request) {
@@ -38,6 +41,12 @@ return Application::configure(basePath: dirname(__DIR__))
             return url('/login');
         });
 
+        // Cookies do instalador são emitidos via setcookie() standalone (não cifrados pelo Laravel).
+        $middleware->encryptCookies(except: [
+            \App\Support\InstallerGuard::COOKIE_INSTALLER,
+            \App\Support\InstallerGuard::COOKIE_ADMIN_BOOTSTRAP,
+        ]);
+
         // Webhooks recebem POST de gateways externos sem CSRF token
         // Checkout pixel mirror usa sendBeacon + checkout_session_token (público, throttled)
         $middleware->validateCsrfTokens(except: [
@@ -45,7 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'webhooks/uazapi/*',
             'webhooks/evolution/*',
             'webhooks/platform-whatsapp/*',
-            'webhooks/telegram/*',
+            'webhooks/didit',
             'checkout/pixel/events',
             'checkout/pixel/purchase-ack',
             'api/metrics/collect',
@@ -55,6 +64,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(prepend: [
+            \App\Http\Middleware\AssignCspNonce::class,
             \App\Http\Middleware\ForceLocalCanonicalHost::class,
             \App\Http\Middleware\ForceHttpsWhenForwardedProto::class,
             \App\Http\Middleware\EnsureDockerSetup::class,
@@ -64,6 +74,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\ApplyBrandingConfig::class,
         ], append: [
             \App\Http\Middleware\EnforceWhiteLabelOwnership::class,
+            \App\Http\Middleware\EnsureCredentialSessionFresh::class,
             \App\Http\Middleware\RestrictCustomerImpersonation::class,
             \App\Http\Middleware\BlockMutationsWhenDemoMode::class,
             \App\Http\Middleware\SetPanelLocale::class,
@@ -71,6 +82,8 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\PreventCacheForHtml::class,
             \App\Http\Middleware\SecurityHeaders::class,
             \App\Http\Middleware\RunScheduleFallback::class,
+            // P3.3: no-op se GETFY_RLS_EXPERIMENTAL=false; limpa GUCs no terminate.
+            \App\Http\Middleware\ApplyRlsTenantContext::class,
         ]);
         $middleware->api(append: [
             \App\Http\Middleware\BlockMutationsWhenDemoMode::class,
@@ -97,6 +110,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'installer.access' => \App\Http\Middleware\EnsureInstallerAccess::class,
             'mp.balance.tool' => \App\Http\Middleware\EnsureMercadoPagoBalanceToolEnabled::class,
             'stacker.license' => \App\Http\Middleware\EnsureStackerLicense::class,
+            'rls.tenant' => \App\Http\Middleware\ApplyRlsTenantContext::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
@@ -128,18 +142,9 @@ return Application::configure(basePath: dirname(__DIR__))
             return null;
         });
 
+        // P2.2 / R2-19·R2-31: preservar HTTP 429 e Retry-After. Inertia recebe página, API continua JSON.
         $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
-            $message = 'Muitas tentativas. Aguarde alguns minutos e tente novamente.';
-
-            if ($request->header('X-Inertia')) {
-                return redirect()->back()->with('error', $message);
-            }
-
-            if ($request->expectsJson()) {
-                return response()->json(['message' => $message], 429);
-            }
-
-            return redirect()->back()->with('error', $message);
+            return ThrottleLimitResponse::make($e, $request);
         });
 
         $exceptions->render(function (TokenMismatchException $e, Request $request) {
@@ -240,6 +245,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('versell:reconcile-infractions --hours=72')->everyFiveMinutes()->withoutOverlapping(10);
         $schedule->command('versell:reconcile-pix-auto --limit=80')->everyFiveMinutes()->withoutOverlapping(10);
         $schedule->command('linaopenx:reconcile-pix-auto --limit=80')->everyFiveMinutes()->withoutOverlapping(10);
+        $schedule->command('asaas:reconcile-pix-auto --limit=80')->everyFiveMinutes()->withoutOverlapping(10);
         $schedule->command('settlement:release')->everyFiveMinutes();
         // Brasa Treasury: conciliação em modo observação (só registra divergências).
         $schedule->command('treasury:reconcile')->hourlyAt(17)->withoutOverlapping(30);
@@ -262,6 +268,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command($logsPrune)->everySixHours();
         $schedule->command('queue:prune-failed --hours=168')->dailyAt('04:00');
         $schedule->command('inbound-webhooks:prune --days=14')->dailyAt('04:15');
+        $schedule->command('gateway-webhooks:prune-receipts --days=90')->dailyAt('04:17');
         $schedule->command('model:prune', [
             '--model' => [\App\Models\MemberStudentActivityLog::class],
         ])->dailyAt('04:20');

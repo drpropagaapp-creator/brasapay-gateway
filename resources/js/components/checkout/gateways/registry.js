@@ -58,8 +58,14 @@ export const gatewayMethodComponents = {
         pix: DefaultMethodCard,
         card: DefaultMethodCard,
         boleto: DefaultMethodCard,
+        pix_auto: DefaultMethodCard,
     },
     pagarme: {
+        pix: DefaultMethodCard,
+        card: DefaultMethodCard,
+        boleto: DefaultMethodCard,
+    },
+    pagbank: {
         pix: DefaultMethodCard,
         card: DefaultMethodCard,
         boleto: DefaultMethodCard,

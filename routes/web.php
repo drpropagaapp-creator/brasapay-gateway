@@ -187,6 +187,10 @@ Route::post('/webhooks/platform-whatsapp/{secret}', [\App\Http\Controllers\Webho
     ->where('secret', '[A-Za-z0-9]{32,64}')
     ->name('webhooks.platform-whatsapp');
 
+Route::post('/webhooks/didit', [\App\Http\Controllers\Webhooks\DiditWebhookController::class, 'handle'])
+    ->middleware('throttle:120,1')
+    ->name('webhooks.didit');
+
 Route::post('/webhooks/telegram/{secret}', [\App\Http\Controllers\Webhooks\TelegramWebhookController::class, 'handle'])
     ->middleware('throttle:120,1')
     ->where('secret', '[A-Za-z0-9]{32,64}')
@@ -222,6 +226,7 @@ Route::middleware(['throttle:60,1', \App\Http\Middleware\LogInboundGatewayWebhoo
     Route::post('/webhooks/gateways/pushinpay', [\App\Http\Controllers\Webhooks\PushinPayWebhookController::class, 'handle'])->name('webhooks.pushinpay');
     Route::post('/webhooks/gateways/asaas', [\App\Http\Controllers\Webhooks\AsaasWebhookController::class, 'handle'])->name('webhooks.asaas');
     Route::post('/webhooks/gateways/pagarme', [\App\Http\Controllers\Webhooks\PagarmeWebhookController::class, 'handle'])->name('webhooks.pagarme');
+    Route::post('/webhooks/gateways/pagbank', [\App\Http\Controllers\Webhooks\PagBankWebhookController::class, 'handle'])->name('webhooks.pagbank');
     Route::post('/webhooks/gateways/cielo', [\App\Http\Controllers\Webhooks\CieloWebhookController::class, 'handle'])->name('webhooks.cielo');
     Route::post('/webhooks/gateways/cajupay/checkout', [\App\Http\Controllers\Webhooks\CajuPayCheckoutWebhookController::class, 'handle'])->name('webhooks.cajupay.checkout');
     Route::post('/webhooks/gateways/cajupay', [\App\Http\Controllers\Webhooks\CajuPayCheckoutWebhookController::class, 'handle'])->name('webhooks.cajupay');
@@ -282,7 +287,9 @@ Route::post('/api-checkout/pay', [\App\Http\Controllers\ApiCheckoutController::c
     ->name('api-checkout.process')
     ->middleware(['throttle:checkout-pay', 'throttle:checkout-pix', 'throttle:checkout-pix-email', 'throttle:checkout-card']);
 Route::get('/api-checkout/card-confirm', [\App\Http\Controllers\ApiCheckoutController::class, 'cardConfirm'])->name('api-checkout.card-confirm');
-Route::get('/api-checkout/obrigado', [\App\Http\Controllers\ApiCheckoutController::class, 'thankYou'])->name('api-checkout.thank-you');
+Route::get('/api-checkout/obrigado', [\App\Http\Controllers\ApiCheckoutController::class, 'thankYou'])
+    ->name('api-checkout.thank-you')
+    ->middleware('throttle:checkout-thank-you');
 
 Route::get('/coproducao/convite/{token}', [\App\Http\Controllers\CoproductionInviteController::class, 'show'])
     ->name('coproduction.invite.show')
@@ -291,6 +298,10 @@ Route::get('/coproducao/convite/{token}', [\App\Http\Controllers\CoproductionInv
 Route::get('/afiliar/{token}', [\App\Http\Controllers\AffiliateJoinController::class, 'show'])
     ->name('affiliate.join.show')
     ->where('token', '[a-z0-9]{32,64}');
+
+Route::get('/js/checkout-tracking.js', \App\Http\Controllers\CheckoutTrackingScriptController::class)
+    ->name('checkout.tracking-script')
+    ->middleware('throttle:120,1');
 
 Route::get('/c/{slug}', [\App\Http\Controllers\CheckoutController::class, 'show'])->name('checkout.show')->where('slug', '[a-z0-9]{6,16}');
 Route::get('/.well-known/brasapay-domain/{token}', [\App\Http\Controllers\EnterpriseSellerController::class, 'wellKnown'])
@@ -303,8 +314,8 @@ Route::get('/checkout/order-status', [\App\Http\Controllers\CheckoutController::
 Route::post('/checkout/shipping-quote', [\App\Http\Controllers\CheckoutController::class, 'shippingQuote'])
     ->name('checkout.shipping-quote')
     ->middleware('throttle:checkout-shipping-quote');
-Route::post('/checkout/pixel/purchase-ack', [\App\Http\Controllers\CheckoutController::class, 'purchasePixelAck'])->name('checkout.pixel.purchase-ack')->middleware('throttle:120,1');
-Route::post('/checkout/pixel/events', [\App\Http\Controllers\CheckoutMetaTrackingController::class, 'store'])->name('checkout.pixel.events')->middleware('throttle:120,1');
+Route::post('/checkout/pixel/purchase-ack', [\App\Http\Controllers\CheckoutController::class, 'purchasePixelAck'])->name('checkout.pixel.purchase-ack')->middleware('throttle:checkout-pixel');
+Route::post('/checkout/pixel/events', [\App\Http\Controllers\CheckoutMetaTrackingController::class, 'store'])->name('checkout.pixel.events')->middleware('throttle:checkout-pixel');
 Route::post('/checkout', [\App\Http\Controllers\CheckoutController::class, 'process'])
     ->name('checkout.process')
     ->middleware(['throttle:checkout-pay', 'throttle:checkout-pix', 'throttle:checkout-pix-email', 'throttle:checkout-card']);
@@ -348,7 +359,9 @@ Route::post('/checkout/validate-coupon', [\App\Http\Controllers\CheckoutControll
 
 Route::get('/checkout/upsell', [\App\Http\Controllers\UpsellController::class, 'upsellPage'])->name('checkout.upsell');
 Route::get('/checkout/downsell', [\App\Http\Controllers\UpsellController::class, 'downsellPage'])->name('checkout.downsell');
-Route::get('/checkout/obrigado', [\App\Http\Controllers\UpsellController::class, 'thankYouPage'])->name('checkout.thank-you');
+Route::get('/checkout/obrigado', [\App\Http\Controllers\UpsellController::class, 'thankYouPage'])
+    ->name('checkout.thank-you')
+    ->middleware('throttle:checkout-thank-you');
 Route::get('/checkout/infinitepay/retorno/{order}', \App\Http\Controllers\InfinitePayReturnController::class)->whereNumber('order')->middleware('throttle:30,1')->name('checkout.infinitepay.return');
 Route::get('/a/{ref}', [\App\Http\Controllers\DeliverableAccessController::class, 'show'])
     ->where('ref', '[a-z0-9]{12}')
@@ -412,6 +425,9 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
         Route::get('/login/2fa', [TwoFactorLoginController::class, 'showPlatform'])->name('login.two-factor');
         Route::post('/login/2fa', [TwoFactorLoginController::class, 'verifyPlatform'])->name('login.two-factor.verify')->middleware('throttle:login');
         Route::post('/login/2fa/cancelar', [TwoFactorLoginController::class, 'cancelPlatform'])->name('login.two-factor.cancel');
+        Route::post('/esqueci-senha', [\App\Http\Controllers\Platform\ForgotPasswordController::class, 'sendResetLink'])
+            ->middleware('throttle:password-reset')
+            ->name('password.email');
     });
     // Logout fora de stacker.license: licença inválida não deve impedir sair (evita 404 com sessão presa).
     Route::middleware(['auth', 'platform.admin'])->group(function () {
@@ -425,9 +441,10 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
         Route::get('/meu-perfil', [\App\Http\Controllers\Platform\ProfileController::class, 'index'])->name('profile.index');
         Route::post('/meu-perfil', [\App\Http\Controllers\Platform\ProfileController::class, 'update'])->name('profile.update');
         Route::put('/meu-perfil/senha', [\App\Http\Controllers\Platform\ProfileController::class, 'updatePassword'])->name('profile.update-password');
-        Route::post('/seguranca/totp/iniciar', [\App\Http\Controllers\TotpSecurityController::class, 'beginTotp'])->name('security.totp.begin');
-        Route::post('/seguranca/totp/confirmar', [\App\Http\Controllers\TotpSecurityController::class, 'confirmTotp'])->name('security.totp.confirm');
-        Route::post('/seguranca/totp/desativar', [\App\Http\Controllers\TotpSecurityController::class, 'disableTotp'])->name('security.totp.disable');
+        Route::post('/seguranca/totp/iniciar', [\App\Http\Controllers\TotpSecurityController::class, 'beginTotp'])->middleware('throttle:10,1')->name('security.totp.begin');
+        Route::post('/seguranca/totp/confirmar', [\App\Http\Controllers\TotpSecurityController::class, 'confirmTotp'])->middleware('throttle:10,1')->name('security.totp.confirm');
+        Route::post('/seguranca/totp/cancelar', [\App\Http\Controllers\TotpSecurityController::class, 'cancelTotpEnrollment'])->middleware('throttle:10,1')->name('security.totp.cancel');
+        Route::post('/seguranca/totp/desativar', [\App\Http\Controllers\TotpSecurityController::class, 'disableTotp'])->middleware('throttle:10,1')->name('security.totp.disable');
         Route::get('/app', [\App\Http\Controllers\Platform\AppController::class, 'index'])->name('app.index');
         Route::get('/app/data', [\App\Http\Controllers\Platform\AppController::class, 'data'])->name('app.data');
         Route::put('/app', [\App\Http\Controllers\Platform\AppController::class, 'update'])->name('app.update');
@@ -474,6 +491,9 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
                 ->middleware('throttle:5,1')
                 ->name('bulk-destroy');
             Route::get('/aguardando-aprovacao', [\App\Http\Controllers\Platform\UsersController::class, 'pendingApproval'])->name('pending-approval');
+            Route::get('/buscar-indicadores', [\App\Http\Controllers\Platform\UsersController::class, 'searchReferrers'])
+                ->middleware('throttle:60,1')
+                ->name('search-referrers');
             Route::post('/{user}/aprovacao-basica', [\App\Http\Controllers\Platform\UsersController::class, 'approveBasic'])
                 ->middleware('throttle:30,1')
                 ->name('basic-approve');
@@ -1012,9 +1032,10 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
     Route::post('/meu-perfil/migrar-para-cnpj', [\App\Http\Controllers\PjConversionController::class, 'start'])->middleware('throttle:10,1')->name('profile.pj-conversion.start');
     Route::post('/meu-perfil/migrar-para-cnpj/consultar', [\App\Http\Controllers\PjConversionController::class, 'lookupCnpj'])->middleware('throttle:20,1')->name('profile.pj-conversion.lookup');
     Route::post('/meu-perfil/migrar-para-cnpj/cancelar', [\App\Http\Controllers\PjConversionController::class, 'cancel'])->middleware('throttle:10,1')->name('profile.pj-conversion.cancel');
-    Route::post('/seguranca/totp/iniciar', [\App\Http\Controllers\TotpSecurityController::class, 'beginTotp'])->name('security.totp.begin');
-    Route::post('/seguranca/totp/confirmar', [\App\Http\Controllers\TotpSecurityController::class, 'confirmTotp'])->name('security.totp.confirm');
-    Route::post('/seguranca/totp/desativar', [\App\Http\Controllers\TotpSecurityController::class, 'disableTotp'])->name('security.totp.disable');
+    Route::post('/seguranca/totp/iniciar', [\App\Http\Controllers\TotpSecurityController::class, 'beginTotp'])->middleware('throttle:10,1')->name('security.totp.begin');
+    Route::post('/seguranca/totp/confirmar', [\App\Http\Controllers\TotpSecurityController::class, 'confirmTotp'])->middleware('throttle:10,1')->name('security.totp.confirm');
+    Route::post('/seguranca/totp/cancelar', [\App\Http\Controllers\TotpSecurityController::class, 'cancelTotpEnrollment'])->middleware('throttle:10,1')->name('security.totp.cancel');
+    Route::post('/seguranca/totp/desativar', [\App\Http\Controllers\TotpSecurityController::class, 'disableTotp'])->middleware('throttle:10,1')->name('security.totp.disable');
 
     Route::get('/dashboard', [\App\Http\Controllers\DashboardController::class, '__invoke'])
         ->middleware('team.permission:dashboard.view')
@@ -1024,9 +1045,10 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
 
     Route::get('/kyc', [\App\Http\Controllers\SellerKycController::class, 'show'])->name('kyc.upload');
     Route::post('/kyc/preferences', [\App\Http\Controllers\SellerKycController::class, 'updatePreferences'])->middleware('throttle:30,1')->name('kyc.preferences');
-    Route::post('/kyc/document', [\App\Http\Controllers\SellerKycController::class, 'uploadDocument'])->middleware('throttle:30,1')->name('kyc.document');
+    Route::post('/kyc/document', [\App\Http\Controllers\SellerKycController::class, 'uploadDocument'])->middleware('throttle:kyc-upload')->name('kyc.document');
     Route::post('/kyc/finalize', [\App\Http\Controllers\SellerKycController::class, 'finalize'])->middleware('throttle:15,1')->name('kyc.finalize');
-    Route::post('/kyc', [\App\Http\Controllers\SellerKycController::class, 'store'])->middleware('throttle:15,1')->name('kyc.store');
+    Route::post('/kyc', [\App\Http\Controllers\SellerKycController::class, 'store'])->middleware('throttle:kyc-upload')->name('kyc.store');
+    Route::post('/kyc/didit', [\App\Http\Controllers\SellerKycController::class, 'startDidit'])->middleware('throttle:15,1')->name('kyc.didit');
 
     Route::middleware('team.permission:financeiro.view')->group(function () {
         Route::get('/financeiro', [\App\Http\Controllers\SellerFinancialController::class, 'index'])->name('financeiro.seller.index');
@@ -1121,6 +1143,17 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
         Route::post('/produtos/importar/{import}/cancelar', [\App\Http\Controllers\ProductPortabilityController::class, 'cancel'])->name('produtos.import.cancel');
         Route::get('/produtos/{produto}/exportar/opcoes', [\App\Http\Controllers\ProductPortabilityController::class, 'exportOptions'])->name('produtos.export.options');
         Route::post('/produtos/{produto}/exportar', [\App\Http\Controllers\ProductPortabilityController::class, 'export'])->middleware('throttle:10,1')->name('produtos.export');
+        Route::post('/produtos/pastas', [\App\Http\Controllers\ProductFolderController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->name('produtos.folders.store');
+        Route::put('/produtos/pastas/{folder}', [\App\Http\Controllers\ProductFolderController::class, 'update'])
+            ->middleware('throttle:30,1')
+            ->whereNumber('folder')
+            ->name('produtos.folders.update');
+        Route::delete('/produtos/pastas/{folder}', [\App\Http\Controllers\ProductFolderController::class, 'destroy'])
+            ->middleware('throttle:30,1')
+            ->whereNumber('folder')
+            ->name('produtos.folders.destroy');
         Route::get('/produtos/afiliados', [\App\Http\Controllers\AffiliateProductPanelController::class, 'index'])->name('produtos.afiliados.index');
         Route::get('/produtos/afiliados/dashboard', \App\Http\Controllers\AffiliateDashboardController::class)->name('produtos.afiliados.dashboard');
         Route::get('/produtos/afiliados/vendas', [\App\Http\Controllers\AffiliateSalesController::class, 'index'])->name('produtos.afiliados.vendas');
@@ -1157,6 +1190,7 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
         Route::get('/produtos/{produto}/coproducers/simulacao', [\App\Http\Controllers\ProductCoproductionController::class, 'simulate'])->name('produtos.coproducers.simulate')->middleware('throttle:120,1');
         Route::delete('/produtos/{produto}/coproducers/{coproducer}', [\App\Http\Controllers\ProductCoproductionController::class, 'destroy'])->name('produtos.coproducers.destroy');
         Route::put('/produtos/{produto}/affiliate-settings', [\App\Http\Controllers\ProductAffiliateController::class, 'updateSettings'])->name('produtos.affiliate-settings.update');
+        Route::put('/produtos/{produto}/external-sales-page', [\App\Http\Controllers\ProductExternalSalesPageController::class, 'update'])->name('produtos.external-sales-page.update');
         Route::post('/produtos/{produto}/affiliate-invite-token/regenerate', [\App\Http\Controllers\ProductAffiliateController::class, 'regenerateInviteToken'])->name('produtos.affiliate-invite-token.regenerate');
         Route::post('/produtos/{produto}/affiliate-enrollments/{enrollment}/approve', [\App\Http\Controllers\ProductAffiliateController::class, 'approve'])->name('produtos.affiliate-enrollments.approve');
         Route::post('/produtos/{produto}/affiliate-enrollments/{enrollment}/reject', [\App\Http\Controllers\ProductAffiliateController::class, 'reject'])->name('produtos.affiliate-enrollments.reject');
@@ -1250,6 +1284,12 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
             ->whereNumber('subscription');
         Route::post('/vendas/assinaturas/{subscription}/cancel', [\App\Http\Controllers\AssinaturasController::class, 'cancel'])
             ->name('assinaturas.cancel')
+            ->whereNumber('subscription');
+        Route::post('/vendas/assinaturas/{subscription}/plano', [\App\Http\Controllers\AssinaturasController::class, 'changePlan'])
+            ->name('assinaturas.change-plan')
+            ->whereNumber('subscription');
+        Route::post('/vendas/assinaturas/{subscription}/reenviar-cobranca', [\App\Http\Controllers\AssinaturasController::class, 'resendReminder'])
+            ->name('assinaturas.resend-reminder')
             ->whereNumber('subscription');
     });
     Route::get('/relatorios', [\App\Http\Controllers\RelatoriosController::class, 'index'])

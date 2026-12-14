@@ -16,6 +16,7 @@ use App\Models\Product;
 use App\Models\ProductOffer;
 use App\Models\Setting;
 use App\Models\SubscriptionPlan;
+use App\Services\Asaas\AsaasPixAutoService;
 use App\Services\Checkout\CheckoutAbuseGuard;
 use App\Services\EfiPixRecorrenteService;
 use App\Services\MinimumChargeService;
@@ -99,6 +100,7 @@ class ApiCheckoutController extends Controller
         $cardEfiPayeeCode = '';
         $cardEfiSandbox = false;
         $cardPagarmePublicKey = '';
+        $cardPagbankPublicKey = '';
         $efiHasCertificate = false;
 
         if ($cardGatewaySlug === 'stripe') {
@@ -131,6 +133,15 @@ class ApiCheckoutController extends Controller
                 $cardPagarmePublicKey = (string) ($creds['public_key'] ?? '');
             }
             if (trim($cardPagarmePublicKey) === '') {
+                $firstCardGateway = null;
+            }
+        } elseif ($cardGatewaySlug === 'pagbank') {
+            $cred = GatewayCredential::resolveForPayment($tenantId, 'pagbank');
+            if ($cred) {
+                $creds = $cred->getDecryptedCredentials();
+                $cardPagbankPublicKey = (string) ($creds['public_key'] ?? '');
+            }
+            if (trim($cardPagbankPublicKey) === '') {
                 $firstCardGateway = null;
             }
         } elseif ($cardGatewaySlug === 'cielo') {
@@ -213,6 +224,8 @@ class ApiCheckoutController extends Controller
             'card_efi_sandbox' => $cardEfiSandbox,
             'card_pagarme_public_key' => $cardPagarmePublicKey,
             'card_pagarme_api_base_url' => rtrim((string) config('services.pagarme.base_url', 'https://api.pagar.me/core/v5'), '/'),
+            'card_pagbank_public_key' => $cardPagbankPublicKey,
+            'billing_address_required' => $cardGatewaySlug === 'pagbank' || $firstBoletoGateway === 'pagbank',
             'turnstile' => CheckoutTurnstileSettings::publicConfig(),
         ]);
     }
@@ -395,6 +408,34 @@ class ApiCheckoutController extends Controller
             }
         }
 
+        if ($availableGateway === 'pagbank') {
+            if (strlen($rawDoc) < 11) {
+                return redirect()->back()->with('error', 'CPF ou CNPJ do comprador é obrigatório para a PagBank. Inclua cpf ao criar a sessão de checkout.');
+            }
+            $consumer['document'] = $rawDoc;
+            if (trim((string) ($consumer['phone'] ?? '')) === '') {
+                return redirect()->back()->with('error', 'Telefone do comprador é obrigatório para a PagBank. Inclua phone ao criar a sessão de checkout.');
+            }
+            if (in_array($method, ['card', 'boleto'], true)) {
+                $address = $request->validate([
+                    'address_zipcode' => ['required', 'string', 'max:9'],
+                    'address_street' => ['required', 'string', 'max:255'],
+                    'address_number' => ['required', 'string', 'max:20'],
+                    'address_neighborhood' => ['required', 'string', 'max:255'],
+                    'address_city' => ['required', 'string', 'max:255'],
+                    'address_state' => ['required', 'string', 'max:2'],
+                ]);
+                $consumer['address'] = [
+                    'zip_code' => substr(preg_replace('/\D/', '', (string) $address['address_zipcode']) ?? '', 0, 8),
+                    'street_name' => trim((string) $address['address_street']),
+                    'street_number' => trim((string) $address['address_number']),
+                    'neighborhood' => trim((string) $address['address_neighborhood']),
+                    'city' => trim((string) $address['address_city']),
+                    'federal_unit' => strtoupper(substr(trim((string) $address['address_state']), 0, 2)),
+                ];
+            }
+        }
+
         $shippingHelper = app(CheckoutShippingHelper::class);
         $shippingResolved = null;
         $orderMetadata = array_merge($session->metadata ?? [], [
@@ -525,7 +566,7 @@ class ApiCheckoutController extends Controller
                         'copy_paste' => $copyPaste ?? '',
                         'amount' => $amount,
                         'product_name' => $product?->name ?? 'Pagamento',
-                        'redirect_after_purchase' => route('api-checkout.thank-you', ['order_id' => $order->id]),
+                        'redirect_after_purchase' => \App\Support\CheckoutThankYouAccess::apiUrl($order),
                         'created_at' => time(),
                     ]);
 
@@ -622,7 +663,7 @@ class ApiCheckoutController extends Controller
                         'copy_paste' => $copyPaste ?? '',
                         'amount' => $amount,
                         'product_name' => $product?->name ?? 'Pagamento',
-                        'redirect_after_purchase' => route('api-checkout.thank-you', ['order_id' => $order->id]),
+                        'redirect_after_purchase' => \App\Support\CheckoutThankYouAccess::apiUrl($order),
                         'created_at' => time(),
                     ]);
 
@@ -721,7 +762,54 @@ class ApiCheckoutController extends Controller
                         'copy_paste' => $copyPaste ?? '',
                         'amount' => $amount,
                         'product_name' => $product?->name ?? 'Pagamento',
-                        'redirect_after_purchase' => route('api-checkout.thank-you', ['order_id' => $order->id]),
+                        'redirect_after_purchase' => \App\Support\CheckoutThankYouAccess::apiUrl($order),
+                        'created_at' => time(),
+                    ]);
+
+                    return redirect()->route('checkout.pix', ['token' => $pixToken]);
+                }
+
+                if ($gatewaySlug === 'asaas') {
+                    $credential = GatewayCredential::resolveForPayment($tenantId, 'asaas');
+                    $credentials = $credential?->getDecryptedCredentials() ?? [];
+                    if ($credential === null || trim((string) ($credentials['api_key'] ?? '')) === '') {
+                        throw new \RuntimeException('Asaas não configurada para PIX automático.');
+                    }
+                    if ($plan === null || $plan->isLifetime()) {
+                        throw new \RuntimeException('PIX automático da Asaas exige um plano com recorrência.');
+                    }
+
+                    $order->load('product');
+                    $created = app(AsaasPixAutoService::class)->createCheckoutAuthorization(
+                        $credentials,
+                        $consumer,
+                        $order,
+                        $plan,
+                        (float) $amount,
+                        $periodEnd
+                    );
+                    $order->update([
+                        'gateway' => 'asaas',
+                        'gateway_id' => $created['payment_id'],
+                        'metadata' => array_merge($order->metadata ?? [], [
+                            'asaas_pix_auto_authorization_id' => $created['authorization_id'],
+                            'asaas_pix_auto_status' => $created['status'],
+                            'asaas_customer_id' => $created['customer_id'],
+                        ]),
+                    ]);
+                    event(new PixGenerated($order, [
+                        'qrcode' => $created['qrcode'],
+                        'copy_paste' => $created['copy_paste'] ?? '',
+                        'transaction_id' => $created['payment_id'] ?? $created['authorization_id'],
+                    ]));
+                    $pixToken = Str::random(32);
+                    session()->put('pix_display.'.$pixToken, [
+                        'order_id' => $order->id,
+                        'qrcode' => $created['qrcode'],
+                        'copy_paste' => $created['copy_paste'] ?? '',
+                        'amount' => $amount,
+                        'product_name' => $product?->name ?? 'Pagamento',
+                        'redirect_after_purchase' => \App\Support\CheckoutThankYouAccess::apiUrl($order),
                         'created_at' => time(),
                     ]);
 
@@ -753,7 +841,7 @@ class ApiCheckoutController extends Controller
                     'copy_paste' => $result['copy_paste'] ?? null,
                     'amount' => $amount,
                     'product_name' => $product?->name ?? 'Pagamento',
-                    'redirect_after_purchase' => route('api-checkout.thank-you', ['order_id' => $order->id]),
+                    'redirect_after_purchase' => \App\Support\CheckoutThankYouAccess::apiUrl($order),
                     'created_at' => time(),
                 ]);
 
@@ -785,7 +873,7 @@ class ApiCheckoutController extends Controller
                     'barcode' => $result['barcode'] ?? '',
                     'pdf_url' => $result['pdf_url'] ?? null,
                     'product_name' => $product?->name ?? 'Pagamento',
-                    'redirect_after_purchase' => route('api-checkout.thank-you', ['order_id' => $order->id]),
+                    'redirect_after_purchase' => \App\Support\CheckoutThankYouAccess::apiUrl($order),
                     'customer_name' => $customer['name'] ?? null,
                     'customer_email' => $email,
                     'customer_phone' => $customer['phone'] ?? null,
@@ -833,7 +921,7 @@ class ApiCheckoutController extends Controller
                     }
                     session()->put('api_checkout_card_confirm', [
                         'client_secret' => $result['client_secret'],
-                        'return_url' => route('api-checkout.thank-you', ['order_id' => $order->id]),
+                        'return_url' => \App\Support\CheckoutThankYouAccess::apiUrl($order),
                         'stripe_publishable_key' => $stripeKey,
                     ]);
 
@@ -845,7 +933,7 @@ class ApiCheckoutController extends Controller
                 }
                 if ($order->fresh()->status === 'completed') {
                     return redirect()
-                        ->route('api-checkout.thank-you', ['order_id' => $order->id])
+                        ->away(\App\Support\CheckoutThankYouAccess::apiUrl($order))
                         ->with('success', 'Pagamento aprovado.');
                 }
 
@@ -868,7 +956,7 @@ class ApiCheckoutController extends Controller
         }
 
         $order = Order::with('apiApplication')->find($orderId);
-        if (! $order || ! $order->api_application_id) {
+        if (! $order || ! $order->api_application_id || ! \App\Support\CheckoutThankYouAccess::authorizeApi($request, $order)) {
             return redirect('/')->with('error', 'Pedido inválido.');
         }
 

@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Mail\PasswordResetMail;
 use App\Policies\UserPolicy;
+use App\Support\NormalizedEmail;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -79,6 +80,9 @@ class User extends Authenticatable
         'address_state',
         'monthly_revenue_range',
         'kyc_status',
+        'kyc_provider',
+        'kyc_external_session_id',
+        'kyc_identity_verified_at',
         'kyc_rejection_reason',
         'kyc_reviewed_at',
         'kyc_reviewed_by',
@@ -488,6 +492,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'totp_secret',
+        'totp_pending_secret',
     ];
 
     /**
@@ -495,6 +501,13 @@ class User extends Authenticatable
      *
      * @return array<string, string>
      */
+    protected static function booted(): void
+    {
+        static::saving(function (User $user): void {
+            NormalizedEmail::syncCanonicalAttributes($user);
+        });
+    }
+
     public function setEmailAttribute(?string $value): void
     {
         $this->attributes['email'] = $value === null ? null : strtolower(trim($value));
@@ -505,6 +518,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'email_canonical_conflict' => 'boolean',
             'merchant_fees' => 'array',
             'merchant_settlement_overrides' => 'array',
             'merchant_gateway_order' => 'array',
@@ -513,6 +527,7 @@ class User extends Authenticatable
             'pj_conversion' => 'array',
             'birth_date' => 'date',
             'kyc_reviewed_at' => 'datetime',
+            'kyc_identity_verified_at' => 'datetime',
             'kyc_needs_document_review' => 'boolean',
             'kyc_requirements_version' => 'integer',
             'seller_onboarded_at' => 'datetime',
@@ -520,6 +535,8 @@ class User extends Authenticatable
             'referral_commission_percent' => 'decimal:4',
             'privacy_policy_accepted_at' => 'datetime',
             'terms_accepted_at' => 'datetime',
+            'totp_enabled_at' => 'datetime',
+            'totp_pending_started_at' => 'datetime',
         ];
     }
 }

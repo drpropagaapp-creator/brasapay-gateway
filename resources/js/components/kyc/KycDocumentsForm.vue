@@ -31,9 +31,40 @@ const props = defineProps({
     document_upgrade: { type: Boolean, default: false },
     conversion_status: { type: String, default: null },
     conversion_rejection_reason: { type: String, default: null },
+    verification_mode: { type: String, default: 'manual' },
+    verification_ready: { type: Boolean, default: true },
+    identity_verified: { type: Boolean, default: false },
 });
 
 const conversionMode = computed(() => !!props.conversion_mode);
+const companyDocsAfterDidit = computed(
+    () =>
+        props.verification_mode === 'didit' &&
+        !!props.identity_verified &&
+        props.person_type === 'pj' &&
+        !conversionMode.value,
+);
+const usesDiditFlow = computed(() => props.verification_mode === 'didit' && !conversionMode.value && !companyDocsAfterDidit.value);
+const diditReady = computed(() => props.verification_ready !== false);
+const startingDidit = ref(false);
+
+function startDidit() {
+    uploadError.value = '';
+    startingDidit.value = true;
+    router.post(
+        '/kyc/didit',
+        {},
+        {
+            preserveScroll: true,
+            onError: (errors) => {
+                uploadError.value = errors?.didit || 'Não foi possível abrir a verificação.';
+            },
+            onFinish: () => {
+                startingDidit.value = false;
+            },
+        }
+    );
+}
 const documentUpgrade = computed(() => !!props.document_upgrade);
 const isPj = computed(() => props.person_type === 'pj' || conversionMode.value);
 
@@ -182,7 +213,7 @@ function parseAxiosError(err, field) {
 }
 
 async function persistPreferences() {
-    if (!conversionMode.value && !identityType.value) {
+    if (!conversionMode.value && !companyDocsAfterDidit.value && !identityType.value) {
         return false;
     }
     if (isPj.value && req.value.require_company_constitution && !companyNature.value) {
@@ -237,7 +268,7 @@ async function onFile(field, event) {
         return;
     }
 
-    if (!conversionMode.value && !identityType.value) {
+    if (!conversionMode.value && !companyDocsAfterDidit.value && !identityType.value) {
         fieldErrors[field] = 'Selecione o tipo de documento de identificação antes de enviar.';
         return;
     }
@@ -280,7 +311,7 @@ const canFinalize = computed(() => {
     if (isReadOnlyKyc.value) {
         return false;
     }
-    if (conversionMode.value) {
+    if (conversionMode.value || companyDocsAfterDidit.value) {
         if (req.value.require_company_address_proof && !uploaded.company_address_proof) {
             return false;
         }
@@ -383,7 +414,83 @@ const fileAccept =
 </script>
 
 <template>
-    <div class="space-y-6" :class="embedded ? '' : 'mx-auto max-w-2xl'">
+    <div v-if="usesDiditFlow" class="space-y-4" :class="embedded ? '' : 'mx-auto max-w-2xl'">
+        <div v-if="!embedded">
+            <h1 class="text-xl font-semibold text-zinc-900 dark:text-white">Verificação de identidade (KYC)</h1>
+        </div>
+
+        <div
+            v-if="uploadError"
+            class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+        >
+            {{ uploadError }}
+        </div>
+
+        <div
+            v-if="!diditReady"
+            class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+            A verificação automática ainda não está disponível. Avise o suporte da plataforma.
+        </div>
+
+        <div
+            v-else-if="kyc_status === 'blocked'"
+            class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+        >
+            Esta conta está bloqueada e não pode iniciar a verificação.
+        </div>
+
+        <div
+            v-else-if="isApproved"
+            class="rounded-2xl border border-emerald-200/90 bg-emerald-50/90 px-5 py-6 text-center shadow-sm dark:border-emerald-900/50 dark:bg-emerald-950/35"
+        >
+            <div class="flex justify-center">
+                <BadgeCheck class="h-12 w-12 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            </div>
+            <h3 class="mt-4 text-base font-semibold text-emerald-950 dark:text-emerald-100">Conta verificada</h3>
+            <p class="mt-2 text-sm text-emerald-900/90 dark:text-emerald-200/95">
+                A identidade já foi confirmada.
+            </p>
+        </div>
+
+        <div v-else class="space-y-4">
+            <div
+                v-if="rejection_reason && kyc_status === 'rejected'"
+                class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+            >
+                <p class="font-medium">Última análise foi rejeitada:</p>
+                <p class="mt-1">{{ rejection_reason }}</p>
+            </div>
+            <div
+                v-if="isPendingReview"
+                class="rounded-2xl border border-emerald-200/90 bg-emerald-50/90 px-5 py-6 text-center shadow-sm dark:border-emerald-900/50 dark:bg-emerald-950/35"
+            >
+                <div class="flex justify-center">
+                    <CheckCircle2 class="h-12 w-12 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                </div>
+                <h3 class="mt-4 text-base font-semibold text-emerald-950 dark:text-emerald-100">Verificação em análise</h3>
+                <p class="mt-2 text-sm text-emerald-900/90 dark:text-emerald-200/95">
+                    A Didit está conferindo a identidade. Se o fluxo ainda estiver aberto, você pode retomá-lo.
+                </p>
+            </div>
+            <p v-else class="text-sm text-zinc-600 dark:text-zinc-400">
+                <template v-if="documentUpgrade">
+                    Sua conta precisa passar de novo pela verificação de identidade. O fluxo abre na Didit.
+                </template>
+                <template v-else-if="person_type === 'pj'">
+                    A identidade do responsável abre na Didit. Com o ok, você envia os documentos da empresa para a análise da plataforma.
+                </template>
+                <template v-else>
+                    A verificação abre num fluxo seguro da Didit, com documento e selfie. Ao terminar, você volta para esta página.
+                </template>
+            </p>
+            <Button type="button" class="inline-flex items-center gap-2" :disabled="startingDidit" @click="startDidit">
+                <Loader2 v-if="startingDidit" class="h-4 w-4 animate-spin" />
+                {{ isPendingReview || kyc_status === 'rejected' ? 'Abrir verificação' : 'Iniciar verificação' }}
+            </Button>
+        </div>
+    </div>
+    <div v-else class="space-y-6" :class="embedded ? '' : 'mx-auto max-w-2xl'">
         <div v-if="!embedded && !isReadOnlyKyc">
             <h1 class="text-xl font-semibold text-zinc-900 dark:text-white">Verificação de identidade (KYC)</h1>
             <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
@@ -396,11 +503,20 @@ const fileAccept =
         </div>
         <div v-else-if="embedded && !isReadOnlyKyc">
             <h3 class="text-sm font-semibold text-zinc-900 dark:text-white">
-                {{ conversionMode ? 'Documentos da empresa para migrar para CNPJ' : 'Documentos para verificação' }}
+                {{
+                    conversionMode
+                        ? 'Documentos da empresa para migrar para CNPJ'
+                        : companyDocsAfterDidit
+                          ? 'Documentos da empresa'
+                          : 'Documentos para verificação'
+                }}
             </h3>
             <p class="mt-1 text-xs text-zinc-500">
                 <template v-if="conversionMode">
                     A identidade PF já foi verificada. Envie só os documentos da empresa. A conta continua operando como CPF até a aprovação.
+                </template>
+                <template v-else-if="companyDocsAfterDidit">
+                    A identidade já foi confirmada na Didit. Envie os documentos da empresa para a análise da plataforma.
                 </template>
                 <template v-else>
                     Selecione cada arquivo separadamente (até 20 MB). Formatos: JPG, PNG, WebP, HEIC/HEIF ou PDF.
@@ -458,7 +574,7 @@ const fileAccept =
                 {{ uploadError }}
             </p>
 
-            <div v-if="!conversionMode">
+            <div v-if="!conversionMode && !companyDocsAfterDidit">
                 <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-white">
                     <Upload class="h-4 w-4 text-[var(--color-primary)]" />
                     {{ isPj ? 'Documento do responsável legal' : 'Documento de identificação' }}
@@ -480,7 +596,7 @@ const fileAccept =
                 </select>
             </div>
 
-            <div v-if="identityType && !conversionMode" class="space-y-4">
+            <div v-if="identityType && !conversionMode && !companyDocsAfterDidit" class="space-y-4">
                 <p v-if="identityType === 'passport'" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
                     O passaporte deve estar <strong>dentro da validade</strong> na data do envio.
                 </p>
@@ -607,7 +723,7 @@ const fileAccept =
 
             <!-- PJ extras -->
             <div
-                v-if="isPj && (identityType || conversionMode) && (req.require_company_address_proof || req.require_company_constitution)"
+                v-if="isPj && (identityType || conversionMode || companyDocsAfterDidit) && (req.require_company_address_proof || req.require_company_constitution)"
                 class="space-y-6"
                 :class="conversionMode ? '' : 'border-t border-zinc-200 pt-6 dark:border-zinc-700'"
             >
