@@ -1,42 +1,34 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Autorizar MCP</title>
-    <style>
-        body { font-family: ui-sans-serif, system-ui, sans-serif; background: #f4f4f5; color: #18181b; margin: 0; }
-        .wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
-        .card { width: 100%; max-width: 440px; background: #fff; border: 1px solid #e4e4e7; border-radius: 16px; padding: 28px; }
-        h1 { font-size: 1.25rem; margin: 0 0 8px; }
-        p { font-size: 0.95rem; line-height: 1.5; color: #52525b; margin: 0 0 12px; }
-        code { font-size: 0.8rem; word-break: break-all; }
-        .actions { display: flex; gap: 8px; margin-top: 20px; }
-        button { border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 600; cursor: pointer; }
-        .approve { background: #0050fc; color: #fff; }
-        .deny { background: #f4f4f5; color: #3f3f46; }
-    </style>
-</head>
-<body>
-    <div class="wrap">
-        <div class="card">
-            <h1>Conectar MCP</h1>
-            @if (! empty($platform))
-            <p><strong>{{ $clientName }}</strong> quer acesso de <strong>administrador da plataforma</strong>: indicadores, vendas e vendedores de todas as contas, saques, aprovações, KYC e disputas MED.</p>
-            <p>Ações que mexem em dinheiro ou em contas (aprovar ou recusar saque, aprovar produto ou KYC) só acontecem em duas etapas: o assistente mostra a prévia e só executa com a sua confirmação. Tudo fica na auditoria da plataforma. O acesso expira se ficar 7 dias sem uso.</p>
-            @else
-            <p><strong>{{ $clientName }}</strong> quer acessar o catálogo, a área de membros, as vendas e o saldo desta conta.</p>
-            <p>Isso não troca o token do Claude. O ChatGPT recebe um token próprio. Não inclui chaves de pagamento.</p>
-            @endif
-            <p>Servidor: <code>{{ $resource }}</code></p>
-            <form method="post" action="{{ url('/oauth/authorize') }}">
-                @csrf
-                <div class="actions">
-                    <button class="approve" type="submit" name="decision" value="approve">Autorizar</button>
-                    <button class="deny" type="submit" name="decision" value="deny">Recusar</button>
-                </div>
-            </form>
-        </div>
+@extends('mcp.partials.shell', ['title' => 'Autorizar conexão'])
+
+@section('card')
+    <div class="pair">
+        <div class="dot ai">IA</div><div class="link"></div>
+        <div class="dot bp"><img src="{{ asset('images/brasapay/icone.png') }}" alt=""></div>
     </div>
-</body>
-</html>
+    @if (! empty($platform))
+        <h1>{{ $clientName }} quer acesso de administrador da plataforma</h1>
+        <ul class="list">
+            <li>Indicadores, vendas e vendedores de todas as contas</li>
+            <li>Saques, aprovações, KYC e disputas MED</li>
+            <li>Ações que mexem em dinheiro ou em contas só acontecem depois da prévia e da sua confirmação</li>
+        </ul>
+        <p class="note">Tudo fica na auditoria da plataforma. O acesso expira se ficar 7 dias sem uso.</p>
+    @else
+        <h1>{{ $clientName }} quer acessar a sua conta</h1>
+        <ul class="list">
+            <li>Ver produtos, ofertas, cupons, funil e área de membros</li>
+            <li>Ver vendas, saldo, saques e disputas, sem dados pessoais dos compradores</li>
+            <li>Criar e editar produtos, cupons e aulas, sempre com prévia e a sua confirmação</li>
+            <li>Pedir saque ou reembolso só depois de mostrar o resumo e você confirmar com o seu código de verificação</li>
+            <li class="no">Não pode cobrar clientes nem ver chaves de pagamento</li>
+        </ul>
+        <p class="note">Você pode desconectar quando quiser em Integrações › MCP.</p>
+    @endif
+    <form method="post" action="{{ url('/oauth/authorize') }}">
+        @csrf
+        <div class="actions">
+            <button class="btn primary" type="submit" name="decision" value="approve">Autorizar</button>
+            <button class="btn ghost" type="submit" name="decision" value="deny">Agora não</button>
+        </div>
+    </form>
+@endsection

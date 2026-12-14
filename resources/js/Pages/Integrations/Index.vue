@@ -239,7 +239,7 @@ function onAppClick(app) {
     } else if (app.id === 'evolution') {
         openEvolutionSidebar();
     } else if (app.id === 'mcp') {
-        openMcpSidebar();
+        router.visit('/integracoes/mcp');
     } else if (app.id === 'telegram') {
         router.visit('/integracoes/telegram');
     }

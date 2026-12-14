@@ -1,0 +1,226 @@
+/*
+ * Documentação pública (Docs/*) no visual da landing BrasaPay: fundo claro, tinta petróleo,
+ * destaques em teal/verde. As páginas de docs vêm do upstream escritas para o tema escuro;
+ * em vez de reescrever cada classe (e brigar com cada merge), este arquivo traduz as cores
+ * escuras para as claras dentro de .bp-docs. Blocos de código (.doc-code) e .bp-dark
+ * continuam escuros.
+ * Gerado a partir do inventário de classes de resources/js/{Pages/Docs,components/docs}.
+ */
+
+.bp-docs {
+    --text-primary: #0b2a33;
+    --text-secondary: #3d5961;
+    --text-tertiary: #6b858c;
+    --border-default: #e3ecec;
+    --bg-subtle: #ffffff;
+    --bg-muted: #eef5f5;
+    --bg-hover: #f4f8f8;
+    color: #0b2a33;
+}
+.bp-docs .doc-code,
+.bp-docs .bp-dark {
+    --text-primary: #ffffff;
+    --text-secondary: #cfe0e1;
+    --text-tertiary: #8fb0b4;
+    --border-default: rgb(255 255 255 / 0.12);
+    --bg-subtle: rgb(255 255 255 / 0.06);
+    --bg-muted: rgb(255 255 255 / 0.08);
+    --bg-hover: rgb(255 255 255 / 0.12);
+}
+.bp-docs .doc-code {
+    border-color: #0b2a33;
+    background: #072128;
+    box-shadow: 0 18px 40px -28px rgb(7 33 40 / 0.6);
+}
+.bp-docs .doc-code code {
+    color: #d7e6e7;
+}
+.bp-docs .doc-endpoint {
+    background: #fff;
+    box-shadow: 0 14px 40px -32px rgb(7 33 40 / 0.35);
+}
+.bp-docs .doc-endpoint .doc-endpoint-method-post {
+    background-color: #dcfce7;
+    color: #166534;
+}
+.bp-docs .doc-endpoint .doc-endpoint-method-get {
+    background-color: #e0f2fe;
+    color: #075985;
+}
+.bp-docs table {
+    background: #fff;
+}
+.bp-docs ::selection {
+    background: #cdeee0;
+}
+
+.bp-docs .text-white:not(.doc-code *):not(.bp-dark *),
+.bp-docs .text-zinc-200:not(.doc-code *):not(.bp-dark *) {
+    color: #0b2a33;
+}
+.bp-docs .hover\:text-white:not(.doc-code *):not(.bp-dark *):hover {
+    color: #0b2a33;
+}
+.bp-docs .text-zinc-300:not(.doc-code *):not(.bp-dark *) {
+    color: #3d5961;
+}
+.bp-docs .hover\:text-zinc-300:not(.doc-code *):not(.bp-dark *):hover {
+    color: #3d5961;
+}
+.bp-docs .text-zinc-400:not(.doc-code *):not(.bp-dark *) {
+    color: #4a6670;
+}
+.bp-docs .text-zinc-500:not(.doc-code *):not(.bp-dark *),
+.bp-docs .text-zinc-600:not(.doc-code *):not(.bp-dark *) {
+    color: #6b858c;
+}
+.bp-docs .text-lime-300:not(.doc-code *):not(.bp-dark *),
+.bp-docs .text-lime-300\/90:not(.doc-code *):not(.bp-dark *),
+.bp-docs .text-lime-200:not(.doc-code *):not(.bp-dark *) {
+    color: #0a7179;
+}
+.bp-docs .hover\:text-lime-300:not(.doc-code *):not(.bp-dark *):hover,
+.bp-docs .hover\:text-lime-200:not(.doc-code *):not(.bp-dark *):hover {
+    color: #06545a;
+}
+.bp-docs .text-emerald-300:not(.doc-code *):not(.bp-dark *),
+.bp-docs .text-emerald-400:not(.doc-code *):not(.bp-dark *) {
+    color: #15803d;
+}
+.bp-docs .text-amber-200\/90:not(.doc-code *):not(.bp-dark *),
+.bp-docs .text-amber-300:not(.doc-code *):not(.bp-dark *),
+.bp-docs .text-amber-300\/90:not(.doc-code *):not(.bp-dark *),
+.bp-docs .text-amber-400\/90:not(.doc-code *):not(.bp-dark *) {
+    color: #92400e;
+}
+.bp-docs .hover\:text-amber-100:not(.doc-code *):not(.bp-dark *):hover {
+    color: #78350f;
+}
+.bp-docs .text-red-300:not(.doc-code *):not(.bp-dark *),
+.bp-docs .text-red-400:not(.doc-code *):not(.bp-dark *) {
+    color: #b91c1c;
+}
+.bp-docs .text-sky-300:not(.doc-code *):not(.bp-dark *),
+.bp-docs .text-sky-400\/90:not(.doc-code *):not(.bp-dark *) {
+    color: #0369a1;
+}
+.bp-docs .text-violet-300:not(.doc-code *):not(.bp-dark *) {
+    color: #6d28d9;
+}
+.bp-docs .bg-white\/5:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-white\/\[0\.02\]:not(.doc-code *):not(.bp-dark *) {
+    background-color: rgb(11 42 51 / 0.03);
+}
+.bp-docs .bg-white\/10:not(.doc-code *):not(.bp-dark *) {
+    background-color: #eef5f5;
+}
+.bp-docs .hover\:bg-white\/5:not(.doc-code *):not(.bp-dark *):hover,
+.bp-docs .hover\:bg-white\/\[0\.02\]:not(.doc-code *):not(.bp-dark *):hover {
+    background-color: rgb(11 42 51 / 0.035);
+}
+.bp-docs .hover\:bg-white\/10:not(.doc-code *):not(.bp-dark *):hover {
+    background-color: rgb(11 42 51 / 0.06);
+}
+.bp-docs .bg-zinc-900:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-zinc-900\/98:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-zinc-900\/50:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-zinc-900\/40:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-zinc-950:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-zinc-950\/30:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-zinc-950\/40:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-zinc-950\/60:not(.doc-code *):not(.bp-dark *) {
+    background-color: #fff;
+}
+.bp-docs .hover\:bg-zinc-900\/80:not(.doc-code *):not(.bp-dark *):hover {
+    background-color: #f8fbfb;
+}
+.bp-docs .bg-lime-300\/10:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-lime-300\/15:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-lime-300\/20:not(.doc-code *):not(.bp-dark *) {
+    background-color: #e6f3f1;
+}
+.bp-docs .hover\:bg-lime-300\/20:not(.doc-code *):not(.bp-dark *):hover {
+    background-color: #d6ecea;
+}
+.bp-docs .bg-emerald-500\/20:not(.doc-code *):not(.bp-dark *) {
+    background-color: #dcfce7;
+}
+.bp-docs .bg-amber-500\/10:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-amber-500\/20:not(.doc-code *):not(.bp-dark *) {
+    background-color: #fef6e0;
+}
+.bp-docs .bg-red-500\/20:not(.doc-code *):not(.bp-dark *) {
+    background-color: #fee2e2;
+}
+.bp-docs .bg-sky-500\/10:not(.doc-code *):not(.bp-dark *),
+.bp-docs .bg-sky-500\/20:not(.doc-code *):not(.bp-dark *) {
+    background-color: #e0f2fe;
+}
+.bp-docs .bg-violet-500\/10:not(.doc-code *):not(.bp-dark *) {
+    background-color: #ede9fe;
+}
+.bp-docs .hover\:bg-violet-500\/20:not(.doc-code *):not(.bp-dark *):hover {
+    background-color: #ddd6fe;
+}
+.bp-docs .bg-zinc-500\/20:not(.doc-code *):not(.bp-dark *) {
+    background-color: #eef1f1;
+}
+.bp-docs .border-white\/10:not(.doc-code *):not(.bp-dark *),
+.bp-docs .border-white\/5:not(.doc-code *):not(.bp-dark *),
+.bp-docs .lg\:border-white\/5:not(.doc-code *):not(.bp-dark *) {
+    border-color: #e3ecec;
+}
+.bp-docs .border-zinc-600:not(.doc-code *):not(.bp-dark *) {
+    border-color: #d5e2e3;
+}
+.bp-docs .border-lime-300\/20:not(.doc-code *):not(.bp-dark *),
+.bp-docs .border-lime-300\/30:not(.doc-code *):not(.bp-dark *),
+.bp-docs .border-lime-300\/40:not(.doc-code *):not(.bp-dark *) {
+    border-color: rgb(10 113 121 / 0.28);
+}
+.bp-docs .hover\:border-lime-300\/30:not(.doc-code *):not(.bp-dark *):hover {
+    border-color: rgb(10 113 121 / 0.4);
+}
+.bp-docs .focus\:border-lime-300\/50:not(.doc-code *):not(.bp-dark *):focus {
+    border-color: #0a7179;
+}
+.bp-docs .border-l-lime-300\/50:not(.doc-code *):not(.bp-dark *) {
+    border-left-color: #0a7179;
+}
+.bp-docs .border-amber-500\/30:not(.doc-code *):not(.bp-dark *) {
+    border-color: #f5d58a;
+}
+.bp-docs .border-sky-500\/30:not(.doc-code *):not(.bp-dark *) {
+    border-color: #9fd7f3;
+}
+.bp-docs .border-violet-500\/40:not(.doc-code *):not(.bp-dark *) {
+    border-color: #c9bdf7;
+}
+.bp-docs .focus\:ring-lime-300\/30:not(.doc-code *):not(.bp-dark *):focus {
+    --tw-ring-color: rgb(10 113 121 / 0.22);
+}
+.bp-docs .from-lime-300\/10:not(.doc-code *):not(.bp-dark *) {
+    --tw-gradient-from: #e6f3f1;
+}
+.bp-docs .via-zinc-900:not(.doc-code *):not(.bp-dark *) {
+    --tw-gradient-via: #ffffff;
+}
+.bp-docs .to-zinc-950:not(.doc-code *):not(.bp-dark *) {
+    --tw-gradient-to: #f4f8f8;
+}
+
+.bp-docs .divide-white\/10 > :not(:last-child),
+.bp-docs .lg\:divide-white\/10 > :not(:last-child) {
+    border-color: #e3ecec;
+}
+
+/* Variantes lg: que as traduções acima não podem atropelar (menu lateral da API). */
+@media (min-width: 1024px) {
+    .bp-docs .lg\:bg-transparent.lg\:bg-transparent.lg\:bg-transparent {
+        background-color: transparent;
+    }
+    .bp-docs .api-docs-sidebar nav {
+        top: 6.75rem;
+        max-height: calc(100vh - 8rem);
+    }
+}

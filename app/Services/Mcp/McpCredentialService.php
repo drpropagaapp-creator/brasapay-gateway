@@ -3,6 +3,8 @@
 namespace App\Services\Mcp;
 
 use App\Models\McpCredential;
+use App\Models\McpOauthAccessToken;
+use App\Models\McpOauthClient;
 
 class McpCredentialService
 {
@@ -73,15 +75,49 @@ class McpCredentialService
     /**
      * @return array<string, mixed>
      */
-    public function toPublicArray(?McpCredential $credential, string $serverUrl): array
+    public function toPublicArray(?McpCredential $credential, string $serverUrl, ?int $tenantId = null): array
     {
+        $apps = $tenantId !== null ? $this->oauthApps($tenantId) : [];
+        $tokenActive = $credential !== null && $credential->is_active;
+
         return [
-            'connected' => $credential !== null && $credential->is_active,
+            'connected' => $tokenActive || $apps !== [],
+            'token_active' => $tokenActive,
+            'apps' => $apps,
             'public_id' => $credential?->public_id,
             'masked_token' => $credential?->maskedToken(),
             'created_at' => $credential?->created_at?->toIso8601String(),
             'last_used_at' => $credential?->last_used_at?->toIso8601String(),
             'server_url' => $serverUrl,
         ];
+    }
+
+    /**
+     * IAs conectadas pelo login (OAuth) que ainda podem renovar o acesso.
+     *
+     * @return list<array{name: string, last_used_at: ?string, connected_at: ?string}>
+     */
+    public function oauthApps(int $tenantId): array
+    {
+        $rows = McpOauthAccessToken::query()
+            ->where('tenant_id', $tenantId)
+            ->where('audience', McpOauthAccessToken::AUDIENCE_SELLER)
+            ->where(function ($q) {
+                $q->where('refresh_expires_at', '>', now())->orWhere('expires_at', '>', now());
+            })
+            ->orderByDesc('last_used_at')
+            ->get(['client_id', 'last_used_at', 'created_at']);
+        if ($rows->isEmpty()) {
+            return [];
+        }
+        $names = McpOauthClient::query()->whereIn('client_id', $rows->pluck('client_id')->unique())->pluck('client_name', 'client_id');
+
+        return $rows->groupBy('client_id')->map(function ($group, $clientId) use ($names) {
+            return [
+                'name' => (string) ($names[$clientId] ?? 'Assistente de IA'),
+                'last_used_at' => $group->max('last_used_at')?->toIso8601String(),
+                'connected_at' => $group->min('created_at')?->toIso8601String(),
+            ];
+        })->values()->all();
     }
 }
