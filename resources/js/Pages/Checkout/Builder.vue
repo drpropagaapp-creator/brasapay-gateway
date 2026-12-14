@@ -66,10 +66,10 @@ const configForm = reactive({
         primary_color: props.config?.appearance?.primary_color ?? '#0ea5e9',
         order_bump_color: props.config?.appearance?.order_bump_color ?? '#F59E0B',
         banners: Array.isArray(props.config?.appearance?.banners)
-            ? [...props.config.appearance.banners]
+            ? props.config.appearance.banners.map((item) => normalizeBanner(item))
             : [],
         side_banners: Array.isArray(props.config?.appearance?.side_banners)
-            ? [...props.config.appearance.side_banners]
+            ? props.config.appearance.side_banners.map((item) => normalizeBanner(item))
             : [],
     },
     timer: {
@@ -175,9 +175,24 @@ function submit() {
     form.put(`/produtos/${props.produto.id}/checkout-config`);
 }
 
+function normalizeBanner(item) {
+    if (item && typeof item === 'object') {
+        return {
+            image: item.image || item.url || '',
+            link: item.link || '',
+            open_in_new_tab: Boolean(item.open_in_new_tab),
+        };
+    }
+    return {
+        image: typeof item === 'string' ? item : '',
+        link: '',
+        open_in_new_tab: false,
+    };
+}
+
 function addBanner(type) {
     const arr = type === 'main' ? configForm.appearance.banners : configForm.appearance.side_banners;
-    arr.push('');
+    arr.push(normalizeBanner(''));
 }
 
 function removeBanner(type, index) {
@@ -605,17 +620,37 @@ const inputClass =
                                 </label>
                                 <div class="space-y-4">
                                     <div
-                                        v-for="(url, i) in configForm.appearance.banners"
+                                        v-for="(banner, i) in configForm.appearance.banners"
                                         :key="'b-' + i"
                                         class="flex flex-col gap-2"
                                     >
                                         <ImageUpload
-                                            :model-value="configForm.appearance.banners[i]"
+                                            :model-value="banner.image"
                                             :upload-url="uploadUrl"
                                             :label="'Banner ' + (i + 1)"
                                             recommended-size="1200×400 px"
-                                            @update:model-value="configForm.appearance.banners[i] = $event"
+                                            @update:model-value="banner.image = $event"
                                         />
+                                        <div>
+                                            <label class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Link ao clicar</label>
+                                            <input
+                                                v-model="banner.link"
+                                                type="url"
+                                                placeholder="https://"
+                                                :class="inputClass"
+                                            />
+                                        </div>
+                                        <div v-if="banner.link">
+                                            <label class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Abrir link</label>
+                                            <select
+                                                :value="banner.open_in_new_tab ? 'blank' : 'same'"
+                                                :class="inputClass"
+                                                @change="banner.open_in_new_tab = $event.target.value === 'blank'"
+                                            >
+                                                <option value="same">Na mesma tela</option>
+                                                <option value="blank">Em outra aba</option>
+                                            </select>
+                                        </div>
                                         <Button type="button" variant="outline" size="sm" class="self-start" @click="removeBanner('main', i)">Remover banner</Button>
                                     </div>
                                     <Button type="button" variant="secondary" size="sm" @click="addBanner('main')">+ Banner</Button>
@@ -627,17 +662,37 @@ const inputClass =
                                 </label>
                                 <div class="space-y-4">
                                     <div
-                                        v-for="(url, i) in configForm.appearance.side_banners"
+                                        v-for="(banner, i) in configForm.appearance.side_banners"
                                         :key="'s-' + i"
                                         class="flex flex-col gap-2"
                                     >
                                         <ImageUpload
-                                            :model-value="configForm.appearance.side_banners[i]"
+                                            :model-value="banner.image"
                                             :upload-url="uploadUrl"
                                             :label="'Banner lateral ' + (i + 1)"
                                             recommended-size="400×600 px"
-                                            @update:model-value="configForm.appearance.side_banners[i] = $event"
+                                            @update:model-value="banner.image = $event"
                                         />
+                                        <div>
+                                            <label class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Link ao clicar</label>
+                                            <input
+                                                v-model="banner.link"
+                                                type="url"
+                                                placeholder="https://"
+                                                :class="inputClass"
+                                            />
+                                        </div>
+                                        <div v-if="banner.link">
+                                            <label class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Abrir link</label>
+                                            <select
+                                                :value="banner.open_in_new_tab ? 'blank' : 'same'"
+                                                :class="inputClass"
+                                                @change="banner.open_in_new_tab = $event.target.value === 'blank'"
+                                            >
+                                                <option value="same">Na mesma tela</option>
+                                                <option value="blank">Em outra aba</option>
+                                            </select>
+                                        </div>
                                         <Button type="button" variant="outline" size="sm" class="self-start" @click="removeBanner('side', i)">Remover banner</Button>
                                     </div>
                                     <Button type="button" variant="secondary" size="sm" @click="addBanner('side')">+ Banner lateral</Button>

@@ -934,7 +934,7 @@ class Product extends Model
 
     public function orderBumps(): HasMany
     {
-        return $this->hasMany(ProductOrderBump::class)->orderBy('position');
+        return $this->hasMany(ProductOrderBump::class)->orderBy('position')->orderBy('id');
     }
 
     public function bundleItems(): HasMany
