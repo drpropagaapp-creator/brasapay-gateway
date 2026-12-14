@@ -358,14 +358,20 @@ class ProcessPaymentWebhook implements ShouldQueue
 
             $apiStatus = $this->fetchGatewayTransactionStatus($order);
             $trustedCajuCheckoutWebhook = $this->gatewaySlug === 'cajupay'
-                && ($this->payload['webhook_source'] ?? '') !== ''
+                && in_array((string) ($this->payload['webhook_source'] ?? ''), [
+                    'cajupay_webhook',
+                    'cajupay_checkout_webhook',
+                ], true)
                 && in_array($this->event, [
                     'checkout.payment.paid',
                     'payment.paid',
                     'pix.payment.paid',
                     'card.payment.succeeded',
                 ], true);
-            if ($apiStatus !== 'paid' && $trustedCajuCheckoutWebhook) {
+            // Evento assinado da Caju confirma a cobrança. A consulta da sessão
+            // (poll) não entra aqui: status como confirmed/approved não libera.
+            // Cancelamento explícito na API também não é sobrescrito.
+            if ($apiStatus !== 'paid' && $apiStatus !== 'cancelled' && $trustedCajuCheckoutWebhook) {
                 $apiStatus = 'paid';
             }
             // BSPay: webhook é apenas sinal; nunca confiar em cashin.confirmed sem reconfirmação via API.

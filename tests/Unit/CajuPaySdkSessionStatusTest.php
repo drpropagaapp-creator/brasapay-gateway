@@ -36,4 +36,24 @@ class CajuPaySdkSessionStatusTest extends TestCase
 
         $this->assertSame('pending', $status);
     }
+
+    public function test_public_session_status_does_not_treat_wallet_acknowledgement_as_paid(): void
+    {
+        $service = new CajuPaySdkCheckoutService;
+
+        foreach (['confirmed', 'approved', 'success', 'completed', 'settled', 'created'] as $raw) {
+            Http::fake([
+                'https://api.cajupay.com.br/api/sdk/public/checkout/sessions/*' => Http::response([
+                    'status' => 'active',
+                    'payment_status' => $raw,
+                ], 200),
+            ]);
+
+            $this->assertSame(
+                'pending',
+                $service->getPublicSessionStatus('tok_public_abcdef1234567890'),
+                $raw
+            );
+        }
+    }
 }
