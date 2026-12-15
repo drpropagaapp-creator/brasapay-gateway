@@ -259,4 +259,43 @@ class PlatformMedResolveTest extends TestCase
         $walletAfterLoss = TenantWallet::query()->where('tenant_id', $seller->id)->first();
         $this->assertLessThanOrEqual($availableAfterHold, (float) ($walletAfterLoss->available_pix ?? 0));
     }
+
+    public function test_index_lists_the_order_acquirer_as_fonte(): void
+    {
+        if (! Schema::hasTable('med_disputes')) {
+            $this->markTestSkipped('med_disputes table');
+        }
+
+        $admin = User::factory()->create(['role' => User::ROLE_PLATFORM_ADMIN]);
+        $seller = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $seller->forceFill(['tenant_id' => $seller->id])->save();
+        $product = $this->createTestProduct(['tenant_id' => (int) $seller->id]);
+        $order = Order::create([
+            'tenant_id' => (int) $seller->id,
+            'user_id' => $seller->id,
+            'product_id' => $product->id,
+            'status' => 'completed',
+            'amount' => 19.98,
+            'email' => 'fonte@example.com',
+            'payment_method' => 'pix',
+            'gateway' => 'pushinpay',
+        ]);
+        MedDispute::create([
+            'order_id' => $order->id,
+            'tenant_id' => (int) $seller->id,
+            'responsible_party' => MedDispute::PARTY_PLATFORM,
+            'cajupay_dispute_id' => 'fonte-pushin-'.$order->id,
+            'status' => MedDispute::STATUS_OPEN,
+            'amount_cents' => 1998,
+            'opened_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('plataforma.disputas.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Platform/MedDisputes/Index')
+                ->where('disputes.data.0.acquirer_name', 'Pushin Pay')
+            );
+    }
 }

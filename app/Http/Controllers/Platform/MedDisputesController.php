@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Platform;
 
+use App\Gateways\GatewayRegistry;
 use App\Http\Controllers\Controller;
 use App\Models\MedDispute;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\CajuPay\CajuPayMedService;
 use App\Services\Med\MedDefenseDossierService;
@@ -16,6 +18,7 @@ use App\Services\Woovi\WooviMedService;
 use App\Services\Xflow\XflowMedService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -236,6 +239,7 @@ class MedDisputesController extends Controller
             'defense_panel' => $this->defensePanel($dispute),
             'defense_via_acquirer_panel' => $this->defensePanel($dispute) !== null,
             'order_origin' => $order ? $this->policy->orderOriginLabel($order) : null,
+            'acquirer_name' => $this->acquirerLabel($order),
             'tenant' => $owner ? [
                 'id' => $owner->id,
                 'name' => $owner->name,
@@ -263,6 +267,26 @@ class MedDisputesController extends Controller
         }
 
         return $data;
+    }
+
+    private function acquirerLabel(?Order $order): ?string
+    {
+        if ($order === null) {
+            return null;
+        }
+
+        $slug = strtolower(trim((string) $order->gateway));
+        if ($slug === '') {
+            return null;
+        }
+
+        $def = GatewayRegistry::get($slug);
+        $name = is_array($def) ? trim((string) ($def['name'] ?? '')) : '';
+        if ($name !== '') {
+            return $name;
+        }
+
+        return Str::headline(str_replace(['_', '-'], ' ', $slug));
     }
 
     private function defensePanel(MedDispute $dispute): ?string
