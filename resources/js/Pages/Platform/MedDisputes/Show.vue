@@ -67,6 +67,7 @@ function submitResolve() {
             <dl class="mt-4 space-y-2 break-words text-sm">
                 <div><span class="text-zinc-500">Responsável:</span> {{ dispute.responsible_party === 'platform' ? 'Plataforma' : 'Infoprodutor' }}</div>
                 <div><span class="text-zinc-500">Origem:</span> {{ dispute.order_origin ?? '—' }}</div>
+                <div><span class="text-zinc-500">Fonte:</span> {{ dispute.acquirer_name ?? '—' }}</div>
                 <div><span class="text-zinc-500">Infoprodutor:</span> {{ dispute.tenant?.name }} ({{ dispute.tenant?.email }})</div>
                 <div>
                     <span class="text-zinc-500">Pedido:</span>

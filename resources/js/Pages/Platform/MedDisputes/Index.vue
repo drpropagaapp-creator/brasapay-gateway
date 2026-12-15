@@ -165,6 +165,14 @@ function setParty(party) {
                     </div>
                     <div class="min-w-0">
                         <dt class="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                            Fonte
+                        </dt>
+                        <dd class="mt-0.5 break-words text-sm text-zinc-800 dark:text-zinc-200">
+                            {{ d.acquirer_name ?? '—' }}
+                        </dd>
+                    </div>
+                    <div class="min-w-0">
+                        <dt class="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                             Infoprodutor
                         </dt>
                         <dd class="mt-0.5 break-words text-sm font-medium text-zinc-900 dark:text-white">
@@ -197,6 +205,7 @@ function setParty(party) {
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Responsável</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Infoprodutor</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Pedido</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Fonte</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Origem</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Valor</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Status</th>
@@ -209,6 +218,7 @@ function setParty(party) {
                         <td class="px-4 py-3 text-sm">{{ partyLabel(d.responsible_party) }}</td>
                         <td class="px-4 py-3 text-sm">{{ d.tenant?.name ?? '—' }}</td>
                         <td class="px-4 py-3 text-sm">#{{ d.order?.id }}</td>
+                        <td class="px-4 py-3 text-sm">{{ d.acquirer_name ?? '—' }}</td>
                         <td class="px-4 py-3 text-sm">{{ d.order_origin ?? '—' }}</td>
                         <td class="px-4 py-3 text-sm">{{ formatBRL(d.amount_cents) }}</td>
                         <td class="px-4 py-3 text-sm">
@@ -223,7 +233,7 @@ function setParty(party) {
                         </td>
                     </tr>
                     <tr v-if="rows().length === 0">
-                        <td colspan="8" class="px-4 py-8 text-center text-sm text-zinc-500">Nenhuma disputa encontrada.</td>
+                        <td colspan="9" class="px-4 py-8 text-center text-sm text-zinc-500">Nenhuma disputa encontrada.</td>
                     </tr>
                 </tbody>
             </table>
