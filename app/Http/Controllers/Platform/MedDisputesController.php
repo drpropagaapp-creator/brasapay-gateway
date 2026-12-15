@@ -12,6 +12,7 @@ use App\Services\Med\MedDefenseDossierService;
 use App\Services\Med\MedPolicyService;
 use App\Services\Med\MedResolutionService;
 use App\Services\Med\MedSellerDefenseService;
+use App\Services\Med\PlatformInfractionReportService;
 use App\Services\Bspay\BspayMedService;
 use App\Services\PushinPay\PushinPayMedService;
 use App\Services\Versell\VersellMedService;
@@ -86,6 +87,14 @@ class MedDisputesController extends Controller
                 'tenant_id' => $tenantId,
             ],
             'pageTitle' => 'Disputas MED',
+        ]);
+    }
+
+    public function infracoes(Request $request, PlatformInfractionReportService $report): Response
+    {
+        return Inertia::render('Platform/MedDisputes/Infracoes', [
+            ...$report->payload($request),
+            'pageTitle' => 'Infrações gerais',
         ]);
     }
 
