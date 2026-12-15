@@ -42,6 +42,7 @@ class CustomerImpersonationController extends Controller
         $admin = $adminId ? User::query()->find($adminId) : null;
 
         if (! $admin || ! $admin->canAccessPlatformPanel()) {
+            CustomerImpersonation::forget($request);
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -49,10 +50,11 @@ class CustomerImpersonationController extends Controller
             return redirect()->route('plataforma.login');
         }
 
+        $wasSeller = CustomerImpersonation::isSellerMode($request);
         Auth::setUser($admin);
         CustomerImpersonation::forget($request);
 
-        PlatformAuditService::log('platform.customer.impersonation_ended', [
+        PlatformAuditService::log($wasSeller ? 'platform.seller.impersonation_ended' : 'platform.customer.impersonation_ended', [
             'customer_id' => $customerId,
         ], $request);
 

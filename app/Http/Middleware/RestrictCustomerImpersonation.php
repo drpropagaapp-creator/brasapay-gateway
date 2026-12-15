@@ -40,7 +40,11 @@ class RestrictCustomerImpersonation
         }
 
         $customer = CustomerImpersonation::customer($request);
-        if (! $customer || ! $customer->canAccessCustomerPanel()) {
+        $seller = CustomerImpersonation::isSellerMode($request);
+        $allowed = $customer && ($seller
+            ? $customer->canAccessSellerPanel() && ! $customer->canAccessPlatformPanel()
+            : $customer->canAccessCustomerPanel());
+        if (! $allowed) {
             CustomerImpersonation::forget($request);
 
             return redirect()->to(CustomerImpersonation::returnUrl($request));
@@ -49,7 +53,9 @@ class RestrictCustomerImpersonation
         $this->useUser($request, $customer);
 
         if (! in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true)) {
-            $message = 'Acesso como cliente é somente leitura.';
+            $message = $seller
+                ? 'Acesso como vendedor é somente leitura. Nada é alterado na conta.'
+                : 'Acesso como cliente é somente leitura.';
             if ($request->header('X-Inertia') || $request->expectsJson()) {
                 return redirect()->back()->with('error', $message);
             }
