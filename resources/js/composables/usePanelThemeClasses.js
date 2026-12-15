@@ -7,7 +7,7 @@ import { computed } from 'vue';
 const CLASSES = {
     btnSecondary: 'pn-btn pn-btn--secondary pn-btn--sm pn-keep-shape',
     iconBtn:
-        'rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--lime-300)] hover:text-[var(--ink-900)] hover:shadow-[0_0_20px_rgba(225,251,77,.4)]',
+        'rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--color-primary)] hover:text-white hover:shadow-[0_0_20px_rgba(10,113,121,.35)]',
     tablePanel: 'pn-glass pn-glass--flat overflow-hidden',
     statCard: 'pn-glass pn-glass--lift p-5',
     statCardLabel: 'flex items-center gap-2 text-[13.5px] font-light text-[var(--text-secondary)]',

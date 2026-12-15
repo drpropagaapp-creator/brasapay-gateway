@@ -49,6 +49,16 @@ router.on('before', (event) => {
     }
 });
 
+// Cores BrasaPay só no painel: checkout e área de membros ficam fora (mesma regra do app.blade.php)
+router.on('navigate', (event) => {
+    const component = String(event.detail.page?.component || '');
+    const path = window.location.pathname.replace(/^\//, '');
+    const buyer =
+        /^(Checkout|MemberAreaApp|ApiCheckout)\//.test(component) ||
+        /^(c\/|m\/|checkout|api-checkout|pagar)/.test(path);
+    document.documentElement.classList.toggle('bp-panel', !buyer);
+});
+
 router.on('invalid', (event) => {
     const status = event.detail.response?.status;
     if (status === 419) {
@@ -176,6 +186,6 @@ createInertiaApp({
     },
     progress: {
         delay: 200,
-        color: '#E1FB4D', // Paynext DS: lime
+        color: '#8CD44E', // verde BrasaPay
     },
 });
