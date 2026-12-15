@@ -42,6 +42,14 @@ class SellerMedDisputesController extends Controller
         ]);
     }
 
+    public function defenseGuide(): Response
+    {
+        return Inertia::render('Disputas/GuiaDefesa', [
+            'platform_name' => $this->platformName(),
+            'pageTitle' => 'Como montar uma boa defesa',
+        ]);
+    }
+
     public function show(Request $request, MedDispute $dispute): Response
     {
         $tenantId = (int) $request->user()->tenant_id;
