@@ -88,7 +88,7 @@ class SellerInfractionReportService
             $bucket = match ((string) $row->status) {
                 MedDispute::STATUS_RESOLVED_WON => 'ganhos',
                 MedDispute::STATUS_RESOLVED_LOST => 'perdidos',
-                MedDispute::STATUS_OPEN, MedDispute::STATUS_DEFENSE_SUBMITTED => 'pendentes',
+                MedDispute::STATUS_OPEN, 'defense_received', MedDispute::STATUS_DEFENSE_SUBMITTED => 'pendentes',
                 MedDispute::STATUS_CANCELLED => 'canceladas',
                 default => null,
             };
@@ -117,7 +117,7 @@ class SellerInfractionReportService
         }
 
         $retido = (int) $this->disputesQuery($tenantId, $year, $gateway)
-            ->whereIn('status', [MedDispute::STATUS_OPEN, MedDispute::STATUS_DEFENSE_SUBMITTED])
+            ->whereIn('status', [MedDispute::STATUS_OPEN, 'defense_received', MedDispute::STATUS_DEFENSE_SUBMITTED])
             ->sum('amount_cents');
 
         $list = [];
