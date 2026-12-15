@@ -499,6 +499,9 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
                 ->name('basic-approve');
             Route::get('/{user}/edit', [\App\Http\Controllers\Platform\UsersController::class, 'edit'])->name('edit');
             Route::get('/{user}', [\App\Http\Controllers\Platform\UsersController::class, 'show'])->name('show');
+            Route::post('/{user}/acessar-painel', [\App\Http\Controllers\Platform\SellerImpersonationController::class, 'start'])
+                ->middleware('throttle:20,1')
+                ->name('impersonate');
             Route::get('/{user}/taxas-efetivas', [\App\Http\Controllers\Platform\UsersController::class, 'effectiveFees'])->name('effective-fees');
             Route::get('/{user}/adquirentes', [\App\Http\Controllers\Platform\SellerAcquirerPolicyController::class, 'show'])->name('acquirer-policy.show');
             Route::put('/{user}/adquirentes', [\App\Http\Controllers\Platform\SellerAcquirerPolicyController::class, 'update'])

@@ -7,10 +7,45 @@ import MerchantAdminNotesPanel from '@/components/platform/MerchantAdminNotesPan
 import MerchantProductsTab from '@/components/platform/MerchantProductsTab.vue';
 import MerchantWalletMovementsTab from '@/components/platform/MerchantWalletMovementsTab.vue';
 import Button from '@/components/ui/Button.vue';
-import { BadgeCheck, Shield, MessageCircle, MapPin, User as UserIcon, ContactRound } from 'lucide-vue-next';
+import PlatformStepUpModal from '@/components/platform/PlatformStepUpModal.vue';
+import { BadgeCheck, LogIn, Shield, MessageCircle, MapPin, User as UserIcon, ContactRound } from 'lucide-vue-next';
 import { buildWhatsAppUrl } from '@/lib/whatsappUrl';
 
 defineOptions({ layout: LayoutPlatform });
+
+/* Acessar o painel do vendedor sem a senha dele (somente leitura, abre em outra aba) */
+const accessStepUpOpen = ref(false);
+
+function openSellerPanel(totpCode = '') {
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = `/plataforma/usuarios/${props.merchant.id}/acessar-painel`;
+    form.target = '_blank';
+    for (const [name, value] of [['_token', token], ['totp_code', totpCode]]) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+    }
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
+}
+
+function accessSellerPanel() {
+    if (usePage().props.auth?.user?.totp_enabled) {
+        accessStepUpOpen.value = true;
+        return;
+    }
+    openSellerPanel();
+}
+
+function onAccessStepUpConfirm(payload) {
+    accessStepUpOpen.value = false;
+    openSellerPanel(payload?.totp_code || '');
+}
 
 const page = usePage();
 
@@ -286,6 +321,15 @@ function formatFeePreview(percent, fixed) {
                 </p>
             </div>
             <div class="flex flex-wrap gap-2">
+                <button
+                    type="button"
+                    class="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+                    title="Abre o painel deste vendedor em outra aba, sem a senha dele. Somente leitura, por 30 minutos."
+                    @click="accessSellerPanel"
+                >
+                    <LogIn class="h-4 w-4" />
+                    Acessar painel do vendedor
+                </button>
                 <Link
                     :href="`/plataforma/usuarios/${merchant.id}/edit`"
                     class="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
@@ -1040,5 +1084,14 @@ function formatFeePreview(percent, fixed) {
             </div>
         </section>
         </template>
+        <PlatformStepUpModal
+            :open="accessStepUpOpen"
+            :loading="false"
+            title="Acessar painel do vendedor"
+            description="Informe o código 2FA do seu perfil de operador. O painel abre em outra aba, somente leitura."
+            confirm-label="Acessar"
+            @close="accessStepUpOpen = false"
+            @confirm="onAccessStepUpConfirm"
+        />
     </div>
 </template>
