@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import LayoutPlatform from '@/Layouts/LayoutPlatform.vue';
 import Button from '@/components/ui/Button.vue';
-import { BellRing, Clock, ImagePlus, Loader2, RefreshCw, Send, Smartphone, Trash2, X } from 'lucide-vue-next';
+import { Bell, Clock, ImagePlus, Loader2, RefreshCw, Send, Smartphone, Trash2, X } from 'lucide-vue-next';
 
 defineOptions({ layout: LayoutPlatform });
 
@@ -608,7 +608,7 @@ onBeforeUnmount(() => {
                     </Button>
                     <Button type="button" class="inline-flex gap-2" :disabled="sending || !canSubmit || !push_ready" @click="submit">
                         <Loader2 v-if="sending" class="h-4 w-4 animate-spin" />
-                        <BellRing v-else class="h-4 w-4" />
+                        <Bell v-else class="h-4 w-4" />
                         {{ form.send_mode === 'scheduled' ? 'Agendar aviso' : 'Enviar aviso' }}
                     </Button>
                 </div>
