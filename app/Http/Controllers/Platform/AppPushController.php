@@ -251,7 +251,8 @@ class AppPushController extends Controller
 
     public function test(Request $request, PanelPushService $panelPushService): JsonResponse
     {
-        if (! PanelPushSettings::isPushEnabled()) {
+        // O teste vale também só com o app das lojas configurado (sem push no navegador).
+        if (! PanelPushSettings::isPushEnabled() && ! NativeAppPushSettings::isConfigured()) {
             return response()->json(['ok' => false, 'message' => 'Configure o provedor de push antes de testar.'], 422);
         }
 
@@ -330,7 +331,8 @@ class AppPushController extends Controller
 
     public function sendBroadcast(Request $request, PanelPushCampaignService $campaigns): JsonResponse
     {
-        if (! PanelPushSettings::isPushEnabled()) {
+        // Campanhas chegam no navegador (PWA) e no app das lojas: basta um dos dois estar configurado.
+        if (! PanelPushSettings::isPushEnabled() && ! NativeAppPushSettings::isConfigured()) {
             return response()->json([
                 'ok' => false,
                 'message' => 'Push não configurado. Configure em App → Notificações push.',
