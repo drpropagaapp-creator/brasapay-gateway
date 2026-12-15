@@ -81,6 +81,31 @@ class AffiliateManagementController extends Controller
             });
         }
 
+        // Contagem por situação para os cartões do topo (sem os filtros de situação/produto/busca).
+        // Qualquer erro aqui só esconde os cartões; a lista abre normal.
+        $statusCounts = null;
+        try {
+            $countRows = ProductAffiliateEnrollment::query()
+                ->whereHas('product', function ($q) use ($tenantId, $allowedProductIds) {
+                    $q->where('tenant_id', $tenantId);
+                    if (is_array($allowedProductIds)) {
+                        $q->whereIn('id', $allowedProductIds);
+                    }
+                })
+                ->selectRaw('status, COUNT(*) as qty')
+                ->groupBy('status')
+                ->pluck('qty', 'status');
+            $statusCounts = [
+                'pending' => (int) ($countRows[ProductAffiliateEnrollment::STATUS_PENDING] ?? 0),
+                'approved' => (int) ($countRows[ProductAffiliateEnrollment::STATUS_APPROVED] ?? 0),
+                'blocked' => (int) ($countRows[ProductAffiliateEnrollment::STATUS_REJECTED] ?? 0) + (int) ($countRows[ProductAffiliateEnrollment::STATUS_REVOKED] ?? 0),
+                'all' => (int) $countRows->sum(),
+            ];
+        } catch (\Throwable $e) {
+            report($e);
+            $statusCounts = null;
+        }
+
         $paginator = $query->paginate(20)->withQueryString();
 
         $storage = app(StorageService::class);
@@ -124,6 +149,7 @@ class AffiliateManagementController extends Controller
                 'q' => $q !== '' ? $q : null,
             ],
             'products_filter' => $productsForFilter,
+            'status_counts' => $statusCounts,
         ]);
     }
 
