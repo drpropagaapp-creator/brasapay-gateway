@@ -185,9 +185,8 @@ class VersellMedService
 
         $responsibleParty = $this->policy->responsiblePartyForOrder($order);
         $status = $this->mapOpenStatus($infraction['status']);
-        // Se já está DEFENDED localmente, não rebaixar para open.
-        if ($existing !== null && $existing->status === MedDispute::STATUS_DEFENSE_SUBMITTED) {
-            $status = MedDispute::STATUS_DEFENSE_SUBMITTED;
+        if ($existing !== null) {
+            $status = $existing->keepDefenseStatus($status);
         }
 
         $created = $existing === null;
@@ -209,13 +208,13 @@ class VersellMedService
                 'reason' => $infraction['reason'],
                 'reason_code' => 'MED',
                 'opened_at' => $existing?->opened_at ?? now(),
-                'metadata' => [
+                'metadata' => MedDispute::withSellerDefense($existing, [
                     'provider' => 'versell',
                     'versell_infraction_id' => $infraction['id'],
                     'versell_status' => $infraction['status'],
                     'versell_deadline' => $infraction['deadline'],
                     'webhook' => $infraction['raw'],
-                ],
+                ]),
             ]
         );
 

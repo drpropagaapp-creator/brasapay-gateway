@@ -11,6 +11,7 @@ use App\Services\CajuPay\CajuPayMedService;
 use App\Services\Med\MedDefenseDossierService;
 use App\Services\Med\MedPolicyService;
 use App\Services\Med\MedResolutionService;
+use App\Services\Med\MedSellerDefenseService;
 use App\Services\Bspay\BspayMedService;
 use App\Services\PushinPay\PushinPayMedService;
 use App\Services\Versell\VersellMedService;
@@ -34,6 +35,7 @@ class MedDisputesController extends Controller
         protected WooviMedService $wooviMedService,
         protected MedResolutionService $resolutionService,
         protected MedDefenseDossierService $dossierService,
+        protected MedSellerDefenseService $sellerDefense,
         protected MedPolicyService $policy,
     ) {}
 
@@ -56,7 +58,7 @@ class MedDisputesController extends Controller
         if ($status === 'open') {
             $q->open();
         } elseif ($status === 'resolved') {
-            $q->whereNotIn('status', [MedDispute::STATUS_OPEN, MedDispute::STATUS_DEFENSE_SUBMITTED]);
+            $q->whereNotIn('status', MedDispute::openStatuses());
         }
 
         if ($tenantId !== null && $tenantId !== '') {
@@ -143,22 +145,29 @@ class MedDisputesController extends Controller
             'attachments.*' => ['file', 'max:8192', 'mimes:pdf,jpg,jpeg,png,webp'],
         ]);
 
+        $uploaded = $request->file('attachments', []) ?? [];
+        $acceptsFiles = $this->defensePanel($dispute) === null
+            && ! PushinPayMedService::isPushinPayDispute($dispute);
+        $forwardFiles = $acceptsFiles
+            ? $this->sellerDefense->filesForAcquirer($dispute, $uploaded)
+            : $uploaded;
+
         try {
             if (VersellMedService::isVersellDispute($dispute)) {
                 $this->versellMedService->submitDefense(
                     $dispute,
                     $validated['text'],
-                    $request->file('attachments', []) ?? []
+                    $forwardFiles
                 );
             } elseif (BspayMedService::isBspayDispute($dispute)) {
                 $this->bspayMedService->submitDefense(
                     $dispute,
                     $validated['text'],
-                    $request->file('attachments', []) ?? []
+                    $forwardFiles
                 );
             } elseif (PushinPayMedService::isPushinPayDispute($dispute)) {
-                if (($request->file('attachments', []) ?? []) !== []) {
-                    return back()->with('error', 'A PushinPay recebe o texto da defesa por aqui. Envie os arquivos de prova no painel da PushinPay.');
+                if ($uploaded !== []) {
+                    return back()->with('error', 'A PushinPay recebe o texto da defesa por aqui. Baixe os anexos do infoprodutor e envie os arquivos no painel da PushinPay.');
                 }
                 $this->pushinPayMedService->submitDefense($dispute, $validated['text']);
             } elseif (XflowMedService::isXflowDispute($dispute)) {
@@ -173,7 +182,7 @@ class MedDisputesController extends Controller
                 $this->medService->submitDefense(
                     $dispute,
                     $validated['text'],
-                    $request->file('attachments', []) ?? []
+                    $forwardFiles
                 );
             }
         } catch (\Throwable $e) {
@@ -182,7 +191,20 @@ class MedDisputesController extends Controller
             return back()->with('error', $e->getMessage() ?: 'Não foi possível enviar a defesa.');
         }
 
-        return back()->with('success', 'Defesa enviada ao gateway.');
+        $dispute->loadMissing('order');
+        $acquirer = $this->acquirerLabel($dispute->order) ?? 'adquirente';
+
+        return back()->with('success', 'Defesa enviada à '.$acquirer.'.');
+    }
+
+    public function downloadAttachment(MedDispute $dispute, int $index): BinaryFileResponse|RedirectResponse
+    {
+        $path = $this->sellerDefense->absolutePath($dispute, $index);
+        if ($path === null) {
+            return back()->with('error', 'Anexo indisponível.');
+        }
+
+        return response()->download($path, $this->sellerDefense->downloadName($dispute, $index));
     }
 
     public function resolve(Request $request, MedDispute $dispute): RedirectResponse
@@ -230,6 +252,7 @@ class MedDisputesController extends Controller
             'reason' => $dispute->reason,
             'reason_code' => $dispute->reason_code,
             'defense_text' => $dispute->defense_text,
+            'seller_defense' => $this->sellerDefense->publicPayload($dispute),
             'defended_at' => $dispute->defended_at?->toIso8601String(),
             'opened_at' => $dispute->opened_at?->toIso8601String(),
             'resolved_at' => $dispute->resolved_at?->toIso8601String(),
@@ -296,6 +319,9 @@ class MedDisputesController extends Controller
         }
         if (XflowMedService::isXflowDispute($dispute)) {
             return 'xflow';
+        }
+        if (PushinPayMedService::isPushinPayDispute($dispute)) {
+            return 'pushinpay';
         }
 
         return null;

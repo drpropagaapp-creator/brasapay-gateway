@@ -4,13 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\LogsSellerActivity;
 use App\Models\MedDispute;
-use App\Services\Bspay\BspayMedService;
 use App\Services\CajuPay\CajuPayMedService;
-use App\Services\PushinPay\PushinPayMedService;
 use App\Services\Med\MedDefenseDossierService;
 use App\Services\Med\MedPolicyService;
+use App\Services\Med\MedSellerDefenseService;
 use App\Services\SellerActivityLogService;
-use App\Services\Versell\VersellMedService;
 use App\Services\Woovi\WooviMedService;
 use App\Services\Xflow\XflowMedService;
 use Illuminate\Http\RedirectResponse;
@@ -25,12 +23,8 @@ class SellerMedDisputesController extends Controller
 
     public function __construct(
         protected CajuPayMedService $medService,
-        protected VersellMedService $versellMedService,
-        protected BspayMedService $bspayMedService,
-        protected PushinPayMedService $pushinPayMedService,
-        protected XflowMedService $xflowMedService,
-        protected WooviMedService $wooviMedService,
         protected MedDefenseDossierService $dossierService,
+        protected MedSellerDefenseService $sellerDefense,
         protected MedPolicyService $policy,
     ) {}
 
@@ -69,8 +63,8 @@ class SellerMedDisputesController extends Controller
             abort(403);
         }
 
-        if ($dispute->isPlatformManaged()) {
-            return back()->with('error', 'A plataforma conduz a defesa desta disputa. Acompanhe o resultado por aqui.');
+        if (! $this->policy->sellerFollowsDispute($dispute)) {
+            abort(404);
         }
 
         $validated = $request->validate([
@@ -80,48 +74,11 @@ class SellerMedDisputesController extends Controller
         ]);
 
         try {
-            if (VersellMedService::isVersellDispute($dispute)) {
-                $this->versellMedService->submitDefense(
-                    $dispute,
-                    $validated['text'],
-                    $request->file('attachments', []) ?? []
-                );
-            } elseif (BspayMedService::isBspayDispute($dispute)) {
-                $this->bspayMedService->submitDefense(
-                    $dispute,
-                    $validated['text'],
-                    $request->file('attachments', []) ?? []
-                );
-            } elseif (PushinPayMedService::isPushinPayDispute($dispute)) {
-                if (($request->file('attachments', []) ?? []) !== []) {
-                    return back()->with('error', 'A PushinPay recebe o texto da defesa por aqui. Envie os arquivos de prova no painel da PushinPay.');
-                }
-                $this->pushinPayMedService->submitDefense($dispute, $validated['text']);
-            } elseif (XflowMedService::isXflowDispute($dispute)) {
-                $this->xflowMedService->submitDefense($dispute, $validated['text']);
-                $this->logSellerActivity(SellerActivityLogService::DISPUTE_DEFENSE_SUBMITTED, $dispute, [
-                    'order_id' => $dispute->order_id,
-                    'dispute_id' => $dispute->id,
-                ]);
-
-                return redirect()->route('disputas.show', $dispute)
-                    ->with('success', 'Defesa registrada. Envie também no painel da Xflow (Disputas), dentro do prazo — a API não recebe a contestação.');
-            } elseif (WooviMedService::isWooviDispute($dispute)) {
-                $this->wooviMedService->submitDefense($dispute, $validated['text']);
-                $this->logSellerActivity(SellerActivityLogService::DISPUTE_DEFENSE_SUBMITTED, $dispute, [
-                    'order_id' => $dispute->order_id,
-                    'dispute_id' => $dispute->id,
-                ]);
-
-                return redirect()->route('disputas.show', $dispute)
-                    ->with('success', 'Defesa registrada. Envie as evidências no painel da Woovi, dentro do prazo.');
-            } else {
-                $this->medService->submitDefense(
-                    $dispute,
-                    $validated['text'],
-                    $request->file('attachments', []) ?? []
-                );
-            }
+            $this->sellerDefense->receive(
+                $dispute,
+                $validated['text'],
+                $request->file('attachments', []) ?? []
+            );
         } catch (\Throwable $e) {
             report($e);
 
@@ -134,7 +91,22 @@ class SellerMedDisputesController extends Controller
         ]);
 
         return redirect()->route('disputas.show', $dispute)
-            ->with('success', 'Defesa enviada ao gateway.');
+            ->with('success', 'Defesa enviada para a '.$this->platformName().'. A plataforma protocola na adquirente.');
+    }
+
+    public function downloadAttachment(Request $request, MedDispute $dispute, int $index): BinaryFileResponse|RedirectResponse
+    {
+        $tenantId = (int) $request->user()->tenant_id;
+        if ((int) $dispute->tenant_id !== $tenantId || ! $this->policy->sellerFollowsDispute($dispute)) {
+            abort(403);
+        }
+
+        $path = $this->sellerDefense->absolutePath($dispute, $index);
+        if ($path === null) {
+            return back()->with('error', 'Anexo indisponível.');
+        }
+
+        return response()->download($path, $this->sellerDefense->downloadName($dispute, $index));
     }
 
     public function generateDossier(Request $request, MedDispute $dispute): RedirectResponse
@@ -212,6 +184,9 @@ class SellerMedDisputesController extends Controller
             'opened_at' => $dispute->opened_at?->toIso8601String(),
             'resolved_at' => $dispute->resolved_at?->toIso8601String(),
             'is_open' => $dispute->isOpen(),
+            'can_submit_defense' => in_array($dispute->status, [MedDispute::STATUS_OPEN, MedDispute::STATUS_DEFENSE_RECEIVED], true),
+            'platform_name' => $this->platformName(),
+            'seller_defense' => $this->sellerDefense->publicPayload($dispute),
             'managed_by_platform' => $dispute->isPlatformManaged(),
             'balance_held' => $dispute->isOpen() && $this->policy->shouldHoldTenantBalance($dispute),
             'origin_label' => $order !== null && $this->policy->isApiPixRestOrder($order) ? 'API PIX' : 'Infoproduto',
@@ -234,6 +209,13 @@ class SellerMedDisputesController extends Controller
         }
 
         return $data;
+    }
+
+    private function platformName(): string
+    {
+        $name = trim((string) config('getfy.app_name', 'Stacker'));
+
+        return $name !== '' ? $name : 'Stacker';
     }
 
     private function defensePanel(MedDispute $dispute): ?string

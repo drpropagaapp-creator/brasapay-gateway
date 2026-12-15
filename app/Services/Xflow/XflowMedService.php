@@ -95,10 +95,7 @@ class XflowMedService
         }
 
         $responsibleParty = $this->policy->responsiblePartyForOrder($order);
-        $status = MedDispute::STATUS_OPEN;
-        if ($existing !== null && $existing->status === MedDispute::STATUS_DEFENSE_SUBMITTED) {
-            $status = MedDispute::STATUS_DEFENSE_SUBMITTED;
-        }
+        $status = $existing?->keepDefenseStatus(MedDispute::STATUS_OPEN) ?? MedDispute::STATUS_OPEN;
 
         $created = $existing === null;
         $type = strtoupper(trim((string) ($data['reason_code'] ?? $data['type'] ?? 'MED')));
@@ -121,13 +118,13 @@ class XflowMedService
                 'reason' => $reason !== '' ? $reason : null,
                 'reason_code' => $type !== '' ? $type : 'MED',
                 'opened_at' => $existing?->opened_at ?? now(),
-                'metadata' => [
+                'metadata' => MedDispute::withSellerDefense($existing, [
                     'provider' => 'xflow',
                     'xflow_dispute_id' => $disputeId,
                     'xflow_status' => (string) ($data['status'] ?? 'opened'),
                     'xflow_deadline_at' => $data['deadline_at'] ?? $data['deadlineAt'] ?? null,
                     'webhook' => $raw !== [] ? $raw : $data,
-                ],
+                ]),
             ]
         );
 

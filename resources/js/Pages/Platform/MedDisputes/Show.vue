@@ -12,7 +12,7 @@ const props = defineProps({
 const page = usePage();
 
 const defenseForm = useForm({
-    text: '',
+    text: props.dispute.seller_defense?.text || props.dispute.defense_text || '',
     attachments: [],
 });
 
@@ -38,6 +38,18 @@ function submitDefense() {
 
 function generateDossier() {
     router.post(`/plataforma/disputas/${props.dispute.id}/gerar-dossie`, {}, { preserveScroll: true });
+}
+
+function statusLabel(status) {
+    const map = {
+        open: 'Aberta',
+        defense_received: 'Defesa recebida',
+        defense_submitted: 'Defesa enviada',
+        resolved_won: 'Ganha',
+        resolved_lost: 'Perdida',
+        cancelled: 'Cancelada',
+    };
+    return map[status] ?? status;
 }
 
 function submitResolve() {
@@ -77,12 +89,26 @@ function submitResolve() {
                     — {{ dispute.order?.status }}
                 </div>
                 <div><span class="text-zinc-500">Valor:</span> {{ formatBRL(dispute.amount_cents) }}</div>
-                <div><span class="text-zinc-500">Status disputa:</span> {{ dispute.status }}</div>
+                <div><span class="text-zinc-500">Status disputa:</span> {{ statusLabel(dispute.status) }}</div>
                 <div v-if="dispute.reason"><span class="text-zinc-500">Motivo:</span> {{ dispute.reason }}</div>
                 <div v-if="dispute.outcome"><span class="text-zinc-500">Resultado:</span> {{ dispute.outcome }}</div>
                 <div v-if="dispute.cajupay_dispute_id" class="break-all font-mono text-xs text-zinc-500">{{ dispute.cajupay_dispute_id }}</div>
             </dl>
-            <p v-if="dispute.defense_text" class="mt-4 rounded-lg bg-zinc-50 p-3 text-sm dark:bg-zinc-800">
+            <div v-if="dispute.seller_defense" class="mt-4 rounded-lg bg-zinc-50 p-3 text-sm dark:bg-zinc-800">
+                <p class="font-medium text-zinc-900 dark:text-white">Defesa do infoprodutor</p>
+                <p class="mt-2 whitespace-pre-wrap">{{ dispute.seller_defense.text }}</p>
+                <ul v-if="dispute.seller_defense.attachments?.length" class="mt-2 space-y-1">
+                    <li v-for="file in dispute.seller_defense.attachments" :key="file.index">
+                        <a
+                            :href="`/plataforma/disputas/${dispute.id}/anexos/${file.index}`"
+                            class="text-[var(--color-primary)] hover:underline"
+                        >
+                            {{ file.name }}
+                        </a>
+                    </li>
+                </ul>
+            </div>
+            <p v-else-if="dispute.defense_text" class="mt-4 rounded-lg bg-zinc-50 p-3 text-sm dark:bg-zinc-800">
                 <strong>Defesa:</strong> {{ dispute.defense_text }}
             </p>
 
@@ -103,19 +129,27 @@ function submitResolve() {
             class="space-y-4 rounded-2xl border border-orange-200 bg-orange-50/50 p-6 dark:border-orange-900/50 dark:bg-orange-950/20"
             @submit.prevent="submitDefense"
         >
-            <h2 class="font-medium">{{ dispute.defense_panel === 'woovi' ? 'Registrar defesa (Woovi)' : dispute.defense_panel === 'xflow' ? 'Registrar defesa (Xflow)' : 'Enviar defesa ao gateway' }}</h2>
+            <h2 class="font-medium">Enviar defesa à {{ dispute.acquirer_name || 'adquirente' }}</h2>
             <p
                 v-if="dispute.defense_panel === 'woovi'"
                 class="text-sm text-orange-900 dark:text-orange-200"
             >
-                Registre o texto aqui e envie as evidências no painel da Woovi, dentro do prazo. Use o dossiê PDF como anexo.
+                A Woovi não recebe os arquivos por API. Use o texto do infoprodutor, baixe os anexos e o dossiê e protocole no painel da Woovi.
             </p>
             <p
                 v-else-if="dispute.defense_panel === 'xflow'"
                 class="text-sm text-orange-900 dark:text-orange-200"
             >
-                A Xflow não recebe defesa por API. Registre o texto aqui e envie a contestação no painel da Xflow
-                (Disputas), dentro do prazo. Use o dossiê PDF como anexo.
+                A Xflow não recebe a defesa por API. Use o texto do infoprodutor, baixe os anexos e o dossiê e protocole no painel da Xflow.
+            </p>
+            <p
+                v-else-if="dispute.defense_panel === 'pushinpay'"
+                class="text-sm text-orange-900 dark:text-orange-200"
+            >
+                A PushinPay recebe o texto por aqui. Baixe os anexos do infoprodutor e envie os arquivos no painel da PushinPay.
+            </p>
+            <p v-else class="text-sm text-zinc-600 dark:text-zinc-400">
+                O texto abaixo, os anexos do infoprodutor e o dossiê seguem juntos neste envio.
             </p>
             <textarea
                 v-model="defenseForm.text"
@@ -125,7 +159,7 @@ function submitResolve() {
                 placeholder="Texto da defesa..."
             />
             <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" class="text-sm" @change="onFiles" />
-            <Button type="submit" :disabled="defenseForm.processing">Enviar defesa</Button>
+            <Button type="submit" :disabled="defenseForm.processing">Enviar à adquirente</Button>
         </form>
 
         <form
