@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Checkout\CheckoutAbandonmentMetrics;
+use App\Services\Med\SellerInfractionReportService;
 use App\Services\SellerIntegrationVisibility;
 use App\Support\SqlDialect;
 use Carbon\Carbon;
@@ -320,5 +321,54 @@ class RelatoriosController extends Controller
             'data' => $r->data,
             'total' => (float) $r->total,
         ])->values()->all();
+    }
+
+    public function infracoes(Request $request, SellerInfractionReportService $report): Response
+    {
+        $tenantId = auth()->user()?->tenant_id;
+        abort_if($tenantId === null, 403);
+
+        return Inertia::render('Relatorios/Infracoes', $report->payload((int) $tenantId, $request));
+    }
+
+    public function exportInfracoes(Request $request, SellerInfractionReportService $report): StreamedResponse
+    {
+        $tenantId = auth()->user()?->tenant_id;
+        abort_if($tenantId === null, 403);
+
+        $payload = $report->payload((int) $tenantId, $request);
+        $filename = 'infracoes_'.$payload['year'].'.csv';
+
+        return response()->streamDownload(function () use ($payload) {
+            $out = fopen('php://output', 'w');
+            fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
+            fputcsv($out, [
+                'Mês',
+                'Total pago',
+                'Total cancelado',
+                'MEDs recebidos',
+                'Ganhos',
+                'Perdidos',
+                'Pendentes',
+                'Canceladas',
+                'Transações processadas',
+                'Percentual MED',
+            ], ';');
+            foreach ($payload['months'] as $month) {
+                fputcsv($out, [
+                    $month['label'],
+                    $month['pago'],
+                    $month['cancelado'],
+                    $month['recebidos'],
+                    $month['ganhos'],
+                    $month['perdidos'],
+                    $month['pendentes'],
+                    $month['canceladas'],
+                    $month['processadas'],
+                    number_format((float) $month['percentual'], 2, ',', ''),
+                ], ';');
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 }
