@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Setting;
+use App\Models\User;
 
 /**
  * Quando o KYC trava a operação do infoprodutor.
@@ -27,6 +28,39 @@ final class KycEnforcement
     public static function requiresKycBeforeSelling(): bool
     {
         return self::mode() !== self::WITHDRAWAL;
+    }
+
+    /**
+     * No modo "KYC só no saque", a conta começa a vender sozinha, sem o admin aprovar:
+     * basta o e-mail confirmado (quando a confirmação está ligada). O saque segue
+     * travado até a verificação de identidade (Didit) ser aprovada.
+     */
+    public static function grantSelfServiceBasicApproval(User $user): bool
+    {
+        if (self::requiresKycBeforeSelling()) {
+            return false;
+        }
+
+        $subject = $user->kycSubjectUser();
+        if ($subject === null || $subject->role !== User::ROLE_INFOPRODUTOR) {
+            return false;
+        }
+        if (! in_array((string) ($subject->account_status ?? ''), ['', 'pending'], true)) {
+            return false;
+        }
+        if ((string) ($subject->kyc_status ?? '') === User::KYC_BLOCKED) {
+            return false;
+        }
+        if (RegistrationEmailVerificationSettings::isEnabled() && $subject->email_verified_at === null) {
+            return false;
+        }
+
+        $subject->forceFill(['account_status' => 'approved'])->save();
+        if ($subject->id === $user->id) {
+            $user->account_status = 'approved';
+        }
+
+        return true;
     }
 
     /**
