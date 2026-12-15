@@ -4,7 +4,7 @@ import { Link, router } from '@inertiajs/vue3';
 import { buildWhatsAppUrl, formatCustomerPhone } from '@/lib/whatsappUrl';
 import LayoutInfoprodutor from '@/Layouts/LayoutInfoprodutor.vue';
 import {
-    Contact, Search, LayoutGrid, Columns3, X, Copy, MessageCircle, ArrowUpRight, Users, Wallet, Repeat, Gem, UserCheck, Plus,
+    Search, LayoutGrid, Columns3, X, Copy, MessageCircle, ArrowUpRight, Users, Wallet, Repeat, Gem, UserCheck, Plus,
 } from 'lucide-vue-next';
 
 defineOptions({ layout: LayoutInfoprodutor });
@@ -136,14 +136,14 @@ onBeforeUnmount(() => {
 <template>
     <div class="space-y-6">
         <!-- Cabeçalho -->
-        <div class="flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="flex items-center gap-2 text-2xl font-semibold tracking-tight text-[var(--text-primary)]"><Contact class="h-6 w-6" /> Clientes</h1>
-                <p class="mt-1 max-w-xl text-sm text-[var(--text-secondary)]">Quem comprou ou tentou comprar seus produtos, em que ponto da jornada está e quanto já pagou.</p>
+        <div class="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6 dark:border-zinc-700 dark:bg-zinc-900/60">
+            <div class="min-w-0">
+                <h1 class="text-lg font-semibold text-zinc-900 sm:text-xl dark:text-white">Clientes</h1>
+                <p class="mt-1 hidden max-w-xl text-sm text-zinc-600 sm:block dark:text-zinc-400">Quem comprou ou tentou comprar seus produtos, em que ponto da jornada está e quanto já pagou.</p>
             </div>
-            <div class="inline-flex rounded-full border border-[var(--border-strong)] bg-[var(--glass-bg)] p-1" role="tablist" aria-label="Visualização">
+            <div class="inline-flex shrink-0 rounded-full border border-[var(--border-strong)] bg-[var(--glass-bg)] p-1" role="tablist" aria-label="Visualização">
                 <button v-for="v in [['lista', 'Lista', LayoutGrid], ['funil', 'Funil', Columns3]]" :key="v[0]" type="button" role="tab" :aria-selected="filters.view === v[0]"
-                    class="inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-[13px] transition"
+                    class="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] transition sm:px-4"
                     :class="filters.view === v[0] ? 'bg-[var(--text-primary)] text-[var(--text-inverse)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
                     @click="go({ view: v[0], page: undefined })">
                     <component :is="v[2]" class="h-3.5 w-3.5" /> {{ v[1] }}
@@ -152,20 +152,20 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Indicadores -->
-        <section class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <section class="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
             <div v-for="k in [
                 ['Contatos', num(summary.contacts), 'pagaram ou geraram pagamento', Users],
                 ['Compradores', num(summary.buyers), `${num(summary.contacts - summary.buyers)} ainda sem compra paga`, UserCheck],
                 ['Receita confirmada', brl(summary.revenue), 'soma do que os clientes pagaram', Wallet],
                 ['Valor por cliente', brl(summary.avg_ltv), 'média paga por comprador', Gem],
                 ['Recompra', pct(summary.repeat_rate), 'compradores com 2+ compras', Repeat],
-            ]" :key="k[0]" class="pn-glass flex flex-col gap-3 p-5">
+            ]" :key="k[0]" class="pn-glass flex flex-col gap-1.5 p-3.5 last:col-span-2 sm:gap-3 sm:p-5 md:last:col-span-1">
                 <div class="flex items-center justify-between text-[13px] text-[var(--text-secondary)]">
                     {{ k[0] }}
-                    <span class="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-strong)]"><component :is="k[3]" class="h-4 w-4" /></span>
+                    <span class="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-strong)] sm:h-8 sm:w-8"><component :is="k[3]" class="h-4 w-4" /></span>
                 </div>
-                <p class="text-2xl font-medium tabular-nums tracking-tight text-[var(--text-primary)]">{{ k[1] }}</p>
-                <p class="text-xs text-[var(--text-tertiary)]">{{ k[2] }}</p>
+                <p class="text-xl font-medium tabular-nums tracking-tight text-[var(--text-primary)] sm:text-2xl">{{ k[1] }}</p>
+                <p class="hidden text-xs text-[var(--text-tertiary)] sm:block">{{ k[2] }}</p>
             </div>
         </section>
 
@@ -232,9 +232,51 @@ onBeforeUnmount(() => {
                 <p class="text-sm text-[var(--text-primary)]">Ninguém aqui ainda.</p>
                 <p class="text-xs text-[var(--text-tertiary)]">Troque o estágio ou o filtro acima para ver outros clientes.</p>
             </div>
-            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <!-- Computador: tabela -->
+            <div v-if="contacts.data.length" class="hidden overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm lg:block dark:border-zinc-700 dark:bg-zinc-900/60" data-testid="crm-table">
+                <table class="w-full text-left text-sm">
+                    <thead class="border-b border-zinc-100 text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:border-zinc-700/70 dark:text-zinc-400">
+                        <tr>
+                            <th class="px-4 py-3">Cliente</th>
+                            <th class="px-4 py-3">Estágio</th>
+                            <th class="px-4 py-3 text-right">Compras pagas</th>
+                            <th class="px-4 py-3 text-right">Total pago</th>
+                            <th class="px-4 py-3">Última compra</th>
+                            <th class="px-4 py-3">Histórico</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-zinc-100 dark:divide-zinc-700/70">
+                        <tr v-for="c in contacts.data" :key="`t-${c.email}`" class="cursor-pointer transition hover:bg-zinc-50 dark:hover:bg-zinc-800/40" tabindex="0" @click="show(c)" @keydown.enter.prevent="show(c)">
+                            <td class="px-4 py-3">
+                                <div class="flex items-center gap-3">
+                                    <span class="pn-avatar pn-avatar--sm shrink-0" :class="c.placeholder ? '!bg-[var(--ink-100)] !text-[var(--ink-600)]' : ''">{{ initials(c) }}</span>
+                                    <div class="min-w-0">
+                                        <p class="max-w-[260px] truncate font-medium text-zinc-900 dark:text-white">{{ title(c) }}</p>
+                                        <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">{{ c.placeholder || (c.phone ? formatCustomerPhone(c.phone) : 'sem telefone') }}</p>
+                                    </div>
+                                    <span v-for="tg in c.tags.slice(0, 2)" :key="tg" class="rounded-full border border-[var(--border-strong)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">{{ tg }}</span>
+                                </div>
+                            </td>
+                            <td class="px-4 py-3"><span class="rounded-full px-2.5 py-0.5 text-[11px] font-medium" :class="STAGE_STYLE[c.stage]?.chip">{{ stages[c.stage] || 'Lead' }}</span></td>
+                            <td class="px-4 py-3 text-right tabular-nums text-zinc-700 dark:text-zinc-200">{{ c.paid_orders }}</td>
+                            <td class="px-4 py-3 text-right font-semibold tabular-nums text-zinc-900 dark:text-white">{{ brl(c.total_paid) }}</td>
+                            <td class="px-4 py-3 text-xs text-zinc-500 dark:text-zinc-400">{{ ago(c.last_paid_at) }}</td>
+                            <td class="px-4 py-3">
+                                <div class="flex items-center gap-[4px]">
+                                    <span v-for="(o, i) in c.trail.slice(-10)" :key="i" class="h-2 w-2 rounded-full" :class="DOT[o.s] || DOT.failed" :title="`${STATUS[o.s] || o.s} · ${brl(o.v)} · ${o.d}`" />
+                                    <span v-if="c.pending_orders" class="ml-2 text-[11px] text-amber-700 dark:text-amber-300">{{ c.pending_orders }} pend.</span>
+                                    <span v-if="c.refunds" class="ml-2 text-[11px] text-red-600">{{ c.refunds }} reemb.</span>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Celular e tablet: cartões -->
+            <div class="grid gap-2 sm:grid-cols-2 sm:gap-3 lg:hidden">
                 <button v-for="c in contacts.data" :key="c.email" type="button"
-                    class="pn-glass group flex flex-col gap-4 p-5 text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                    class="pn-glass group flex flex-col gap-3 p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
                     @click="show(c)">
                     <div class="flex items-start gap-3">
                         <span class="pn-avatar pn-avatar--md shrink-0" :class="c.placeholder ? '!bg-[var(--ink-100)] !text-[var(--ink-600)]' : ''">{{ initials(c) }}</span>
