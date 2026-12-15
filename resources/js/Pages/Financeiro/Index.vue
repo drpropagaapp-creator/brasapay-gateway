@@ -14,6 +14,14 @@ import {
     Landmark,
     FileText,
     UserCircle,
+    CheckCircle2,
+    XCircle,
+    AlertTriangle,
+    CreditCard,
+    QrCode,
+    Receipt,
+    Percent,
+    HelpCircle,
 } from 'lucide-vue-next';
 import KycDocumentsForm from '@/components/kyc/KycDocumentsForm.vue';
 
@@ -85,7 +93,7 @@ function readTabFromUrl() {
     }
     const params = new URLSearchParams(window.location.search);
     const t = params.get('tab');
-    if (t === 'seus-dados' || t === 'dados' || t === 'extrato') {
+    if (t === 'seus-dados' || t === 'dados' || t === 'extrato' || t === 'taxas') {
         return t;
     }
     return 'extrato';
@@ -133,13 +141,8 @@ function closeKycModal() {
 }
 
 onMounted(() => {
+    // Sem janela automática: o aviso amarelo no topo leva para "Seus dados" quando faltam documentos.
     activeTab.value = readTabFromUrl();
-    if (needsKycDocuments.value) {
-        showKycModal.value = true;
-        if (activeTab.value !== 'seus-dados') {
-            setFinanceTab('seus-dados');
-        }
-    }
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('financeiro_open_withdraw') === '1') {
         sessionStorage.removeItem('financeiro_open_withdraw');
         if (hasPayoutPixRegistered.value && !kycFinanceLocked.value) {
@@ -644,6 +647,41 @@ const hasPayoutPixRegistered = computed(() => {
 
 const hasExtratoContent = computed(() => (props.withdrawals?.length || 0) > 0);
 
+/** Resumo dos saques por status (cartões acima da tabela). */
+const withdrawalSummary = computed(() => {
+    const base = {
+        paid: { label: 'Pagos', total: 0, count: 0, icon: CheckCircle2, tone: 'text-emerald-600 dark:text-emerald-400' },
+        pending: { label: 'Em andamento', total: 0, count: 0, icon: Clock, tone: 'text-amber-600 dark:text-amber-400' },
+        rejected: { label: 'Recusados', total: 0, count: 0, icon: XCircle, tone: 'text-red-600 dark:text-red-400' },
+    };
+    for (const w of props.withdrawals || []) {
+        const key = w.status === 'paid' ? 'paid' : w.status === 'rejected' ? 'rejected' : 'pending';
+        base[key].total += Number(w.net_amount ?? w.amount) || 0;
+        base[key].count += 1;
+    }
+    return base;
+});
+
+const withdrawalFilter = ref('all');
+const filteredWithdrawals = computed(() => {
+    const list = props.withdrawals || [];
+    if (withdrawalFilter.value === 'all') return list;
+    return list.filter((w) => {
+        const key = w.status === 'paid' ? 'paid' : w.status === 'rejected' ? 'rejected' : 'pending';
+        return key === withdrawalFilter.value;
+    });
+});
+
+/** Ícone e frase de cada forma de pagamento na aba Minhas taxas. */
+const feeMethodInfo = {
+    PIX: { icon: QrCode, hint: 'Pagamento instantâneo, cai na hora para o cliente.' },
+    'Open Finance': { icon: Landmark, hint: 'Pagamento direto pela conta do banco do cliente.' },
+    'Cartão': { icon: CreditCard, hint: 'Pagamentos no cartão de crédito, à vista ou parcelado.' },
+    'Apple Pay': { icon: CreditCard, hint: 'Cartão pela carteira da Apple.' },
+    'Google Pay': { icon: CreditCard, hint: 'Cartão pela carteira do Google.' },
+    Boleto: { icon: Receipt, hint: 'Só é cobrado quando o boleto é pago.' },
+};
+
 watch(
     () => [props.payout_pix_setup, props.payout_settings, props.caju_pix_owner_document_hint],
     () => {
@@ -726,19 +764,46 @@ const inputClass =
 
 <template>
     <div class="space-y-6">
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-                <h1 class="text-xl font-semibold text-zinc-900 dark:text-white">{{ t('sidebar.finance', 'Financeiro') }}</h1>
-                <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-                    {{ t('finance.subtitle', 'Saldos, extrato e dados para recebimento.') }}
+        <!-- Topo: título, explicação e botão principal -->
+        <div class="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6 dark:border-zinc-700 dark:bg-zinc-900/60">
+            <div class="min-w-0">
+                <h1 class="text-lg font-semibold text-zinc-900 sm:text-xl dark:text-white">{{ t('sidebar.finance', 'Financeiro') }}</h1>
+                <p class="mt-1 hidden text-sm text-zinc-600 sm:block dark:text-zinc-400">
+                    {{ t('finance.subtitle_v2', 'Seu saldo, seus saques, suas taxas e os dados para receber.') }}
                 </p>
             </div>
-            <div v-if="canRequestWithdrawal && !kycFinanceLocked" class="shrink-0">
+            <div v-if="canRequestWithdrawal" class="shrink-0">
                 <Button type="button" class="inline-flex items-center gap-2" @click="openWithdrawModal">
                     <ArrowDownCircle class="h-4 w-4" aria-hidden="true" />
-                    {{ t('finance.request_withdrawal', 'Solicitar saque') }}
+                    <span class="sm:hidden">{{ t('finance.withdraw_short', 'Sacar') }}</span>
+                    <span class="hidden sm:inline">{{ t('finance.request_withdrawal', 'Solicitar saque') }}</span>
                 </Button>
             </div>
+        </div>
+
+        <!-- Aviso de documentos, direto na tela -->
+        <div
+            v-if="canRequestWithdrawal && (kycFinanceLocked || needsKycDocuments)"
+            class="flex items-center justify-between gap-3 rounded-xl border border-amber-300/70 bg-amber-50 px-3 py-2.5 text-amber-950 sm:px-4 sm:py-3 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-50"
+            data-testid="finance-kyc-warning"
+        >
+            <p class="flex items-start gap-2 text-xs sm:text-sm">
+                <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span v-if="kyc_status === 'pending_review'">Seus documentos estão em análise. Assim que forem aprovados, os saques são liberados.</span>
+                <span v-else>
+                    <span class="sm:hidden">Envie seus documentos para liberar os saques.</span>
+                    <span class="hidden sm:inline">Você precisa enviar seus documentos para liberar os saques. É rápido: foto do documento e uma selfie.</span>
+                </span>
+            </p>
+            <button
+                v-if="kyc_status !== 'pending_review'"
+                type="button"
+                class="shrink-0 rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-950 dark:bg-amber-200 dark:text-amber-950"
+                @click="setFinanceTab('seus-dados')"
+            >
+                <span class="sm:hidden">Enviar</span>
+                <span class="hidden sm:inline">Enviar documentos</span>
+            </button>
         </div>
 
         <p
@@ -754,39 +819,37 @@ const inputClass =
             {{ page.props.flash.error }}
         </p>
 
-        <!-- Grelha de saldos -->
-        <section v-if="wallet" class="space-y-4">
-            <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <!-- Cartões de saldo -->
+        <section v-if="wallet" class="space-y-3">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
                 <div
                     class="relative overflow-hidden rounded-2xl border-2 border-[var(--color-primary)]/35 bg-white p-4 shadow-sm sm:p-5 dark:border-[var(--color-primary)]/40 dark:bg-zinc-900/80"
+                    data-testid="balance-available"
                 >
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--color-primary)]/10 text-[var(--color-primary)]">
-                            <Zap class="h-5 w-5" aria-hidden="true" />
-                        </div>
+                    <div class="flex items-center gap-2 text-zinc-500 dark:text-zinc-400">
+                        <Zap class="h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
+                        <p class="text-xs font-medium">{{ t('finance.available_balance', 'Saldo disponível') }}</p>
                     </div>
-                    <p class="mt-3 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ t('finance.available_balance', 'Saldo disponível') }}</p>
-                    <p class="mt-1 text-xl font-bold tabular-nums sm:text-2xl text-zinc-900 dark:text-white">{{ formatBRL(wallet.available_total) }}</p>
-                    <p class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">{{ t('finance.ready_for_withdrawal', 'Pronto para saque') }}</p>
+                    <p class="mt-2 text-2xl font-bold tabular-nums text-zinc-900 dark:text-white">{{ formatBRL(wallet.available_total) }}</p>
+                    <div class="mt-3 grid grid-cols-3 gap-2 text-[11px] tabular-nums text-zinc-500 sm:mt-2 sm:block sm:space-y-0.5 dark:text-zinc-400">
+                        <div class="sm:flex sm:justify-between sm:gap-2"><span class="block">PIX</span><span class="block font-medium text-zinc-700 sm:font-normal sm:text-inherit dark:text-zinc-200">{{ formatBRL(wallet.available_pix) }}</span></div>
+                        <div class="sm:flex sm:justify-between sm:gap-2"><span class="block">Cartão</span><span class="block font-medium text-zinc-700 sm:font-normal sm:text-inherit dark:text-zinc-200">{{ formatBRL(wallet.available_card) }}</span></div>
+                        <div class="sm:flex sm:justify-between sm:gap-2"><span class="block">Boleto</span><span class="block font-medium text-zinc-700 sm:font-normal sm:text-inherit dark:text-zinc-200">{{ formatBRL(wallet.available_boleto) }}</span></div>
+                    </div>
                 </div>
 
-                <div class="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5 dark:border-zinc-700 dark:bg-zinc-900/80">
-                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400">
-                        <Clock class="h-5 w-5" aria-hidden="true" />
+                <div class="hidden rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:block sm:p-5 dark:border-zinc-700 dark:bg-zinc-900/80">
+                    <div class="flex items-center gap-2 text-zinc-500 dark:text-zinc-400">
+                        <Clock class="h-4 w-4 text-amber-500" aria-hidden="true" />
+                        <p class="text-xs font-medium">{{ t('finance.pending_receive', 'A receber') }}</p>
                     </div>
-                    <p class="mt-3 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ t('finance.pending_receive', 'A receber') }}</p>
-                    <p class="mt-1 text-xl font-bold tabular-nums sm:text-2xl text-zinc-900 dark:text-white">{{ formatBRL(wallet.pending_total) }}</p>
-                    <p v-if="(Number(wallet.pending_total) || 0) > 0.0001" class="mt-1 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
-                        Vendas aprovadas aguardando o prazo de liberação da operadora de pagamento.
+                    <p class="mt-2 text-xl font-bold tabular-nums sm:text-2xl text-zinc-900 dark:text-white">{{ formatBRL(wallet.pending_total) }}</p>
+                    <p v-if="nextRelease" class="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        Próxima liberação: {{ formatPendingReleaseDate(nextRelease.date) }}
                     </p>
-                    <p
-                        v-if="!pendingReceiveByDate.length"
-                        class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400"
-                    >
-                        {{ t('finance.settling', 'Em liquidação') }}
-                    </p>
+                    <p v-else class="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">{{ t('finance.pending_receive_hint', 'Vendas esperando o prazo de liberação') }}</p>
                     <details
-                        v-else
+                        v-if="pendingReceiveByDate.length"
                         class="group mt-2 rounded-lg border border-amber-200/60 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/20"
                     >
                         <summary
@@ -817,117 +880,84 @@ const inputClass =
                     </details>
                 </div>
 
-                <div
-                    v-if="hasReservePending"
-                    class="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5 dark:border-zinc-700 dark:bg-zinc-900/80"
-                >
-                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/10 text-violet-700 dark:text-violet-300">
-                        <Shield class="h-5 w-5" aria-hidden="true" />
+                <div class="hidden rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:block sm:p-5 dark:border-zinc-700 dark:bg-zinc-900/80">
+                    <div class="flex items-center gap-2 text-zinc-500 dark:text-zinc-400">
+                        <Shield class="h-4 w-4 text-violet-500" aria-hidden="true" />
+                        <p class="text-xs font-medium">{{ t('finance.reserve', 'Em retenção') }}</p>
                     </div>
-                    <p class="mt-3 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Reserva financeira</p>
-                    <p class="mt-1 text-xl font-bold tabular-nums sm:text-2xl text-zinc-900 dark:text-white">
-                        {{ formatBRL(wallet.reserve_pending_total) }}
-                    </p>
-                    <p class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">Retida até liberar</p>
+                    <p class="mt-2 text-xl font-bold tabular-nums sm:text-2xl text-zinc-900 dark:text-white">{{ formatBRL(wallet.reserve_pending_total || 0) }}</p>
+                    <p class="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">{{ t('finance.reserve_hint', 'Guardado por segurança contra reembolsos') }}</p>
                 </div>
 
-                <div
-                    class="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5 dark:border-zinc-700 dark:bg-zinc-900/80 col-span-2 xl:col-span-1"
-                >
-                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                        <Wallet class="h-5 w-5" aria-hidden="true" />
+                <div class="hidden rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:block sm:p-5 dark:border-zinc-700 dark:bg-zinc-900/80">
+                    <div class="flex items-center gap-2 text-zinc-500 dark:text-zinc-400">
+                        <Wallet class="h-4 w-4 text-emerald-500" aria-hidden="true" />
+                        <p class="text-xs font-medium">{{ t('finance.withdrawn', 'Saques feitos') }}</p>
                     </div>
-                    <p class="mt-3 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ t('finance.by_method', 'Por método') }}</p>
-                    <p class="mt-1 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
-                        {{ t('finance.withdraw_by_method_hint', 'O saque é por método de venda (PIX, cartão ou boleto).') }}
+                    <p class="mt-2 text-xl font-bold tabular-nums sm:text-2xl text-zinc-900 dark:text-white">{{ formatBRL(withdrawalSummary.paid.total) }}</p>
+                    <p class="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {{ withdrawalSummary.paid.count }} {{ withdrawalSummary.paid.count === 1 ? 'saque pago' : 'saques pagos' }}
                     </p>
-                    <div class="mt-2 space-y-1.5 text-sm">
-                        <div class="flex justify-between gap-2 tabular-nums">
-                            <span class="text-zinc-500">PIX</span>
-                            <span class="font-medium text-zinc-900 dark:text-white">{{ formatBRL(wallet.available_pix) }}</span>
+                </div>
+
+                <!-- Celular: os outros saldos numa lista só -->
+                <div class="divide-y divide-zinc-100 rounded-2xl border border-zinc-200 bg-white px-4 shadow-sm sm:hidden dark:divide-zinc-700/70 dark:border-zinc-700 dark:bg-zinc-900/80">
+                    <div class="flex items-center gap-3 py-3">
+                        <Clock class="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">{{ t('finance.pending_receive', 'A receber') }}</p>
+                            <p v-if="nextRelease" class="text-[11px] text-zinc-500 dark:text-zinc-400">Próxima liberação: {{ formatPendingReleaseDate(nextRelease.date) }}</p>
                         </div>
-                        <div class="flex justify-between gap-2 tabular-nums">
-                            <span class="text-zinc-500">Cartão</span>
-                            <span class="font-medium text-zinc-900 dark:text-white">{{ formatBRL(wallet.available_card) }}</span>
+                        <p class="text-sm font-semibold tabular-nums text-zinc-900 dark:text-white">{{ formatBRL(wallet.pending_total) }}</p>
+                    </div>
+                    <div class="flex items-center gap-3 py-3">
+                        <Shield class="h-4 w-4 shrink-0 text-violet-500" aria-hidden="true" />
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">{{ t('finance.reserve', 'Em retenção') }}</p>
+                            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">{{ t('finance.reserve_hint', 'Guardado por segurança contra reembolsos') }}</p>
                         </div>
-                        <div class="flex justify-between gap-2 tabular-nums">
-                            <span class="text-zinc-500">Boleto</span>
-                            <span class="font-medium text-zinc-900 dark:text-white">{{ formatBRL(wallet.available_boleto) }}</span>
+                        <p class="text-sm font-semibold tabular-nums text-zinc-900 dark:text-white">{{ formatBRL(wallet.reserve_pending_total || 0) }}</p>
+                    </div>
+                    <div class="flex items-center gap-3 py-3">
+                        <Wallet class="h-4 w-4 shrink-0 text-emerald-500" aria-hidden="true" />
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">{{ t('finance.withdrawn', 'Saques feitos') }}</p>
+                            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">{{ withdrawalSummary.paid.count }} {{ withdrawalSummary.paid.count === 1 ? 'saque pago' : 'saques pagos' }}</p>
                         </div>
+                        <p class="text-sm font-semibold tabular-nums text-zinc-900 dark:text-white">{{ formatBRL(withdrawalSummary.paid.total) }}</p>
                     </div>
                 </div>
-            </div>
-
-            <div
-                v-if="(Number(wallet.pending_total) || 0) > 0.0001"
-                class="rounded-xl border border-amber-200/80 bg-amber-50/60 px-4 py-3 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-50"
-                data-testid="why-pending"
-            >
-                <p class="text-sm font-semibold">Por que parte do meu saldo ainda não está disponível para saque?</p>
-                <p class="mt-1 text-xs leading-relaxed">
-                    O <strong>Saldo disponível</strong> é o que já pode ser sacado. O valor <strong>A receber</strong> são vendas já aprovadas que
-                    ainda estão dentro do prazo de liberação. Esse prazo existe porque a operadora do cartão (adquirente) só repassa o dinheiro depois da
-                    compensação, e porque uma parte fica retida por segurança para cobrir reembolsos e contestações (chargeback).
-                    Quando a data chega, o valor passa sozinho para o Saldo disponível — você não precisa fazer nada.
-                </p>
-                <ul v-if="retentionLines.length" class="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed">
-                    <li v-for="line in retentionLines" :key="line">{{ line }}</li>
-                </ul>
-                <p v-if="nextRelease" class="mt-2 text-xs font-medium">
-                    Próxima liberação: {{ formatPendingReleaseDate(nextRelease.date) }} · {{ formatBRL(nextRelease.amount) }}
-                </p>
             </div>
 
             <details
-                v-if="settlementCards.length"
-                class="group rounded-xl border border-zinc-200/80 bg-zinc-50/50 px-4 py-3 dark:border-zinc-700/80 dark:bg-zinc-800/30"
+                v-if="(Number(wallet.pending_total) || 0) > 0.0001 || hasReservePending"
+                class="group rounded-xl border border-zinc-200/80 bg-white/60 px-4 py-3 dark:border-zinc-700/80 dark:bg-zinc-900/40"
+                data-testid="why-pending"
             >
-                <summary
-                    class="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-zinc-700 dark:text-zinc-300 [&::-webkit-details-marker]:hidden"
-                >
-                    {{ t('finance.my_fees_and_payout', 'Minhas taxas e prazo') }}
+                <summary class="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-zinc-700 dark:text-zinc-300 [&::-webkit-details-marker]:hidden">
+                    <HelpCircle class="h-4 w-4 text-zinc-400" aria-hidden="true" />
+                    Por que parte do meu saldo ainda não está disponível?
                     <span class="ml-auto text-xs font-normal text-zinc-500 group-open:hidden">{{ t('common.view', 'Ver') }}</span>
                     <span class="ml-auto hidden text-xs font-normal text-zinc-500 group-open:inline">{{ t('common.hide', 'Ocultar') }}</span>
                 </summary>
-                <p class="mt-3 border-t border-zinc-200/80 pt-3 text-xs text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-                    {{ t('finance.by_payment_method', 'Por método de pagamento') }}
+                <p class="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    O <strong>Saldo disponível</strong> é o que já pode ser sacado. O valor <strong>A receber</strong> são vendas já aprovadas que
+                    ainda estão dentro do prazo de liberação. Esse prazo existe porque a operadora do cartão só repassa o dinheiro depois da
+                    compensação, e uma parte fica <strong>em retenção</strong> por segurança para cobrir reembolsos e contestações (chargeback).
+                    Quando a data chega, o valor passa sozinho para o Saldo disponível. Você não precisa fazer nada.
                 </p>
-                <div class="mt-3 grid gap-3 md:grid-cols-3">
-                    <article
-                        v-for="card in settlementCards"
-                        :key="card.label"
-                        class="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/80"
-                    >
-                        <div class="flex items-center justify-between">
-                            <p class="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ card.label }}</p>
-                            <span
-                                class="rounded-full bg-gradient-to-r px-2.5 py-1 text-[10px] font-semibold"
-                                :class="card.accent"
-                            >
-                                {{ t('finance.fee', 'Taxa') }}
-                            </span>
-                        </div>
-                        <p class="mt-4 text-center text-3xl font-bold tabular-nums text-zinc-900 dark:text-white">
-                            {{ formatPercent(card.percent) }}
-                        </p>
-                        <p class="mt-2 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                            + {{ formatBRL(card.fixed) }} fixo
-                        </p>
-                        <div class="mt-4 border-t border-zinc-100 pt-3 text-center dark:border-zinc-700">
-                            <p class="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ t('finance.payout_deadline', 'Prazo de saque') }}</p>
-                            <p class="mt-1 text-sm font-medium text-zinc-800 dark:text-zinc-200">{{ card.payoutText }}</p>
-                        </div>
-                    </article>
-                </div>
+                <ul v-if="retentionLines.length" class="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    <li v-for="line in retentionLines" :key="line">{{ line }}</li>
+                </ul>
             </details>
         </section>
 
         <!-- Abas -->
         <div class="rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900/60">
-            <div class="flex overflow-x-auto border-b border-zinc-200 dark:border-zinc-700">
+            <div class="no-scrollbar flex overflow-x-auto border-b border-zinc-200 dark:border-zinc-700">
                 <button
                     type="button"
-                    class="flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3.5 text-sm font-medium transition-colors sm:px-5"
+                    class="flex flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-xs font-medium transition-colors sm:flex-none sm:justify-start sm:px-5 sm:py-3.5 sm:text-sm"
                     :class="
                         activeTab === 'extrato'
                             ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
@@ -935,12 +965,27 @@ const inputClass =
                     "
                     @click="setFinanceTab('extrato')"
                 >
-                    <FileText class="h-4 w-4" aria-hidden="true" />
-                    {{ t('finance.statement', 'Extrato') }}
+                    <FileText class="hidden h-4 w-4 sm:block" aria-hidden="true" />
+                    {{ t('finance.withdrawals', 'Saques') }}
+                </button>
+                <button
+                    v-if="settlementCards.length"
+                    type="button"
+                    class="flex flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-xs font-medium transition-colors sm:flex-none sm:justify-start sm:px-5 sm:py-3.5 sm:text-sm"
+                    :class="
+                        activeTab === 'taxas'
+                            ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
+                            : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                    "
+                    @click="setFinanceTab('taxas')"
+                >
+                    <Percent class="hidden h-4 w-4 sm:block" aria-hidden="true" />
+                    <span class="sm:hidden">{{ t('finance.fees_short', 'Taxas') }}</span>
+                    <span class="hidden sm:inline">{{ t('finance.my_fees', 'Minhas taxas') }}</span>
                 </button>
                 <button
                     type="button"
-                    class="flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3.5 text-sm font-medium transition-colors sm:px-5"
+                    class="flex flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-xs font-medium transition-colors sm:flex-none sm:justify-start sm:px-5 sm:py-3.5 sm:text-sm"
                     :class="
                         activeTab === 'seus-dados'
                             ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
@@ -948,12 +993,12 @@ const inputClass =
                     "
                     @click="setFinanceTab('seus-dados')"
                 >
-                    <UserCircle class="h-4 w-4" aria-hidden="true" />
+                    <UserCircle class="hidden h-4 w-4 sm:block" aria-hidden="true" />
                     Seus dados
                 </button>
                 <button
                     type="button"
-                    class="flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3.5 text-sm font-medium transition-colors sm:px-5"
+                    class="flex flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-xs font-medium transition-colors sm:flex-none sm:justify-start sm:px-5 sm:py-3.5 sm:text-sm"
                     :class="
                         activeTab === 'dados'
                             ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
@@ -961,12 +1006,13 @@ const inputClass =
                     "
                     @click="setFinanceTab('dados')"
                 >
-                    <Landmark class="h-4 w-4" aria-hidden="true" />
-                    {{ t('finance.bank_details', 'Dados bancários') }}
+                    <Landmark class="hidden h-4 w-4 sm:block" aria-hidden="true" />
+                    <span class="sm:hidden">{{ t('finance.bank_short', 'Banco') }}</span>
+                    <span class="hidden sm:inline">{{ t('finance.bank_details', 'Dados bancários') }}</span>
                 </button>
             </div>
 
-            <div class="p-5 sm:p-6">
+            <div class="p-4 sm:p-6">
                 <!-- Extrato -->
                 <div v-show="activeTab === 'extrato'" class="space-y-8">
                     <div v-if="!hasExtratoContent" class="rounded-xl border border-dashed border-zinc-200 py-16 text-center dark:border-zinc-700">
@@ -975,10 +1021,73 @@ const inputClass =
                         <p class="mt-1 text-xs text-zinc-500">{{ t('finance.no_withdrawals_hint', 'Seus saques solicitados aparecerão aqui.') }}</p>
                     </div>
 
-                    <div v-else>
+                    <div v-else class="space-y-4">
+                        <div class="grid grid-cols-3 gap-2 sm:gap-3">
+                            <button
+                                v-for="(sum, key) in withdrawalSummary"
+                                :key="key"
+                                type="button"
+                                class="pn-keep-shape flex flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition-colors sm:flex-row sm:items-center sm:gap-3 sm:p-3"
+                                :class="withdrawalFilter === key ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5' : 'border-zinc-200 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800/40'"
+                                @click="withdrawalFilter = withdrawalFilter === key ? 'all' : key"
+                            >
+                                <component :is="sum.icon" class="h-5 w-5 shrink-0" :class="sum.tone" aria-hidden="true" />
+                                <span class="min-w-0 flex-1">
+                                    <span class="block truncate text-[11px] text-zinc-500 dark:text-zinc-400">{{ sum.label }}</span>
+                                    <span class="block text-sm font-semibold tabular-nums text-zinc-900 sm:text-base dark:text-white">{{ formatBRL(sum.total) }}</span>
+                                </span>
+                                <span class="hidden text-xs tabular-nums text-zinc-400 sm:inline">{{ sum.count }}</span>
+                            </button>
+                        </div>
                         <div>
-                            <h3 class="mb-3 text-sm font-semibold text-zinc-900 dark:text-white">{{ t('finance.withdrawals', 'Saques') }}</h3>
-                            <div class="overflow-x-auto rounded-xl border border-zinc-100 dark:border-zinc-700/80">
+                            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <h3 class="text-sm font-semibold text-zinc-900 dark:text-white">{{ t('finance.withdrawal_history', 'Histórico de saques') }}</h3>
+                                <label class="flex items-center gap-2 text-xs text-zinc-500">
+                                    Status
+                                    <select v-model="withdrawalFilter" class="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+                                        <option value="all">Todos</option>
+                                        <option value="paid">Pagos</option>
+                                        <option value="pending">Em andamento</option>
+                                        <option value="rejected">Recusados</option>
+                                    </select>
+                                </label>
+                            </div>
+                            <!-- Celular: um cartão por saque -->
+                            <ul class="divide-y divide-zinc-100 rounded-xl border border-zinc-100 sm:hidden dark:divide-zinc-700/70 dark:border-zinc-700/80">
+                                <li v-for="w in filteredWithdrawals" :key="`m-${w.id}`" class="flex items-center gap-3 px-3 py-3">
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-sm font-semibold tabular-nums text-zinc-900 dark:text-white">{{ formatBRL(w.net_amount) }}</p>
+                                        <p class="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                            {{ w.created_at ? new Date(w.created_at).toLocaleDateString('pt-BR') : '—' }} · {{ bucketLabel(w.bucket) }} · taxa {{ formatBRL(w.fee_amount) }}
+                                        </p>
+                                    </div>
+                                    <div class="flex shrink-0 flex-col items-end gap-1">
+                                        <span
+                                            class="inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium"
+                                            :class="
+                                                w.status === 'paid'
+                                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200'
+                                                    : w.status === 'rejected'
+                                                      ? 'bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-200'
+                                                      : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                                            "
+                                        >
+                                            {{ statusLabel(w.status) }}
+                                        </span>
+                                        <a
+                                            v-if="w.can_download_receipt"
+                                            :href="`/financeiro/saques/${w.id}/comprovante`"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="text-[11px] font-medium text-[var(--color-primary)] hover:underline"
+                                        >
+                                            Comprovante
+                                        </a>
+                                    </div>
+                                </li>
+                                <li v-if="!filteredWithdrawals.length" class="px-3 py-6 text-center text-xs text-zinc-500">Nenhum saque com esse status.</li>
+                            </ul>
+                            <div class="hidden overflow-x-auto rounded-xl border border-zinc-100 sm:block dark:border-zinc-700/80">
                                 <table class="w-full min-w-[640px] text-left text-sm">
                                     <thead class="border-b border-zinc-200 bg-zinc-50/80 text-xs uppercase text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/50">
                                         <tr>
@@ -992,7 +1101,7 @@ const inputClass =
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-zinc-100 dark:divide-zinc-700">
-                                        <tr v-for="w in withdrawals" :key="w.id" class="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30">
+                                        <tr v-for="w in filteredWithdrawals" :key="w.id" class="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30">
                                             <td class="px-4 py-2.5 whitespace-nowrap text-zinc-600 dark:text-zinc-300">
                                                 {{ w.created_at ? new Date(w.created_at).toLocaleString('pt-BR') : '—' }}
                                             </td>
@@ -1028,10 +1137,41 @@ const inputClass =
                                                 <span v-else class="text-xs text-zinc-400">—</span>
                                             </td>
                                         </tr>
+                                        <tr v-if="!filteredWithdrawals.length">
+                                            <td colspan="7" class="px-4 py-8 text-center text-xs text-zinc-500">Nenhum saque com esse status.</td>
+                                        </tr>
                                     </tbody>
                                 </table>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Minhas taxas -->
+                <div v-show="activeTab === 'taxas'" class="space-y-4" data-testid="finance-fees">
+                    <p class="text-sm text-zinc-600 dark:text-zinc-400">
+                        Quanto o BrasaPay cobra em cada venda e em quantos dias o dinheiro fica disponível para saque (D+0 = no mesmo dia).
+                    </p>
+                    <div class="grid gap-3 md:grid-cols-2">
+                        <article
+                            v-for="card in settlementCards"
+                            :key="card.label"
+                            class="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/80"
+                        >
+                            <div class="flex items-start justify-between gap-3">
+                                <h4 class="text-base font-semibold text-zinc-900 dark:text-white">{{ card.label }} {{ card.payoutText }}</h4>
+                                <component :is="feeMethodInfo[card.label]?.icon || Wallet" class="h-6 w-6 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
+                            </div>
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ feeMethodInfo[card.label]?.hint }}</p>
+                            <p class="mt-3 text-sm tabular-nums text-zinc-900 dark:text-white">
+                                <strong>{{ formatPercent(card.percent) }}</strong>
+                                <template v-if="card.fixed > 0"> + <strong>{{ formatBRL(card.fixed) }}</strong></template>
+                                <span class="text-xs text-zinc-500"> por venda</span>
+                            </p>
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                Dinheiro disponível {{ card.days === 0 ? 'no mesmo dia da venda' : `em ${card.days} ${card.days === 1 ? 'dia' : 'dias'} após a venda` }}
+                            </p>
+                        </article>
                     </div>
                 </div>
 
@@ -1900,14 +2040,5 @@ const inputClass =
             </Transition>
         </Teleport>
 
-        <!-- Barra fixa no mobile se o modal KYC foi fechado sem enviar -->
-        <Teleport to="body">
-            <div
-                v-if="needsKycDocuments && !showKycModal"
-                class="fixed inset-x-0 bottom-0 z-50 border-t border-amber-200 bg-amber-50 p-3 shadow-[0_-8px_24px_rgba(0,0,0,0.12)] dark:border-amber-900/60 dark:bg-amber-950/95 sm:hidden"
-            >
-                <Button type="button" class="w-full" @click="openKycModal">Continuar verificação KYC</Button>
-            </div>
-        </Teleport>
     </div>
 </template>
