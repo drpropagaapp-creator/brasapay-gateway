@@ -73,10 +73,7 @@ class PushinPayMedService
         }
 
         $responsibleParty = $this->policy->responsiblePartyForOrder($order);
-        $status = MedDispute::STATUS_OPEN;
-        if ($existing !== null && $existing->status === MedDispute::STATUS_DEFENSE_SUBMITTED) {
-            $status = MedDispute::STATUS_DEFENSE_SUBMITTED;
-        }
+        $status = $existing?->keepDefenseStatus(MedDispute::STATUS_OPEN) ?? MedDispute::STATUS_OPEN;
 
         $created = $existing === null;
         $reason = trim((string) ($payload['description'] ?? ''));
@@ -97,7 +94,7 @@ class PushinPayMedService
                 'reason' => $reason !== '' ? $reason : null,
                 'reason_code' => 'MED',
                 'opened_at' => $existing?->opened_at ?? $this->openedAt($payload),
-                'metadata' => [
+                'metadata' => MedDispute::withSellerDefense($existing, [
                     'provider' => 'pushinpay',
                     'pushinpay_infraction_id' => $infractionId,
                     'pushinpay_transaction_id' => trim((string) ($payload['transaction_id'] ?? '')),
@@ -105,7 +102,7 @@ class PushinPayMedService
                     'automatic_defense_enabled' => (string) ($payload['automatic_defense_enabled'] ?? ''),
                     'automatic_defense_sent' => (string) ($payload['automatic_defense_sent'] ?? ''),
                     'webhook' => $payload,
-                ],
+                ]),
             ]
         );
 

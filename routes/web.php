@@ -785,6 +785,9 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
             ->middleware('throttle:15,1');
         Route::get('/disputas/{dispute}/dossie', [\App\Http\Controllers\Platform\MedDisputesController::class, 'downloadDossier'])
             ->name('disputas.download-dossier');
+        Route::get('/disputas/{dispute}/anexos/{index}', [\App\Http\Controllers\Platform\MedDisputesController::class, 'downloadAttachment'])
+            ->whereNumber('index')
+            ->name('disputas.defense-attachment');
         Route::post('/disputas/{dispute}/defesa', [\App\Http\Controllers\Platform\MedDisputesController::class, 'submitDefense'])
             ->name('disputas.defense')
             ->middleware('throttle:15,1');
@@ -1024,6 +1027,9 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
             ->name('disputas.generate-dossier');
         Route::get('/vendas/disputas/{dispute}/dossie', [\App\Http\Controllers\SellerMedDisputesController::class, 'downloadDossier'])
             ->name('disputas.download-dossier');
+        Route::get('/vendas/disputas/{dispute}/anexos/{index}', [\App\Http\Controllers\SellerMedDisputesController::class, 'downloadAttachment'])
+            ->whereNumber('index')
+            ->name('disputas.defense-attachment');
         Route::get('/vendas/reembolsos', [\App\Http\Controllers\SellerRefundRequestsController::class, 'index'])
             ->name('reembolsos.index');
         Route::post('/vendas/reembolsos/{refundRequest}/aprovar', [\App\Http\Controllers\SellerRefundRequestsController::class, 'approve'])
