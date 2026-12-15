@@ -141,6 +141,11 @@ Route::get('/', function (\Illuminate\Http\Request $request) {
         return redirect(auth()->user()->defaultAuthenticatedHomeUrl());
     }
 
+    // O app das lojas não mostra a página inicial (landing): vai direto para o login.
+    if (preg_match('#\bBrasaPay-App/(ios|android)\b#', (string) $request->userAgent()) === 1) {
+        return redirect('/login');
+    }
+
     return \Inertia\Inertia::render('Landing');
 });
 
