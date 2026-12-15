@@ -41,6 +41,8 @@ const props = defineProps({
     has_affiliate_enrollments: { type: Boolean, default: false },
     affiliate_stats: { type: Object, default: null },
     affiliate_recent_sales: { type: Array, default: () => [] },
+    today_vs_yesterday: { type: Object, default: null },
+    wallet_summary: { type: Object, default: null },
 });
 
 const periodOptions = [
@@ -240,6 +242,8 @@ const sharedViewProps = computed(() => ({
     reembolsos_total: props.reembolsos_total,
     quantidade_produtos: props.quantidade_produtos,
     grafico_vendas: props.grafico_vendas,
+    today_vs_yesterday: props.today_vs_yesterday,
+    wallet_summary: props.wallet_summary,
     chartOptions: chartOptions.value,
     chartSeries: chartSeries.value,
     labels: dashboardLabels.value,

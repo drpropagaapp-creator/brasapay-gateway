@@ -6,6 +6,7 @@ use App\Events\DashboardLoading;
 use App\Models\CheckoutSession;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\TenantWallet;
 use App\Support\DashboardBannerSettings;
 use App\Support\PlatformDashboardPeriod;
 use App\Support\SqlDialect;
@@ -170,12 +171,76 @@ class DashboardController extends Controller
         $data = new \ArrayObject($payload);
         $data['dashboard_banners'] = DashboardBannerSettings::banners(activeOnly: true, resolveUrls: true);
         $data['has_affiliate_enrollments'] = $hasAffiliateEnrollments;
+        $data['today_vs_yesterday'] = $this->todayVsYesterday($tenantId, $userId);
+        $data['wallet_summary'] = $this->walletSummary($tenantId);
         $data['affiliate_stats'] = null;
         $data['affiliate_recent_sales'] = [];
 
         event(new DashboardLoading($data));
 
         return Inertia::render('Dashboard/Index', $data->getArrayCopy());
+    }
+
+    /**
+     * Vendas pagas de hoje (até agora) e de ontem até o mesmo horário, para o cartão "Hoje x ontem".
+     * Qualquer erro devolve null e o painel abre normal, só sem o cartão.
+     *
+     * @return array{today_total: float, today_count: int, yesterday_total: float, yesterday_count: int}|null
+     */
+    private function todayVsYesterday(?int $tenantId, int $userId): ?array
+    {
+        try {
+            return Cache::remember('dashboard:hoje-ontem:v1:'.($tenantId ?? 'global').':'.$userId, 60, function () use ($tenantId) {
+                $now = Carbon::now();
+                $base = Order::forTenant($tenantId)->where('status', 'completed');
+                if (auth()->user()?->isTeam()) {
+                    $allowed = app(TeamAccessService::class)->allowedProductIdsFor(auth()->user());
+                    $base->whereIn('product_id', $allowed ?: ['__none__']);
+                }
+                $today = (clone $base)->whereBetween('created_at', [$now->copy()->startOfDay(), $now]);
+                $yesterday = (clone $base)->whereBetween('created_at', [$now->copy()->subDay()->startOfDay(), $now->copy()->subDay()]);
+
+                return [
+                    'today_total' => round((float) (clone $today)->sum('amount'), 2),
+                    'today_count' => (int) (clone $today)->count(),
+                    'yesterday_total' => round((float) (clone $yesterday)->sum('amount'), 2),
+                    'yesterday_count' => (int) (clone $yesterday)->count(),
+                ];
+            });
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /**
+     * Saldo para o cartão do painel (só leitura). Equipe não vê. Qualquer erro devolve null.
+     *
+     * @return array{available_total: float, pending_total: float}|null
+     */
+    private function walletSummary(?int $tenantId): ?array
+    {
+        try {
+            $user = auth()->user();
+            if ($user === null || $user->isTeam() || ! Schema::hasTable('tenant_wallets')) {
+                return null;
+            }
+            $tid = (int) ($tenantId ?? $user->id);
+            $wallet = TenantWallet::query()->where('tenant_id', $tid)->first();
+            if ($wallet === null) {
+                return ['available_total' => 0.0, 'pending_total' => 0.0];
+            }
+
+            return [
+                'available_total' => round((float) ($wallet->available_pix ?? 0) + (float) ($wallet->available_card ?? 0) + (float) ($wallet->available_boleto ?? 0), 2),
+                'pending_total' => round((float) ($wallet->pending_pix ?? 0) + (float) ($wallet->pending_card ?? 0) + (float) ($wallet->pending_boleto ?? 0), 2),
+            ];
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /**
