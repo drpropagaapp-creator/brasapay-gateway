@@ -17,7 +17,7 @@ class VapidPushChannel implements PanelPushChannel
     /**
      * @param  Collection<int, PanelPushSubscription>  $subscriptions
      */
-    public function send(Collection $subscriptions, string $title, string $body, ?string $url = null, ?string $tag = null): array
+    public function send(Collection $subscriptions, string $title, string $body, ?string $url = null, ?string $tag = null, ?string $image = null): array
     {
         $vapidSubs = $subscriptions->filter(fn (PanelPushSubscription $s) => ! $s->isFcm());
         $total = $vapidSubs->count();
@@ -61,6 +61,7 @@ class VapidPushChannel implements PanelPushChannel
             'icon' => $icon,
             'badge' => $icon,
             'tag' => $tag,
+            'image' => $image,
         ], fn ($v) => $v !== null && $v !== ''));
 
         $sent = 0;

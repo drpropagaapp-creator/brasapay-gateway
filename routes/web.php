@@ -475,6 +475,12 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
         Route::delete('/app/push/campaigns/{campaign}', [\App\Http\Controllers\Platform\AppPushController::class, 'destroyCampaign'])->name('app.push.campaigns.destroy');
         Route::put('/app/push/daily-sales', [\App\Http\Controllers\Platform\AppPushController::class, 'updateDailySalesSettings'])->name('app.push.daily-sales');
         Route::get('/app/push/daily-sales/history', [\App\Http\Controllers\Platform\AppPushController::class, 'dailySummaryHistory'])->name('app.push.daily-sales.history');
+        // Campanhas push (página própria com prévia no celular). O envio usa as rotas app.push.* acima.
+        Route::get('/campanhas-push', [\App\Http\Controllers\Platform\PushCampaignsController::class, 'index'])->name('push-campaigns.index');
+        Route::post('/campanhas-push/alcance', [\App\Http\Controllers\Platform\PushCampaignsController::class, 'reach'])->middleware('throttle:60,1')->name('push-campaigns.reach');
+        Route::post('/campanhas-push/teste', [\App\Http\Controllers\Platform\PushCampaignsController::class, 'test'])->middleware('throttle:10,1')->name('push-campaigns.test');
+        Route::post('/campanhas-push/imagem', [\App\Http\Controllers\Platform\PushCampaignsController::class, 'uploadImage'])->middleware('throttle:20,1')->name('push-campaigns.image');
+        Route::get('/campanhas-push/infoprodutores', [\App\Http\Controllers\Platform\PushCampaignsController::class, 'merchants'])->name('push-campaigns.merchants');
         Route::get('/conquistas', [\App\Http\Controllers\Platform\SalesAchievementsController::class, 'index'])->name('conquistas.index');
         Route::get('/metricas', [\App\Http\Controllers\Platform\MetricsTrackingController::class, 'index'])->name('metrics.index');
         Route::get('/metricas/origem', [\App\Http\Controllers\Platform\MetricsTrackingController::class, 'origins'])->name('metrics.origins');

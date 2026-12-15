@@ -29,7 +29,7 @@ class NativeAppPushChannel implements PanelPushChannel
     /**
      * @param  Collection<int, PanelPushSubscription>  $subscriptions
      */
-    public function send(Collection $subscriptions, string $title, string $body, ?string $url = null, ?string $tag = null): array
+    public function send(Collection $subscriptions, string $title, string $body, ?string $url = null, ?string $tag = null, ?string $image = null): array
     {
         $result = ['sent' => 0, 'failed' => 0, 'invalid' => 0, 'expired' => 0, 'total' => 0];
         $app = $subscriptions->filter(fn (PanelPushSubscription $s) => $s->isApp());
@@ -41,7 +41,7 @@ class NativeAppPushChannel implements PanelPushChannel
         $android = $app->filter(fn (PanelPushSubscription $s) => $s->platform === PanelPushSubscription::PLATFORM_ANDROID);
         $ios = $app->filter(fn (PanelPushSubscription $s) => $s->platform === PanelPushSubscription::PLATFORM_IOS);
 
-        $this->sendAndroid($android, $title, $body, $url, $tag, $result);
+        $this->sendAndroid($android, $title, $body, $url, $tag, $result, $image);
         $this->sendIos($ios, $title, $body, $url, $tag, $result);
 
         return $result;
@@ -51,7 +51,7 @@ class NativeAppPushChannel implements PanelPushChannel
      * @param  Collection<int, PanelPushSubscription>  $subscriptions
      * @param  array{sent:int,failed:int,invalid:int,expired:int,total:int}  $result
      */
-    private function sendAndroid(Collection $subscriptions, string $title, string $body, ?string $url, ?string $tag, array &$result): void
+    private function sendAndroid(Collection $subscriptions, string $title, string $body, ?string $url, ?string $tag, array &$result, ?string $image = null): void
     {
         if ($subscriptions->isEmpty()) {
             return;
@@ -90,7 +90,8 @@ class NativeAppPushChannel implements PanelPushChannel
             try {
                 $messaging->send(CloudMessage::fromArray([
                     'token' => $token,
-                    'notification' => ['title' => $title, 'body' => $body],
+                    // A imagem grande aparece no Android. No iPhone ela exigiria uma extensão no app (fica para depois).
+                    'notification' => array_filter(['title' => $title, 'body' => $body, 'image' => $image], fn ($v) => $v !== null && $v !== ''),
                     'data' => array_filter(['url' => $url ?? ''], fn ($v) => $v !== ''),
                     'android' => $android,
                 ]));

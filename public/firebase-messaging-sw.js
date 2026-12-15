@@ -26,6 +26,10 @@ function showNotificationFromPayload(payload) {
     if (!android && icon) {
         options.icon = icon;
     }
+    // Imagem grande das campanhas (Chrome no Windows e no Android mostram; outros ignoram).
+    if (data.image) {
+        options.image = data.image;
+    }
 
     return self.registration.showNotification(title, options);
 }

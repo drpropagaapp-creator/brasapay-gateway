@@ -15,7 +15,7 @@ class FcmPushChannel implements PanelPushChannel
     /**
      * @param  Collection<int, PanelPushSubscription>  $subscriptions
      */
-    public function send(Collection $subscriptions, string $title, string $body, ?string $url = null, ?string $tag = null): array
+    public function send(Collection $subscriptions, string $title, string $body, ?string $url = null, ?string $tag = null, ?string $image = null): array
     {
         $fcmSubs = $subscriptions->filter(fn (PanelPushSubscription $s) => $s->isFcm() && $s->fcm_token);
         $total = $fcmSubs->count();
@@ -61,6 +61,7 @@ class FcmPushChannel implements PanelPushChannel
                         'icon' => $icon,
                         'badge' => $icon,
                         'tag' => $tag ?? '',
+                        'image' => $image ?? '',
                     ], fn ($v) => $v !== null && $v !== ''),
                 ]);
 
