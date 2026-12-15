@@ -1223,6 +1223,9 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
     Route::get('/relatorios/infracoes/export', [\App\Http\Controllers\RelatoriosController::class, 'exportInfracoes'])
         ->middleware(['throttle:30,1', 'team.permission:relatorios.view'])
         ->name('relatorios.infracoes.export');
+    Route::get('/relatorios/saude', [\App\Http\Controllers\RelatoriosController::class, 'saude'])
+        ->middleware('team.permission:relatorios.view')
+        ->name('relatorios.saude');
     Route::get('/relatorios/whatsapp', [\App\Http\Controllers\UazapiRecoveryReportController::class, 'index'])
         ->middleware(['team.permission:relatorios.view', 'seller.integration:uazapi,evolution'])
         ->name('relatorios.whatsapp');
