@@ -2,10 +2,15 @@
     $path = request()->path();
     $isMemberArea = str_starts_with($path, 'm/') || request()->attributes->get('member_area_slug');
     $isCheckout = str_starts_with($path, 'c/') || str_starts_with($path, 'checkout') || str_starts_with($path, 'api-checkout');
+    // Cores BrasaPay só no painel (vendedor/admin); checkout e área de membros seguem o DS original.
+    // Mesma regra em resources/js/app.js (navegação sem recarregar a página).
+    $bpComponent = (string) (($page ?? [])['component'] ?? '');
+    $bpPanel = ! $isMemberArea && ! $isCheckout && ! str_starts_with($path, 'pagar')
+        && ! preg_match('#^(Checkout|MemberAreaApp|ApiCheckout)/#', $bpComponent);
     $skipPanelPwa = $isMemberArea || $isCheckout;
 @endphp
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}"@if($bpPanel) class="bp-panel"@endif>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -54,7 +59,7 @@
     @elseif(is_file(public_path('icons/icon-512x512.png')))
     <link rel="apple-touch-icon" href="{{ $wlWithVersion(url('/icons/icon-512x512.png')) }}">
     @endif
-    <script>
+    <script @if(!empty($cspNonce)) nonce="{{ $cspNonce }}" @endif>
         (function(){var e=null;window.addEventListener('beforeinstallprompt',function(t){t.preventDefault();e=t;window.__pwaInstallPrompt=e;},{capture:true});Object.defineProperty(window,'__pwaInstallPrompt',{get:function(){return e;},set:function(t){e=t;}});})();
     </script>
     @endunless

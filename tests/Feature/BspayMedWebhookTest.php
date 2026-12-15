@@ -20,6 +20,7 @@ class BspayMedWebhookTest extends TestCase
             'queue.default' => 'sync',
             'getfy.api.inbound_webhooks_async' => false,
         ]);
+        $this->useBspayWebhookSecret('med-secret');
     }
 
     public function test_chargeback_opened_marks_checkout_order_disputed(): void
@@ -30,7 +31,7 @@ class BspayMedWebhookTest extends TestCase
 
         [$order] = $this->makeBspayPaidOrder();
 
-        $this->postSignedBspayWebhook($this->openedPayload('tx-bspay-med-1'), 'unused', event: 'chargeback.opened')
+        $this->postSignedBspayWebhook($this->openedPayload('tx-bspay-med-1'), 'med-secret', event: 'chargeback.opened')
             ->assertOk()
             ->assertJson(['received' => true]);
 
@@ -52,7 +53,7 @@ class BspayMedWebhookTest extends TestCase
 
         [$order] = $this->makeBspayPaidOrder(apiPix: true);
 
-        $this->postSignedBspayWebhook($this->openedPayload('tx-bspay-med-1'), 'unused', event: 'chargeback.opened')
+        $this->postSignedBspayWebhook($this->openedPayload('tx-bspay-med-1'), 'med-secret', event: 'chargeback.opened')
             ->assertOk();
 
         $this->assertSame('disputed', $order->fresh()->status);
@@ -70,7 +71,7 @@ class BspayMedWebhookTest extends TestCase
         }
 
         [$order] = $this->makeBspayPaidOrder();
-        $this->postSignedBspayWebhook($this->openedPayload('tx-bspay-med-1'), 'unused', event: 'chargeback.opened');
+        $this->postSignedBspayWebhook($this->openedPayload('tx-bspay-med-1'), 'med-secret', event: 'chargeback.opened');
 
         $this->postSignedBspayWebhook([
             'event' => 'chargeback.won',
@@ -81,7 +82,7 @@ class BspayMedWebhookTest extends TestCase
                 'amount' => '25.00',
                 'currency' => 'BRL',
             ],
-        ], 'unused', event: 'chargeback.won')->assertOk();
+        ], 'med-secret', event: 'chargeback.won')->assertOk();
 
         $this->assertDatabaseHas('med_disputes', [
             'cajupay_dispute_id' => 'bspay:abc-uuid-1234',
@@ -98,7 +99,7 @@ class BspayMedWebhookTest extends TestCase
         }
 
         [$order] = $this->makeBspayPaidOrder(apiPix: true);
-        $this->postSignedBspayWebhook($this->openedPayload('tx-bspay-med-1'), 'unused', event: 'chargeback.opened');
+        $this->postSignedBspayWebhook($this->openedPayload('tx-bspay-med-1'), 'med-secret', event: 'chargeback.opened');
         $this->assertSame('disputed', $order->fresh()->status);
 
         $this->postSignedBspayWebhook([
@@ -111,7 +112,7 @@ class BspayMedWebhookTest extends TestCase
                 'amount_refunded' => '25.00',
                 'currency' => 'BRL',
             ],
-        ], 'unused', event: 'chargeback.lost')->assertOk();
+        ], 'med-secret', event: 'chargeback.lost')->assertOk();
 
         $this->assertSame('refunded', $order->fresh()->status);
         $this->assertDatabaseHas('med_disputes', [
@@ -129,8 +130,8 @@ class BspayMedWebhookTest extends TestCase
 
         [$order] = $this->makeBspayPaidOrder();
         $payload = $this->openedPayload('tx-bspay-med-1');
-        $this->postSignedBspayWebhook($payload, 'unused', event: 'chargeback.opened')->assertOk();
-        $this->postSignedBspayWebhook($payload, 'unused', event: 'chargeback.opened')->assertOk();
+        $this->postSignedBspayWebhook($payload, 'med-secret', event: 'chargeback.opened')->assertOk();
+        $this->postSignedBspayWebhook($payload, 'med-secret', event: 'chargeback.opened')->assertOk();
 
         $this->assertSame(1, MedDispute::query()->where('order_id', $order->id)->count());
     }

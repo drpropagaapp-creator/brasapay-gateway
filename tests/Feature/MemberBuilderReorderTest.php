@@ -16,12 +16,17 @@ class MemberBuilderReorderTest extends TestCase
     {
         $this->withoutMiddleware(EnsureInstalled::class);
 
+        // Harness: seller.panel redireciona (302) se e-mail não verificado / KYC onboarding.
         $owner = User::factory()->create([
             'role' => User::ROLE_INFOPRODUTOR,
             'tenant_id' => 1,
+            'email_verified_at' => now(),
+            'kyc_status' => User::KYC_APPROVED,
+            'account_status' => 'approved',
         ]);
 
         $product = $this->createTestProduct([
+            'tenant_id' => $owner->tenant_id,
             'type' => Product::TYPE_AREA_MEMBROS,
             'checkout_slug' => 'mbreor'.substr(uniqid('', true), -8),
             'slug' => 'mp-'.substr(uniqid('', true), -8),
@@ -59,9 +64,13 @@ class MemberBuilderReorderTest extends TestCase
         $owner = User::factory()->create([
             'role' => User::ROLE_INFOPRODUTOR,
             'tenant_id' => 1,
+            'email_verified_at' => now(),
+            'kyc_status' => User::KYC_APPROVED,
+            'account_status' => 'approved',
         ]);
 
         $product = $this->createTestProduct([
+            'tenant_id' => $owner->tenant_id,
             'type' => Product::TYPE_AREA_MEMBROS,
             'checkout_slug' => 'mbmod'.substr(uniqid('', true), -8),
             'slug' => 'mm-'.substr(uniqid('', true), -8),
@@ -114,9 +123,13 @@ class MemberBuilderReorderTest extends TestCase
         $owner = User::factory()->create([
             'role' => User::ROLE_INFOPRODUTOR,
             'tenant_id' => 1,
+            'email_verified_at' => now(),
+            'kyc_status' => User::KYC_APPROVED,
+            'account_status' => 'approved',
         ]);
 
         $product = $this->createTestProduct([
+            'tenant_id' => $owner->tenant_id,
             'type' => Product::TYPE_AREA_MEMBROS,
             'checkout_slug' => 'mbles'.substr(uniqid('', true), -8),
             'slug' => 'ml-'.substr(uniqid('', true), -8),

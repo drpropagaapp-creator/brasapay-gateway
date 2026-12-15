@@ -77,7 +77,7 @@ class BspayWebhookCashinConfirmedTest extends TestCase
         $this->assertSame('completed', $order->fresh()->status);
     }
 
-    public function test_webhook_completes_order_when_cashin_confirmed_even_if_list_api_empty(): void
+    public function test_unsigned_cashin_confirmed_does_not_complete_order_when_api_does_not_confirm(): void
     {
         Http::fake([
             'https://api.bspay.co/v2/oauth/token' => Http::response([
@@ -122,8 +122,30 @@ class BspayWebhookCashinConfirmedTest extends TestCase
             ],
         ], 'unused');
 
+        // Sem assinatura o aviso não prova nada: quem forja o POST não pode liberar o pedido.
         $response->assertOk()->assertJson(['received' => true]);
-        $this->assertSame('completed', $order->fresh()->status);
+        $this->assertSame('pending', $order->fresh()->status);
+    }
+
+    public function test_unsigned_chargeback_is_rejected(): void
+    {
+        $user = User::factory()->create(['tenant_id' => 1]);
+        $product = $this->createTestProduct(['tenant_id' => 1]);
+        Order::create([
+            'tenant_id' => 1,
+            'user_id' => $user->id,
+            'product_id' => $product->id,
+            'status' => 'completed',
+            'amount' => 10,
+            'email' => 'buyer@test.com',
+            'gateway' => 'bspay',
+            'gateway_id' => 'tx-bspay-forjado',
+        ]);
+
+        // Sem secret configurado (como em produção), nada que mexa em dinheiro passa.
+        $this->postJson('/webhooks/gateways/bspay', [
+            'data' => ['transaction_id' => 'tx-bspay-forjado', 'status' => 'opened'],
+        ], ['X-BSPay-Event' => 'chargeback.opened'])->assertUnauthorized();
     }
 
     public function test_webhook_rejects_invalid_hmac(): void

@@ -1,10 +1,11 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import axios from 'axios';
 import { useForm, Link, router, usePage } from '@inertiajs/vue3';
 import LayoutPlatform from '@/Layouts/LayoutPlatform.vue';
 import Button from '@/components/ui/Button.vue';
 import PlatformStepUpModal from '@/components/platform/PlatformStepUpModal.vue';
-import { Download, Eye, MessageCircle, RefreshCw, X } from 'lucide-vue-next';
+import { Download, Eye, MessageCircle, RefreshCw, ShieldCheck, X } from 'lucide-vue-next';
 
 defineOptions({ layout: LayoutPlatform });
 
@@ -29,6 +30,75 @@ const rejectForm = useForm({
 const conversionRejectForm = useForm({
     reason: '',
 });
+
+/* Didit × BrasaPay: situação real na Didit, comparada com o que o BrasaPay registrou */
+const didit = ref(null);
+const diditLoading = ref(false);
+const diditSyncing = ref(false);
+
+async function loadDidit() {
+    diditLoading.value = true;
+    try {
+        const { data } = await axios.get(`${kycActionBase()}/didit`);
+        didit.value = data;
+    } catch {
+        didit.value = { tone: 'warning', message: 'Não consegui consultar a Didit agora.', can_sync: false };
+    } finally {
+        diditLoading.value = false;
+    }
+}
+
+function syncDidit() {
+    diditSyncing.value = true;
+    router.post(`${kycActionBase()}/didit/sincronizar`, {}, {
+        preserveScroll: true,
+        onFinish: () => {
+            diditSyncing.value = false;
+            loadDidit();
+        },
+    });
+}
+
+onMounted(loadDidit);
+
+function diditBoxClass(tone) {
+    if (tone === 'ok') return 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100';
+    if (tone === 'danger') return 'border-red-200 bg-red-50 text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100';
+    if (tone === 'warning') return 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100';
+    return 'border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-200';
+}
+
+function brasapayStatusLabel(b) {
+    if (!b) return '—';
+    if (b.kyc_status === 'approved') return 'Liberado';
+    if (b.identity_verified) return 'Identidade confirmada (falta documento da empresa)';
+    return { not_submitted: 'Sem verificação', pending_review: 'Em análise', rejected: 'Rejeitado', blocked: 'Bloqueado' }[b.kyc_status] || b.kyc_status || '—';
+}
+
+/* Liberação manual: quando a Didit não resolve */
+const canManualRelease = computed(() => !['approved', 'blocked'].includes(props.merchant?.kyc_status));
+const manualForm = useForm({ reason: '' });
+
+function submitManualDirect() {
+    manualForm.post(`${kycActionBase()}/liberar-manual`, {
+        preserveScroll: true,
+        onSuccess: () => manualForm.reset('reason'),
+    });
+}
+
+function manualRelease() {
+    if (!manualForm.reason?.trim() || manualForm.reason.trim().length < 5) {
+        manualForm.setError('reason', 'Escreva o motivo da liberação (fica registrado).');
+        return;
+    }
+    if (!confirm('Liberar esta conta manualmente? O vendedor poderá sacar e usar o painel completo.')) return;
+    if (props.platform_totp_enabled) {
+        pendingAction.value = 'manual-release';
+        stepUpOpen.value = true;
+        return;
+    }
+    submitManualDirect();
+}
 
 const conversionPending = computed(() => props.merchant?.pj_conversion?.status === 'pending_review');
 const conversionActive = computed(() => {
@@ -278,6 +348,17 @@ function submitRejectPjConversion() {
 function onStepUpConfirm(payload) {
     stepUpLoading.value = true;
 
+    if (pendingAction.value === 'manual-release') {
+        manualForm
+            .transform((data) => ({ ...data, totp_code: payload.totp_code }))
+            .post(`${kycActionBase()}/liberar-manual`, {
+                preserveScroll: true,
+                onSuccess: () => manualForm.reset('reason'),
+                onFinish: closeStepUp,
+            });
+        return;
+    }
+
     if (pendingAction.value === 'approve') {
         router.post(
             `${kycActionBase()}/aprovar`,
@@ -342,6 +423,12 @@ function onStepUpConfirm(payload) {
         <div>
             <h1 class="text-xl font-semibold text-zinc-900 dark:text-white">{{ merchant.name }}</h1>
             <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{{ merchant.email }}</p>
+            <p v-if="merchant.approval_mode === 'automatic'" class="mt-2 text-sm text-sky-800 dark:text-sky-200">
+                Aprovação automática (Didit)
+            </p>
+            <p v-else-if="merchant.approval_mode === 'manual'" class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
+                Aprovação manual (plataforma)
+            </p>
             <div
                 v-if="merchant.whatsapp || merchant.phone || merchant.whatsapp_url"
                 class="mt-2 flex flex-wrap items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"
@@ -378,6 +465,58 @@ function onStepUpConfirm(payload) {
             class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200"
         >
             {{ flashInfo }}
+        </div>
+
+        <div class="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/40">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-white">
+                    <ShieldCheck class="h-4 w-4 text-[var(--color-primary)]" />
+                    Verificação na Didit
+                </h2>
+                <button
+                    type="button"
+                    class="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
+                    :disabled="diditLoading"
+                    @click="loadDidit"
+                >
+                    <RefreshCw class="h-3.5 w-3.5" :class="diditLoading ? 'animate-spin' : ''" />
+                    Consultar de novo
+                </button>
+            </div>
+
+            <p v-if="diditLoading && !didit" class="mt-3 text-sm text-zinc-500">Consultando a Didit…</p>
+            <template v-else-if="didit">
+                <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div class="rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
+                        <p class="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Na Didit</p>
+                        <p class="mt-1 text-sm font-medium text-zinc-900 dark:text-white">
+                            {{ didit.didit?.status_label || (didit.has_session ? '—' : 'Não abriu a verificação') }}
+                        </p>
+                        <p v-if="didit.didit?.session_number" class="mt-0.5 text-xs text-zinc-500">Sessão nº {{ didit.didit.session_number }} no painel da Didit</p>
+                        <p v-if="didit.didit?.full_name" class="mt-0.5 text-xs text-zinc-500">Nome no documento: {{ didit.didit.full_name }}</p>
+                    </div>
+                    <div class="rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
+                        <p class="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">No BrasaPay</p>
+                        <p class="mt-1 text-sm font-medium text-zinc-900 dark:text-white">{{ brasapayStatusLabel(didit.brasapay) }}</p>
+                        <p v-if="didit.provider === 'manual'" class="mt-0.5 text-xs text-zinc-500">Decidido manualmente pela plataforma</p>
+                    </div>
+                </div>
+                <div class="mt-3 rounded-xl border px-4 py-3 text-sm" :class="diditBoxClass(didit.tone)">
+                    {{ didit.message }}
+                    <ul v-if="didit.didit?.warnings?.length" class="mt-2 list-disc space-y-0.5 pl-5 text-xs opacity-90">
+                        <li v-for="w in didit.didit.warnings" :key="w">{{ w }}</li>
+                    </ul>
+                </div>
+                <Button
+                    v-if="didit.can_sync"
+                    type="button"
+                    class="mt-3 w-full sm:w-auto"
+                    :disabled="diditSyncing"
+                    @click="syncDidit"
+                >
+                    {{ diditSyncing ? 'Tentando…' : 'Tentar buscar na Didit de novo' }}
+                </Button>
+            </template>
         </div>
 
         <div
@@ -720,7 +859,13 @@ function onStepUpConfirm(payload) {
                 </ul>
             </section>
 
-            <p v-if="!documents.length" class="mt-2 text-sm text-zinc-500">Nenhum arquivo enviado.</p>
+            <p v-if="merchant.identity_verified && merchant.person_type === 'pj'" class="mt-2 text-sm text-zinc-500">
+                A identidade do responsável foi confirmada na Didit. A aprovação da conta depende dos documentos da empresa.
+            </p>
+            <p v-if="!documents.length && merchant.kyc_provider === 'didit' && !merchant.identity_verified" class="mt-2 text-sm text-zinc-500">
+                Esta verificação foi feita na Didit. Os arquivos ficam no console dela, não nesta plataforma.
+            </p>
+            <p v-else-if="!documents.length" class="mt-2 text-sm text-zinc-500">Nenhum arquivo enviado.</p>
         </div>
 
         <div v-if="merchant.kyc_status === 'blocked'" class="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
@@ -803,12 +948,36 @@ function onStepUpConfirm(payload) {
             </form>
         </div>
 
+        <div v-if="canManualRelease" class="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/40">
+            <h2 class="text-sm font-semibold text-zinc-900 dark:text-white">Liberar manualmente</h2>
+            <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                Use quando a Didit não resolver (erro, recusa indevida ou o vendedor não conseguir fazer a selfie) e você já
+                tiver conferido a pessoa por outro meio. A conta fica liberada na hora e avisos atrasados da Didit não desfazem isso.
+            </p>
+            <form class="mt-3 space-y-2" @submit.prevent="manualRelease">
+                <label class="block text-sm font-medium text-zinc-800 dark:text-zinc-200">Motivo (fica registrado)</label>
+                <textarea
+                    v-model="manualForm.reason"
+                    rows="2"
+                    placeholder="Ex.: conferi o documento e a selfie por WhatsApp; a Didit falhou no celular dele."
+                    class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-900 dark:text-white"
+                />
+                <p v-if="manualForm.errors.reason" class="text-sm text-red-600">{{ manualForm.errors.reason }}</p>
+                <p v-if="manualForm.errors.totp_code" class="text-sm text-red-600">{{ manualForm.errors.totp_code }}</p>
+                <Button type="submit" class="w-full bg-emerald-600 text-white hover:bg-emerald-700 sm:w-auto" :disabled="manualForm.processing">
+                    Liberar conta manualmente
+                </Button>
+            </form>
+        </div>
+
         <PlatformStepUpModal
             v-if="platform_totp_enabled"
             :open="stepUpOpen"
             :loading="stepUpLoading"
             :title="
-                pendingAction === 'reject-block'
+                pendingAction === 'manual-release'
+                    ? 'Liberar conta manualmente'
+                    : pendingAction === 'reject-block'
                     ? 'Recusar e bloquear CPF/CNPJ'
                     : pendingAction === 'reject' || pendingAction === 'reject-pj'
                       ? pendingAction === 'reject-pj'
@@ -819,7 +988,7 @@ function onStepUpConfirm(payload) {
                         : 'Aprovar verificação KYC'
             "
             description="Informe o código 2FA do seu perfil de operador."
-            :confirm-label="pendingAction === 'reject-block' ? 'Recusar e bloquear' : pendingAction === 'reject' || pendingAction === 'reject-pj' ? 'Rejeitar' : 'Aprovar'"
+            :confirm-label="pendingAction === 'manual-release' ? 'Liberar' : pendingAction === 'reject-block' ? 'Recusar e bloquear' : pendingAction === 'reject' || pendingAction === 'reject-pj' ? 'Rejeitar' : 'Aprovar'"
             @close="closeStepUp"
             @confirm="onStepUpConfirm"
         />

@@ -6,9 +6,7 @@ import LayoutInfoprodutor from '@/Layouts/LayoutInfoprodutor.vue';
 import VendasTabs from '@/components/vendas/VendasTabs.vue';
 import VendaDetailSidebar from '@/components/vendas/VendaDetailSidebar.vue';
 import AfiliadoVendaDetailSidebar from '@/components/afiliados/AfiliadoVendaDetailSidebar.vue';
-import AuroraPageHeader from '@/components/aurora/AuroraPageHeader.vue';
 import AuroraPageSection from '@/components/aurora/AuroraPageSection.vue';
-import AuroraStatCard from '@/components/aurora/AuroraStatCard.vue';
 import { useI18n } from '@/composables/useI18n';
 import { usePanelThemeClasses } from '@/composables/usePanelThemeClasses';
 import {
@@ -30,6 +28,10 @@ import {
     ChevronRight,
     RotateCcw,
     SlidersHorizontal,
+    Clock,
+    Percent,
+    XCircle,
+    ShieldAlert,
 } from 'lucide-vue-next';
 import Checkbox from '@/components/ui/Checkbox.vue';
 import { htmlToText } from '@/lib/sanitizeHtml';
@@ -117,6 +119,16 @@ function customerDisplayEmail(v) {
         return v.customer_email ?? '—';
     }
     return v.email ?? v.user?.email ?? '—';
+}
+
+function affiliateDisplayName(v) {
+    const name = String(v?.affiliate_name ?? '').trim();
+    return name || '—';
+}
+
+function affiliateDisplayEmail(v) {
+    const email = String(v?.affiliate_email ?? '').trim();
+    return email || '—';
 }
 
 function rowStatusBadgeLabel(v) {
@@ -396,6 +408,35 @@ function setFilter(value) {
     applyFilters({ status_filter: value });
 }
 
+/** Cartões de resumo por status (estilo Wiven). Clicar filtra a lista por aquele status. */
+const statusCards = computed(() => {
+    const by = props.stats?.by_status ?? {};
+    const get = (k) => by[k] ?? { count: 0, total: 0 };
+    const known = ['completed', 'pending', 'disputed', 'refunded'];
+    const other = Object.entries(by)
+        .filter(([k]) => !known.includes(k))
+        .reduce((acc, [, v]) => ({ count: acc.count + (v.count || 0), total: acc.total + (Number(v.total) || 0) }), { count: 0, total: 0 });
+    const all = Object.values(by).reduce((n, v) => n + (v.count || 0), 0);
+    const paid = get('completed');
+    return [
+        { key: 'completed', label: t('sales.status.paid', 'Pago'), icon: CircleDollarSign, tone: 'text-emerald-600 dark:text-emerald-400', ...paid },
+        { key: 'pending', label: t('sales.status.pending', 'Pendente'), icon: Clock, tone: 'text-amber-500', ...get('pending') },
+        { key: 'conversion', label: t('sales.conversion', 'Conversão'), icon: Percent, tone: 'text-sky-600 dark:text-sky-400', percent: all ? (paid.count / all) * 100 : 0, all },
+        { key: 'cancelled', label: t('sales.status.failed', 'Não pagos'), icon: XCircle, tone: 'text-red-500', ...other },
+        { key: 'disputed', label: 'MED', icon: ShieldAlert, tone: 'text-orange-500', ...get('disputed') },
+        { key: 'refunded', label: t('sales.status.refunded', 'Reembolsado'), icon: RotateCcw, tone: 'text-violet-500', ...get('refunded') },
+    ];
+});
+
+function filterByStatusCard(card) {
+    if (card.key === 'conversion') return;
+    const current = filterForm.value.payment_status;
+    filterForm.value.payment_status = current === card.key ? 'all' : card.key;
+    applyFilters({ status_filter: 'todas' });
+}
+
+const exportMenuOpen = ref(false);
+
 function formatBRL(value) {
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value ?? 0);
 }
@@ -493,6 +534,10 @@ function closeMenu() {
 }
 
 function handleClickOutside(event) {
+    if (exportMenuOpen.value) {
+        const ex = document.querySelector('[data-vendas-export]');
+        if (ex && !ex.contains(event.target)) exportMenuOpen.value = false;
+    }
     if (productFilterOpen.value) {
         const pf = document.querySelector('[data-vendas-product-filter]');
         if (pf && !pf.contains(event.target)) {
@@ -710,18 +755,13 @@ const exportJsonUrl = computed(() => `/vendas/export?${buildExportSearchParams('
 
 <template>
     <div :class="pageClass">
-        <AuroraPageHeader
-            :title="pageTitle"
-            :subtitle="pageSubtitle"
-        />
-
-        <VendasTabs v-if="!isApiTransactionsListing" />
-
-        <AuroraPageSection>
-            <div class="flex items-center justify-between gap-3">
-                <p class="pn-eyebrow">
-                    {{ t('sales.metrics.summary', 'Resumo do período') }}
-                </p>
+        <!-- Topo: título, explicação, exportar -->
+        <div class="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6 dark:border-zinc-700 dark:bg-zinc-900/60">
+            <div class="min-w-0">
+                <h1 class="text-lg font-semibold text-zinc-900 sm:text-xl dark:text-white">{{ pageTitle }}</h1>
+                <p class="mt-1 hidden text-sm text-zinc-600 sm:block dark:text-zinc-400">{{ pageSubtitle }}</p>
+            </div>
+            <div class="flex shrink-0 items-center gap-2">
                 <button
                     type="button"
                     :aria-label="valuesVisible ? t('dashboard.hide_values', 'Ocultar valores') : t('dashboard.show_values', 'Mostrar valores')"
@@ -732,33 +772,64 @@ const exportJsonUrl = computed(() => `/vendas/export?${buildExportSearchParams('
                     <Eye v-if="valuesVisible" class="h-5 w-5" aria-hidden="true" />
                     <EyeOff v-else class="h-5 w-5" aria-hidden="true" />
                 </button>
+                <div class="relative" data-vendas-export>
+                    <button type="button" :class="btnSecondary" :aria-expanded="exportMenuOpen ? 'true' : 'false'" @click.stop="exportMenuOpen = !exportMenuOpen">
+                        <Download class="h-4 w-4" />
+                        <span class="hidden sm:inline">{{ t('sales.export.label', 'Exportar') }}</span>
+                        <ChevronDown class="h-4 w-4" />
+                    </button>
+                    <div
+                        v-if="exportMenuOpen"
+                        class="absolute right-0 top-full z-50 mt-1 w-40 rounded-xl border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+                        @click="exportMenuOpen = false"
+                    >
+                        <a :href="exportCsvUrl" class="block px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800">CSV</a>
+                        <a :href="exportXlsUrl" class="block px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800">Excel (XLS)</a>
+                        <a :href="exportJsonUrl" class="block px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800">JSON</a>
+                    </div>
+                </div>
             </div>
-            <div class="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <AuroraStatCard
-                    :icon="ShoppingCart"
-                    :label="t('sales.metrics.found_sales', 'Vendas encontradas')"
-                    :value="displayNumber(stats.vendas_encontradas ?? 0)"
-                />
-                <AuroraStatCard
-                    :icon="CircleDollarSign"
-                    :label="t('sales.metrics.net_amount', 'Valor líquido')"
-                    :value="displayCurrency(stats.valor_liquido ?? 0)"
-                />
-                <AuroraStatCard
-                    :icon="Banknote"
-                    :label="t('sales.metrics.pix_sales', 'Vendas no PIX')"
-                    :value="displayNumber(stats.vendas_pix ?? 0)"
-                />
-                <AuroraStatCard
-                    :icon="CreditCard"
-                    :label="t('sales.metrics.card_sales', 'Vendas no cartão')"
-                    :value="displayNumber(stats.vendas_cartao ?? 0)"
-                />
+        </div>
+
+        <VendasTabs v-if="!isApiTransactionsListing" />
+
+        <!-- Resumo por status -->
+        <section class="space-y-2">
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
+                <button
+                    v-for="card in statusCards"
+                    :key="card.key"
+                    type="button"
+                    class="pn-keep-shape flex flex-col gap-1 rounded-2xl border bg-white p-3 text-left shadow-sm transition-colors sm:p-4 dark:bg-zinc-900/70"
+                    :class="[
+                        filterForm.payment_status === card.key ? 'border-[var(--color-primary)] ring-1 ring-[var(--color-primary)]/30' : 'border-zinc-200 dark:border-zinc-700',
+                        card.key === 'conversion' ? 'cursor-default' : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50',
+                    ]"
+                    :data-testid="`sales-status-${card.key}`"
+                    @click="filterByStatusCard(card)"
+                >
+                    <span class="flex items-center justify-between gap-2">
+                        <span class="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                            <component :is="card.icon" class="h-4 w-4 shrink-0" :class="card.tone" aria-hidden="true" />
+                            {{ card.label }}
+                        </span>
+                        <span v-if="card.key !== 'conversion'" class="text-[11px] tabular-nums text-zinc-400">{{ displayNumber(card.count) }}</span>
+                    </span>
+                    <span class="text-base font-semibold tabular-nums text-zinc-900 sm:text-lg dark:text-white">
+                        {{ card.key === 'conversion' ? (valuesVisible ? `${card.percent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : '—') : displayCurrency(card.total) }}
+                    </span>
+                </button>
             </div>
-        </AuroraPageSection>
+            <p class="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-zinc-500 dark:text-zinc-400">
+                <span><strong class="font-semibold text-zinc-700 dark:text-zinc-200">{{ displayNumber(stats.vendas_encontradas ?? 0) }}</strong> {{ t('sales.metrics.found_sales_lc', 'vendas encontradas') }}</span>
+                <span>{{ t('sales.metrics.net_amount', 'Valor líquido') }}: <strong class="font-semibold text-zinc-700 dark:text-zinc-200">{{ displayCurrency(stats.valor_liquido ?? 0) }}</strong></span>
+                <span>PIX {{ displayNumber(stats.vendas_pix ?? 0) }} · Cartão {{ displayNumber(stats.vendas_cartao ?? 0) }} · Boleto {{ displayNumber(stats.vendas_boleto ?? 0) }}</span>
+            </p>
+        </section>
 
         <AuroraPageSection>
             <div class="flex flex-wrap items-center justify-between gap-3">
+                <p class="text-sm font-semibold text-zinc-900 dark:text-white">{{ t('sales.filters', 'Filtros') }}</p>
                 <nav
                     class="pn-seg max-w-full flex-wrap"
                     :aria-label="t('sales.filter.label', 'Filtro de status')"
@@ -774,29 +845,6 @@ const exportJsonUrl = computed(() => `/vendas/export?${buildExportSearchParams('
                         {{ opt.label }}
                     </button>
                 </nav>
-                <div class="flex flex-wrap items-center gap-2">
-                    <a
-                        :href="exportCsvUrl"
-                        :class="btnSecondary"
-                    >
-                        <Download class="h-4 w-4" />
-                        {{ t('sales.export.csv', 'Exportar CSV') }}
-                    </a>
-                    <a
-                        :href="exportXlsUrl"
-                        :class="btnSecondary"
-                    >
-                        <Download class="h-4 w-4" />
-                        {{ t('sales.export.xls', 'Exportar XLS') }}
-                    </a>
-                    <a
-                        :href="exportJsonUrl"
-                        :class="btnSecondary"
-                    >
-                        <Download class="h-4 w-4" />
-                        {{ t('sales.export.json', 'Exportar JSON') }}
-                    </a>
-                </div>
             </div>
 
         <div :class="stackClass">
@@ -1061,11 +1109,11 @@ const exportJsonUrl = computed(() => `/vendas/export?${buildExportSearchParams('
 
         <AuroraPageSection flush>
         <!-- Tabela de vendas -->
-        <div class="space-y-3 sm:hidden">
+        <div class="space-y-2 sm:hidden">
             <div
                 v-for="v in vendasList"
                 :key="vendaRowKey(v)"
-                class="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/60 dark:hover:bg-zinc-700/80"
+                class="rounded-xl border border-zinc-200 bg-white p-3.5 shadow-sm transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/60 dark:hover:bg-zinc-700/80"
                 role="button"
                 tabindex="0"
                 @click="openRowDetail(v)"
@@ -1135,45 +1183,22 @@ const exportJsonUrl = computed(() => `/vendas/export?${buildExportSearchParams('
                     </div>
                 </div>
 
-                <div class="mt-4 rounded-lg bg-zinc-50/60 p-3 dark:bg-zinc-900/30">
-                    <div class="grid grid-cols-2 gap-x-4 gap-y-3">
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                                {{ t('sales.customer', 'Cliente') }}
-                            </p>
-                            <p class="mt-1 break-words text-sm font-medium leading-snug text-zinc-900 dark:text-white">
-                                {{ customerDisplayName(v) }}
-                            </p>
-                            <p class="mt-0.5 break-words text-xs leading-snug text-zinc-500 dark:text-zinc-400">
-                                {{ customerDisplayEmail(v) }}
-                            </p>
-                        </div>
-                        <div class="min-w-0 text-right">
-                            <p class="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                                {{ t('sales.status', 'Status') }}
-                            </p>
-                            <div class="mt-1 flex flex-col items-end gap-1">
-                                <span
-                                    :class="[
-                                        'inline-flex w-fit rounded-full px-2 py-0.5 text-xs font-medium',
-                                        rowStatusBadgeClass(v),
-                                    ]"
-                                >
-                                    {{ rowStatusBadgeLabel(v) }}
-                                </span>
-                                <span class="break-words text-xs leading-snug text-zinc-500 dark:text-zinc-400">
-                                    {{ v.gateway_label ?? '–' }}
-                                </span>
-                            </div>
-                        </div>
-                        <div class="col-span-2 flex items-end justify-between gap-3">
-                            <p class="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                                {{ t('sales.metrics.net_amount', 'Valor líquido') }}
-                            </p>
-                            <p class="text-base font-semibold tabular-nums text-zinc-900 dark:text-white">
-                                {{ formatBRL(v.amount_net ?? v.amount_total ?? v.amount) }}
-                            </p>
-                        </div>
+                <div class="mt-3 flex items-end justify-between gap-3 border-t border-zinc-100 pt-3 dark:border-zinc-700/60">
+                    <div class="min-w-0">
+                        <p class="truncate text-sm font-medium text-zinc-900 dark:text-white">{{ customerDisplayName(v) }}</p>
+                        <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">{{ customerDisplayEmail(v) }}</p>
+                        <p v-if="affiliateDisplayName(v) && affiliateDisplayName(v) !== '—' && affiliateDisplayName(v) !== '–'" class="mt-1 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {{ t('sales.affiliate', 'Afiliado') }}: {{ affiliateDisplayName(v) }}
+                        </p>
+                    </div>
+                    <div class="flex shrink-0 flex-col items-end gap-1">
+                        <p class="text-base font-semibold tabular-nums text-zinc-900 dark:text-white">
+                            {{ formatBRL(v.amount_net ?? v.amount_total ?? v.amount) }}
+                        </p>
+                        <span :class="['inline-flex w-fit rounded-full px-2 py-0.5 text-[11px] font-medium', rowStatusBadgeClass(v)]">
+                            {{ rowStatusBadgeLabel(v) }}
+                        </span>
+                        <span v-if="v.gateway_label" class="text-[11px] text-zinc-500 dark:text-zinc-400">{{ v.gateway_label }}</span>
                     </div>
                 </div>
             </div>
@@ -1214,6 +1239,11 @@ const exportJsonUrl = computed(() => `/vendas/export?${buildExportSearchParams('
                             class="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
                         >
                             {{ t('sales.customer', 'Cliente') }}
+                        </th>
+                        <th
+                            class="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
+                        >
+                            {{ t('sales.affiliate', 'Afiliado') }}
                         </th>
                         <th
                             class="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400"
@@ -1273,6 +1303,16 @@ const exportJsonUrl = computed(() => `/vendas/export?${buildExportSearchParams('
                                 </span>
                                 <span class="text-xs text-zinc-500 dark:text-zinc-400">
                                     {{ customerDisplayEmail(v) }}
+                                </span>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="flex flex-col gap-0.5">
+                                <span class="text-sm font-medium text-zinc-900 dark:text-white">
+                                    {{ affiliateDisplayName(v) }}
+                                </span>
+                                <span class="text-xs text-zinc-500 dark:text-zinc-400">
+                                    {{ affiliateDisplayEmail(v) }}
                                 </span>
                             </div>
                         </td>

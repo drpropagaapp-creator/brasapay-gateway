@@ -9,9 +9,9 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 const canvasRef = ref(null);
 const SCALE = 0.16;
 const RIBBONS = [
-    { color: [0, 136, 148], y: 0.2, amp: 0.11, freq: 0.9, speed: 0.11, thick: 0.5, alpha: 0.5, phase: 3.1 },
-    { color: [10, 152, 110], y: 0.12, amp: 0.1, freq: 1.4, speed: 0.16, thick: 0.38, alpha: 0.55, phase: 0 },
-    { color: [92, 181, 54], y: 0.06, amp: 0.07, freq: 2.1, speed: -0.12, thick: 0.24, alpha: 0.32, phase: 1.7 },
+    { color: [13, 141, 149], y: 0.2, amp: 0.11, freq: 0.9, speed: 0.11, thick: 0.5, alpha: 0.5, phase: 3.1 },
+    { color: [13, 141, 149], y: 0.12, amp: 0.1, freq: 1.4, speed: 0.16, thick: 0.38, alpha: 0.55, phase: 0 },
+    { color: [140, 212, 78], y: 0.06, amp: 0.07, freq: 2.1, speed: -0.12, thick: 0.24, alpha: 0.32, phase: 1.7 },
 ];
 
 let ctx = null;

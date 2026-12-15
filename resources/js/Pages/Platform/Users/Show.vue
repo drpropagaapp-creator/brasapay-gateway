@@ -7,10 +7,45 @@ import MerchantAdminNotesPanel from '@/components/platform/MerchantAdminNotesPan
 import MerchantProductsTab from '@/components/platform/MerchantProductsTab.vue';
 import MerchantWalletMovementsTab from '@/components/platform/MerchantWalletMovementsTab.vue';
 import Button from '@/components/ui/Button.vue';
-import { BadgeCheck, Shield, MessageCircle, MapPin, User as UserIcon, ContactRound } from 'lucide-vue-next';
+import PlatformStepUpModal from '@/components/platform/PlatformStepUpModal.vue';
+import { BadgeCheck, LogIn, Shield, MessageCircle, MapPin, User as UserIcon, ContactRound } from 'lucide-vue-next';
 import { buildWhatsAppUrl } from '@/lib/whatsappUrl';
 
 defineOptions({ layout: LayoutPlatform });
+
+/* Acessar o painel do vendedor sem a senha dele (somente leitura, abre em outra aba) */
+const accessStepUpOpen = ref(false);
+
+function openSellerPanel(totpCode = '') {
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = `/plataforma/usuarios/${props.merchant.id}/acessar-painel`;
+    form.target = '_blank';
+    for (const [name, value] of [['_token', token], ['totp_code', totpCode]]) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+    }
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
+}
+
+function accessSellerPanel() {
+    if (usePage().props.auth?.user?.totp_enabled) {
+        accessStepUpOpen.value = true;
+        return;
+    }
+    openSellerPanel();
+}
+
+function onAccessStepUpConfirm(payload) {
+    accessStepUpOpen.value = false;
+    openSellerPanel(payload?.totp_code || '');
+}
 
 const page = usePage();
 
@@ -41,6 +76,16 @@ const props = defineProps({
             checkout: { gross: 0, count: 0, fees: 0 },
             api_pix: { gross: 0, count: 0, fees: 0 },
             total: { gross: 0, count: 0, fees: 0 },
+        }),
+    },
+    platform_fees: {
+        type: Object,
+        default: () => ({
+            entry_fees: 0,
+            withdrawal_fees: 0,
+            total_fees: 0,
+            sales_count: 0,
+            withdrawals_count: 0,
         }),
     },
     achievements_progress: { type: Object, default: null },
@@ -276,6 +321,15 @@ function formatFeePreview(percent, fixed) {
                 </p>
             </div>
             <div class="flex flex-wrap gap-2">
+                <button
+                    type="button"
+                    class="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
+                    title="Abre o painel deste vendedor em outra aba, sem a senha dele. Somente leitura, por 30 minutos."
+                    @click="accessSellerPanel"
+                >
+                    <LogIn class="h-4 w-4" />
+                    Acessar painel do vendedor
+                </button>
                 <Link
                     :href="`/plataforma/usuarios/${merchant.id}/edit`"
                     class="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
@@ -688,22 +742,28 @@ function formatFeePreview(percent, fixed) {
                                     {{ merchant.referred_by.name }}
                                 </Link>
                                 <span class="text-zinc-500"> · desde {{ formatDate(merchant.referred_by.referred_at) }}</span>
-                                <div class="mt-1">
+                                <div class="mt-1 flex flex-wrap gap-3">
+                                    <Link
+                                        :href="`/plataforma/usuarios/${merchant.id}/edit`"
+                                        class="text-xs text-[var(--color-primary)] underline"
+                                    >
+                                        Alterar na edição
+                                    </Link>
                                     <Link
                                         href="/plataforma/indique-e-ganhe?tab=indicacoes"
                                         class="text-xs text-zinc-500 underline"
                                     >
-                                        Gerenciar em Indique e Ganhe
+                                        Ver em Indique e Ganhe
                                     </Link>
                                 </div>
                             </template>
                             <template v-else>
                                 —
                                 <Link
-                                    href="/plataforma/indique-e-ganhe?tab=indicacoes"
+                                    :href="`/plataforma/usuarios/${merchant.id}/edit`"
                                     class="ml-2 text-xs text-[var(--color-primary)] underline"
                                 >
-                                    Atribuir
+                                    Definir na edição
                                 </Link>
                             </template>
                         </dd>
@@ -745,7 +805,30 @@ function formatFeePreview(percent, fixed) {
 
         <section class="space-y-3">
             <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-500">Faturamento por canal</h2>
-            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+                    <p
+                        class="text-xs uppercase text-emerald-800 dark:text-emerald-200"
+                        title="Soma do que a plataforma reteve deste infoprodutor em taxas de venda e de saque, desde o início"
+                    >
+                        Taxas totais
+                    </p>
+                    <p class="mt-1 text-lg font-semibold tabular-nums text-emerald-950 dark:text-emerald-50">
+                        {{ formatBRL(platform_fees.total_fees) }}
+                    </p>
+                    <p
+                        class="mt-2 text-[11px] text-emerald-900/80 dark:text-emerald-100/80"
+                        title="Taxa retida no crédito da venda. A liberação da liquidação não conta de novo. Estorno posterior não devolve essa taxa."
+                    >
+                        Taxas de entradas: {{ formatBRL(platform_fees.entry_fees) }}
+                    </p>
+                    <p
+                        class="mt-1 text-[11px] text-emerald-900/80 dark:text-emerald-100/80"
+                        title="Taxa retida em saques pendentes, em processamento ou pagos. Saques falhos ou recusados não entram."
+                    >
+                        Taxas de saques: {{ formatBRL(platform_fees.withdrawal_fees) }}
+                    </p>
+                </div>
                 <div class="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800">
                     <p
                         class="text-xs uppercase text-zinc-500"
@@ -780,7 +863,7 @@ function formatFeePreview(percent, fixed) {
                         Taxas: {{ formatBRL(revenue_breakdown.checkout.fees) }}
                     </p>
                 </div>
-                <div class="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800 sm:col-span-2 lg:col-span-1">
+                <div class="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800">
                     <p
                         class="text-xs uppercase text-zinc-500"
                         title="Cobranças criadas via API PIX (integração)"
@@ -1001,5 +1084,14 @@ function formatFeePreview(percent, fixed) {
             </div>
         </section>
         </template>
+        <PlatformStepUpModal
+            :open="accessStepUpOpen"
+            :loading="false"
+            title="Acessar painel do vendedor"
+            description="Informe o código 2FA do seu perfil de operador. O painel abre em outra aba, somente leitura."
+            confirm-label="Acessar"
+            @close="accessStepUpOpen = false"
+            @confirm="onAccessStepUpConfirm"
+        />
     </div>
 </template>

@@ -17,7 +17,8 @@ class EnsureSellerPanel
         if (! $user) {
             abort(403, 'Acesso não autorizado.');
         }
-        if (CustomerImpersonation::isActive($request)) {
+        $viewingAsSeller = CustomerImpersonation::isActive($request) && CustomerImpersonation::isSellerMode($request);
+        if (CustomerImpersonation::isActive($request) && ! $viewingAsSeller) {
             return redirect('/painel-cliente');
         }
         if ($user->canAccessPlatformPanel()) {
@@ -51,6 +52,10 @@ class EnsureSellerPanel
                 ->with('info', 'Confirme seu e-mail para continuar.');
         }
 
+        if (! $viewingAsSeller) {
+            \App\Support\KycEnforcement::grantSelfServiceBasicApproval($user);
+        }
+
         if ($user->mustStayOnKycOnboardingRoutes() && ! $this->isKycOnboardingRoute($request)) {
             return redirect('/financeiro?tab=seus-dados')
                 ->with('info', $user->sellerPanelRestrictedMessage());
@@ -81,6 +86,7 @@ class EnsureSellerPanel
             'kyc.document',
             'kyc.finalize',
             'kyc.store',
+            'kyc.didit',
             'financeiro.seller.index',
             'logout',
             'panel.switch',

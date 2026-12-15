@@ -54,8 +54,8 @@ function renderPoints() {
         const hasConv = Number(p.conversions || 0) > 0;
         const circle = L.circleMarker([lat, lng], {
             radius: radiusFor(p),
-            color: hasConv ? '#8fa611' : '#1c78c9',
-            fillColor: hasConv ? '#e1fb4d' : '#7cc4ff',
+            color: hasConv ? '#06545a' : '#1c78c9',
+            fillColor: hasConv ? '#0a7179' : '#7cc4ff',
             fillOpacity: 0.55,
             weight: 1.5,
         });

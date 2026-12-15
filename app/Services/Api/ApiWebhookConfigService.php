@@ -6,6 +6,7 @@ use App\Models\ApiApplication;
 use App\Models\ApiApplicationWebhook;
 use App\Models\ApiKey;
 use App\Support\ApiWebhookEvents;
+use App\Support\WebhookUrlValidator;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -46,6 +47,10 @@ class ApiWebhookConfigService
             ]);
 
             return new WebhookProvisionResult($app->fresh());
+        }
+
+        if (is_string($url) && trim($url) !== '') {
+            WebhookUrlValidator::assertAllowed(trim($url));
         }
 
         if ($creating) {

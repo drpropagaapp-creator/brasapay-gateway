@@ -194,9 +194,14 @@ class McpOauthService
             return 'MCP não está habilitado para esta conta.';
         }
 
-        $credential = McpCredential::query()->forTenant($tenantId)->active()->first();
-        if ($credential === null) {
-            return 'Ative o MCP no painel (Integrações) antes de autorizar o ChatGPT. O token do Claude não é substituído neste login.';
+        // O titular conecta direto pelo login da IA, sem ativar nada antes (como o login OAuth
+        // de outros gateways). Membro da equipe só conecta se o titular já ligou o MCP no painel,
+        // porque o acesso lê vendas e altera produtos da conta inteira.
+        if ($user->isTeam()) {
+            $credential = McpCredential::query()->forTenant($tenantId)->active()->first();
+            if ($credential === null) {
+                return 'Peça ao titular da conta para ligar o MCP em Integrações antes de conectar.';
+            }
         }
 
         return null;

@@ -112,21 +112,19 @@ onBeforeUnmount(() => {
     <section ref="scene" class="ph" aria-label="Notificação de venda no celular">
         <div class="lp-wrap ph-grid">
             <div class="ph-copy">
-                <p class="lp-eyebrow">SEU NEGÓCIO NA PALMA DA MÃO</p>
-                <h2 class="sr-only">Suas vendas acontecem. Você acompanha tudo.</h2>
+                <p class="lp-eyebrow">APP BRASAPAY</p>
+                <h2 class="sr-only">Sua operação no bolso, com o app BrasaPay.</h2>
                 <div class="ph-lines" aria-hidden="true">
-                    <p class="lp-h2 ph-line">Suas vendas<br />acontecem.</p>
-                    <p class="lp-h2 ph-line">Você acompanha<br /><span class="lp-grad">tudo.</span></p>
-                    <p class="lp-h2 ph-line">Mais clareza<br /><span class="lp-grad">para decidir.</span></p>
+                    <p class="lp-h2 ph-line">Sua operação<br />no bolso.</p>
+                    <p class="lp-h2 ph-line">Cada venda vira<br /><span class="lp-grad">notificação.</span></p>
+                    <p class="lp-h2 ph-line">Com o app<br /><span class="lp-grad">BrasaPay.</span></p>
                 </div>
                 <p class="lp-sub-sm">
-                    Chega de perder tempo tentando entender seus próprios números. Tenha uma visão mais
-                    clara das suas operações, acompanhe o desempenho do seu negócio e tome decisões com
-                    mais segurança.
+                    Instale direto do navegador e acompanhe vendas, saldo e notificações de cada pagamento
+                    aprovado, de onde estiver.
                 </p>
-                <p class="lp-strong">Mais clareza para decidir. Mais liberdade para crescer.</p>
+                <slot name="cta" />
             </div>
-
             <div class="ph-stage">
                 <div class="ph-glow" aria-hidden="true"></div>
                 <div class="ph-device">
@@ -217,7 +215,7 @@ onBeforeUnmount(() => {
     width: 420px;
     height: 420px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(10, 152, 110, 0.4), rgba(92, 181, 54, 0.08) 55%, transparent 72%);
+    background: radial-gradient(circle, rgba(13, 141, 149, 0.4), rgba(140, 212, 78, 0.08) 55%, transparent 72%);
     filter: blur(34px);
 }
 .ph-device {
@@ -243,7 +241,7 @@ onBeforeUnmount(() => {
     width: 86px;
     height: 24px;
     border-radius: 14px;
-    background: #050807;
+    background: #061a20;
     z-index: 3;
 }
 .ph-screen {
@@ -252,9 +250,9 @@ onBeforeUnmount(() => {
     border-radius: 35px;
     overflow: hidden;
     background:
-        radial-gradient(90% 60% at 80% 0%, rgba(10, 152, 110, 0.22), transparent 60%),
-        radial-gradient(80% 60% at 10% 100%, rgba(92, 181, 54, 0.12), transparent 60%),
-        linear-gradient(170deg, #0a1517 0%, #04090b 100%);
+        radial-gradient(90% 60% at 80% 0%, rgba(13, 141, 149, 0.22), transparent 60%),
+        radial-gradient(80% 60% at 10% 100%, rgba(140, 212, 78, 0.12), transparent 60%),
+        linear-gradient(170deg, #0d2e37 0%, #05191f 100%);
     padding: 64px 12px 16px;
     display: flex;
     flex-direction: column;
@@ -286,7 +284,7 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    background: rgba(22, 34, 36, 0.86);
+    background: rgba(18, 56, 66, 0.86);
     border: 1px solid rgba(140, 195, 200, 0.2);
     backdrop-filter: blur(14px);
     border-radius: 16px;
@@ -302,8 +300,8 @@ onBeforeUnmount(() => {
     border-radius: 9px;
     display: grid;
     place-items: center;
-    background: linear-gradient(160deg, #0f1d20, #061012);
-    border: 1px solid rgba(0, 136, 148, 0.35);
+    background: linear-gradient(160deg, #0e3039, #072128);
+    border: 1px solid rgba(13, 141, 149, 0.35);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 .ph-notif-icon img {
@@ -346,8 +344,8 @@ onBeforeUnmount(() => {
     padding: 0.3rem 0.6rem;
     border-radius: 999px;
     color: #f4fcfa;
-    background: linear-gradient(95deg, #5cb536, #0a986e);
-    box-shadow: 0 8px 22px -8px rgba(10, 152, 110, 0.8);
+    background: linear-gradient(95deg, #8cd44e, #0a7179);
+    box-shadow: 0 8px 22px -8px rgba(13, 141, 149, 0.8);
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
@@ -366,8 +364,8 @@ onBeforeUnmount(() => {
     justify-content: space-between;
     padding: 0.8rem 0.95rem;
     border-radius: 16px;
-    background: rgba(11, 20, 22, 0.92);
-    border: 1px solid rgba(10, 152, 110, 0.35);
+    background: rgba(11, 42, 51, 0.92);
+    border: 1px solid rgba(13, 141, 149, 0.35);
 }
 .ph-balance span {
     font-size: 0.68rem;
@@ -377,7 +375,7 @@ onBeforeUnmount(() => {
     font-size: 1.02rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    background: linear-gradient(95deg, #5cb536, #0a986e);
+    background: linear-gradient(95deg, #8cd44e, #0a7179);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;

@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ProductAffiliateEnrollment;
 use App\Services\StorageService;
 use App\Support\AffiliateCheckoutLinks;
+use App\Support\ExternalSalesPageLinks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -27,7 +28,8 @@ class AffiliateProductPanelController extends Controller
             ->with(['product' => function ($q) {
                 $q->select([
                     'id', 'tenant_id', 'name', 'slug', 'type', 'billing_type', 'price', 'currency',
-                    'is_active', 'image', 'checkout_slug',
+                    'is_active', 'image', 'checkout_slug', 'affiliate_commission_percent',
+                    'external_sales_page_enabled', 'external_sales_page_url',
                 ]);
             }])
             ->orderByRaw("case status when 'approved' then 0 when 'pending' then 1 else 2 end")
@@ -56,6 +58,9 @@ class AffiliateProductPanelController extends Controller
             if ($currency !== 'BRL') {
                 $priceBrl = $currency === 'EUR' ? $priceBrl / ($rates['brl_eur'] ?? 0.16) : $priceBrl / ($rates['brl_usd'] ?? 0.18);
             }
+            $priceBrl = round($priceBrl, 2);
+            $commissionPercent = round((float) $p->affiliate_commission_percent, 2);
+            $commissionAmountBrl = round($priceBrl * $commissionPercent / 100, 2);
 
             $items[] = [
                 'enrollment_id' => $e->id,
@@ -65,12 +70,15 @@ class AffiliateProductPanelController extends Controller
                 'type' => $p->type,
                 'type_label' => Product::typeConfig()[$p->type]['label'] ?? $p->type,
                 'billing_type_label' => Product::billingTypeLabels()[$p->billing_type] ?? $p->billing_type,
-                'price_brl' => round($priceBrl, 2),
+                'price_brl' => $priceBrl,
+                'affiliate_commission_percent' => $commissionPercent,
+                'commission_amount_brl' => $commissionAmountBrl,
                 'currency' => $currency,
                 'is_active' => (bool) $p->is_active,
                 'image_url' => $imageUrl,
                 'checkout_slug' => $p->checkout_slug,
                 'affiliate_link' => $link,
+                'external_sales_link' => ExternalSalesPageLinks::withRef($p, (string) ($e->public_ref ?? '')),
                 'public_ref' => $e->public_ref,
             ];
         }
@@ -111,6 +119,7 @@ class AffiliateProductPanelController extends Controller
                 'id' => $enrollment->id,
                 'public_ref' => $enrollment->public_ref,
                 'affiliate_link' => $affiliateLink,
+                'external_sales_link' => ExternalSalesPageLinks::withRef($produto, (string) ($enrollment->public_ref ?? '')),
                 'offer_links' => $offerLinks,
                 'conversion_pixels' => $enrollment->conversion_pixels ?? Product::defaultConversionPixels(),
             ],

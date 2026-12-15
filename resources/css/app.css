@@ -3,6 +3,9 @@
 @import './paynext/components.css';
 @import './paynext/extensions.css';
 @import './paynext/overrides.css';
+@import './brasapay-theme.css';
+@import './brasa.css';
+@import './bp-docs.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';

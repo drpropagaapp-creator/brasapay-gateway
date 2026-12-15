@@ -95,6 +95,48 @@ class GatewayInboundWebhookAuthTest extends TestCase
         $this->assertTrue(GatewayInboundWebhookAuth::verifyHmacSha256Body($request, 'pushinpay', 1, 'X-Webhook-Signature'));
     }
 
+    public function test_pushinpay_accepts_panel_header_value(): void
+    {
+        $credential = GatewayCredential::create([
+            'tenant_id' => null,
+            'gateway_slug' => 'pushinpay',
+            'credentials' => '',
+            'is_connected' => true,
+        ]);
+        $credential->setEncryptedCredentials([
+            'webhook_secret' => 'segredo-do-painel',
+            'webhook_header_name' => 'X-Pushinpay-Token',
+        ]);
+        $credential->save();
+
+        $request = Request::create(
+            '/webhooks/gateways/pushinpay',
+            'POST',
+            [],
+            [],
+            [],
+            ['HTTP_X-Pushinpay-Token' => 'segredo-do-painel'],
+            '{"id":"tx_2","status":"paid"}'
+        );
+
+        $this->assertTrue(GatewayInboundWebhookAuth::verifyPushinPay($request, 1));
+    }
+
+    public function test_pushinpay_rejects_webhook_without_secret(): void
+    {
+        $request = Request::create(
+            '/webhooks/gateways/pushinpay',
+            'POST',
+            [],
+            [],
+            [],
+            [],
+            '{"id":"tx_3","status":"paid"}'
+        );
+
+        $this->assertFalse(GatewayInboundWebhookAuth::verifyPushinPay($request, 1));
+    }
+
     public function test_woovi_accepts_authorization_header_matching_webhook_secret(): void
     {
         $secret = 'woovi-authorization-token';
@@ -135,8 +177,9 @@ class GatewayInboundWebhookAuthTest extends TestCase
         $this->assertFalse(GatewayInboundWebhookAuth::verifyWoovi($request, null));
     }
 
-    public function test_bspay_skips_hmac_when_secret_missing(): void
+    public function test_bspay_allows_ip_origin_when_secret_missing(): void
     {
+        // Em testing, skip_ip_check_in_testing=true; sem secret legado = allowlist oficial.
         $request = Request::create(
             '/webhooks/gateways/bspay',
             'POST',
@@ -148,6 +191,88 @@ class GatewayInboundWebhookAuthTest extends TestCase
         );
 
         $this->assertTrue(GatewayInboundWebhookAuth::verifyBspay($request, 1));
+    }
+
+    public function test_bspay_rejects_missing_signature_when_secret_configured(): void
+    {
+        $credential = GatewayCredential::create([
+            'tenant_id' => null,
+            'gateway_slug' => 'bspay',
+            'credentials' => '',
+            'is_connected' => true,
+        ]);
+        $credential->setEncryptedCredentials(['webhook_secret' => 'bspay-callback-secret']);
+        $credential->save();
+
+        $request = Request::create(
+            '/webhooks/gateways/bspay',
+            'POST',
+            [],
+            [],
+            [],
+            ['HTTP_X-BSPay-Event' => 'cashout.failed'],
+            '{"data":{"transaction_id":"tx_1","status":"failed"}}'
+        );
+
+        $this->assertFalse(GatewayInboundWebhookAuth::verifyBspay($request, 1));
+    }
+
+    public function test_xpag_requires_hmac_with_client_secret(): void
+    {
+        $credential = GatewayCredential::create([
+            'tenant_id' => null,
+            'gateway_slug' => 'xpag',
+            'credentials' => '',
+            'is_connected' => true,
+        ]);
+        $credential->setEncryptedCredentials([
+            'client_id' => 'cid',
+            'client_secret' => 'xpag-client-secret',
+        ]);
+        $credential->save();
+
+        $body = '{"type":"cashout","status":"failed","e2e":"E1","currency":"BRL"}';
+        $bad = Request::create('/webhooks/gateways/xpag', 'POST', [], [], [], [], $body);
+        $this->assertFalse(GatewayInboundWebhookAuth::verifyXpag($bad, null));
+
+        $sig = hash_hmac('sha256', $body, 'xpag-client-secret');
+        $ok = Request::create(
+            '/webhooks/gateways/xpag',
+            'POST',
+            [],
+            [],
+            [],
+            ['HTTP_X-WEBHOOK-SIGNATURE' => $sig],
+            $body
+        );
+        $this->assertTrue(GatewayInboundWebhookAuth::verifyXpag($ok, null));
+    }
+
+    public function test_versell_requires_webhook_secret_header(): void
+    {
+        $credential = GatewayCredential::create([
+            'tenant_id' => null,
+            'gateway_slug' => 'versell',
+            'credentials' => '',
+            'is_connected' => true,
+        ]);
+        $credential->setEncryptedCredentials(['webhook_secret' => 'versell-whsec']);
+        $credential->save();
+
+        $body = '{"status":"FAILED","endToEndId":"E1"}';
+        $bad = Request::create('/webhooks/gateways/versell/cashout', 'POST', [], [], [], [], $body);
+        $this->assertFalse(GatewayInboundWebhookAuth::verifyVersell($bad, null));
+
+        $ok = Request::create(
+            '/webhooks/gateways/versell/cashout',
+            'POST',
+            [],
+            [],
+            [],
+            ['HTTP_X-WEBHOOK-SECRET' => 'versell-whsec'],
+            $body
+        );
+        $this->assertTrue(GatewayInboundWebhookAuth::verifyVersell($ok, null));
     }
 
     public function test_bspay_accepts_valid_hmac_and_timestamp(): void
@@ -210,5 +335,153 @@ class GatewayInboundWebhookAuthTest extends TestCase
         );
 
         $this->assertFalse(GatewayInboundWebhookAuth::verifyBspay($request, 1));
+    }
+
+    public function test_mercadopago_allows_unsigned_only_when_no_secret_configured(): void
+    {
+        $request = Request::create(
+            '/webhooks/gateways/mercadopago',
+            'POST',
+            [],
+            [],
+            [],
+            [],
+            '{"type":"payment","data":{"id":"999"}}'
+        );
+
+        $this->assertTrue(GatewayInboundWebhookAuth::verifyMercadoPago($request, null));
+    }
+
+    public function test_mercadopago_rejects_missing_signature_when_secret_configured(): void
+    {
+        $credential = GatewayCredential::create([
+            'tenant_id' => null,
+            'gateway_slug' => 'mercadopago',
+            'credentials' => '',
+            'is_connected' => true,
+        ]);
+        $credential->setEncryptedCredentials([
+            'access_token' => 'TEST_TOKEN',
+            'webhook_secret' => 'mp-webhook-secret-required',
+        ]);
+        $credential->save();
+
+        $request = Request::create(
+            '/webhooks/gateways/mercadopago',
+            'POST',
+            [],
+            [],
+            [],
+            [],
+            '{"type":"payment","data":{"id":"999"}}'
+        );
+
+        $this->assertFalse(GatewayInboundWebhookAuth::verifyMercadoPago($request, null));
+    }
+
+    public function test_mercadopago_accepts_valid_x_signature(): void
+    {
+        $secret = 'mp-webhook-secret-synthetic';
+        $credential = GatewayCredential::create([
+            'tenant_id' => null,
+            'gateway_slug' => 'mercadopago',
+            'credentials' => '',
+            'is_connected' => true,
+        ]);
+        $credential->setEncryptedCredentials([
+            'access_token' => 'TEST_TOKEN',
+            'webhook_secret' => $secret,
+        ]);
+        $credential->save();
+
+        $dataId = '987654321';
+        $requestId = 'req-synthetic-1';
+        $ts = (string) time();
+        $manifest = GatewayInboundWebhookAuth::buildMercadoPagoManifest($dataId, $requestId, $ts);
+        $v1 = hash_hmac('sha256', $manifest, $secret);
+
+        $request = Request::create(
+            '/webhooks/gateways/mercadopago?data.id='.$dataId,
+            'POST',
+            [],
+            [],
+            [],
+            [
+                'HTTP_X-SIGNATURE' => "ts={$ts},v1={$v1}",
+                'HTTP_X-REQUEST-ID' => $requestId,
+                'CONTENT_TYPE' => 'application/json',
+            ],
+            json_encode(['type' => 'payment', 'action' => 'payment.updated', 'data' => ['id' => $dataId]], JSON_THROW_ON_ERROR)
+        );
+
+        $this->assertTrue(GatewayInboundWebhookAuth::verifyMercadoPago($request, null));
+    }
+
+    public function test_mercadopago_rejects_invalid_x_signature_when_secret_configured(): void
+    {
+        $credential = GatewayCredential::create([
+            'tenant_id' => null,
+            'gateway_slug' => 'mercadopago',
+            'credentials' => '',
+            'is_connected' => true,
+        ]);
+        $credential->setEncryptedCredentials([
+            'access_token' => 'TEST_TOKEN',
+            'webhook_secret' => 'mp-webhook-secret-synthetic',
+        ]);
+        $credential->save();
+
+        $ts = (string) time();
+        $request = Request::create(
+            '/webhooks/gateways/mercadopago?data.id=111',
+            'POST',
+            [],
+            [],
+            [],
+            [
+                'HTTP_X-SIGNATURE' => "ts={$ts},v1=".str_repeat('ab', 32),
+                'HTTP_X-REQUEST-ID' => 'req-bad',
+            ],
+            '{"type":"payment","data":{"id":"111"}}'
+        );
+
+        $this->assertFalse(GatewayInboundWebhookAuth::verifyMercadoPago($request, null));
+    }
+
+    public function test_mercadopago_rejects_stale_x_signature_timestamp(): void
+    {
+        $secret = 'mp-webhook-secret-synthetic';
+        $credential = GatewayCredential::create([
+            'tenant_id' => null,
+            'gateway_slug' => 'mercadopago',
+            'credentials' => '',
+            'is_connected' => true,
+        ]);
+        $credential->setEncryptedCredentials([
+            'access_token' => 'TEST_TOKEN',
+            'webhook_secret' => $secret,
+        ]);
+        $credential->save();
+
+        $dataId = '222';
+        $requestId = 'req-stale';
+        $ts = (string) (time() - 10_000);
+        $manifest = GatewayInboundWebhookAuth::buildMercadoPagoManifest($dataId, $requestId, $ts);
+        $v1 = hash_hmac('sha256', $manifest, $secret);
+
+        $request = Request::create(
+            '/webhooks/gateways/mercadopago?data.id='.$dataId,
+            'POST',
+            [],
+            [],
+            [],
+            [
+                'HTTP_X-SIGNATURE' => "ts={$ts},v1={$v1}",
+                'HTTP_X-REQUEST-ID' => $requestId,
+            ],
+            '{"type":"payment","data":{"id":"222"}}'
+        );
+
+        $this->assertFalse(GatewayInboundWebhookAuth::verifyMercadoPago($request, null));
     }
 }

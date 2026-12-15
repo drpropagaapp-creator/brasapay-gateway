@@ -45,6 +45,7 @@
         "lenis": "^1.3.27",
         "lucide-vue-next": "^0.575.0",
         "payment-token-efi": "^3.2.1",
+        "pdfjs-dist": "^5.7.284",
         "pinia": "^3.0.4",
         "qrcode": "^1.5.4",
         "qrcode.vue": "^3.8.0",

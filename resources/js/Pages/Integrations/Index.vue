@@ -10,7 +10,7 @@ import CademiSidebar from '@/components/integrations/CademiSidebar.vue';
 import UazapiSidebar from '@/components/integrations/UazapiSidebar.vue';
 import EvolutionSidebar from '@/components/integrations/EvolutionSidebar.vue';
 import McpSidebar from '@/components/integrations/McpSidebar.vue';
-import { Zap } from 'lucide-vue-next';
+import { Search } from 'lucide-vue-next';
 import { useI18n } from '@/composables/useI18n';
 
 defineOptions({ layout: LayoutInfoprodutor });
@@ -139,6 +139,36 @@ const APPS = computed(() => {
     });
 });
 
+/* Grupos por tipo de uso, para o vendedor achar rápido. Apps sem grupo vão para "Outros". */
+const GROUPS = [
+    { key: 'vendas', title: 'Rastreamento e notas fiscais', ids: ['utmify', 'webhook', 'spedy'] },
+    { key: 'mensagens', title: 'WhatsApp e Telegram', ids: ['uazapi', 'evolution', 'telegram'] },
+    { key: 'entrega', title: 'Área de membros e IA', ids: ['cademi', 'mcp'] },
+];
+
+const search = ref('');
+const onlyConnected = ref(false);
+
+const connectedCount = computed(() => APPS.value.filter((a) => a.status === 'active').length);
+
+const groupedApps = computed(() => {
+    const q = search.value.trim().toLowerCase();
+    const list = APPS.value.filter((a) => {
+        if (onlyConnected.value && a.status !== 'active') return false;
+        if (!q) return true;
+        return a.name.toLowerCase().includes(q) || (a.description || '').toLowerCase().includes(q);
+    });
+    const used = new Set();
+    const groups = GROUPS.map((g) => {
+        const apps = list.filter((a) => g.ids.includes(a.id));
+        apps.forEach((a) => used.add(a.id));
+        return { ...g, apps };
+    });
+    const rest = list.filter((a) => !used.has(a.id));
+    if (rest.length) groups.push({ key: 'outros', title: 'Outros', apps: rest });
+    return groups.filter((g) => g.apps.length);
+});
+
 const webhookSidebarOpen = ref(false);
 const utmifySidebarOpen = ref(false);
 const spedySidebarOpen = ref(false);
@@ -239,7 +269,7 @@ function onAppClick(app) {
     } else if (app.id === 'evolution') {
         openEvolutionSidebar();
     } else if (app.id === 'mcp') {
-        openMcpSidebar();
+        router.visit('/integracoes/mcp');
     } else if (app.id === 'telegram') {
         router.visit('/integracoes/telegram');
     }
@@ -247,29 +277,61 @@ function onAppClick(app) {
 </script>
 
 <template>
-    <div class="space-y-6">
-        <section>
-            <div class="mb-4 flex items-center gap-2">
-                <Zap class="h-5 w-5 text-[var(--color-primary)]" aria-hidden="true" />
-                <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">
-                    {{ t('integrations.title', 'Apps') }}
-                </h2>
+    <div class="space-y-4 sm:space-y-6">
+        <div class="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6 dark:border-zinc-700 dark:bg-zinc-900/60">
+            <div class="min-w-0">
+                <h1 class="text-lg font-semibold text-zinc-900 sm:text-xl dark:text-white">Integrações</h1>
+                <p class="mt-1 hidden text-sm text-zinc-600 sm:block dark:text-zinc-400">
+                    {{ t('integrations.subtitle', 'Conecte sua plataforma com sistemas externos via webhooks e outras integrações.') }}
+                </p>
             </div>
-            <p class="mb-6 text-sm text-zinc-600 dark:text-zinc-400">
-                {{ t('integrations.subtitle', 'Conecte sua plataforma com sistemas externos via webhooks e outras integrações.') }}
-            </p>
-            <div v-if="APPS.length" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <span v-if="APPS.length" class="shrink-0 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" data-testid="integrations-connected">
+                {{ connectedCount }} de {{ APPS.length }} conectados
+            </span>
+        </div>
+
+        <div v-if="APPS.length" class="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div class="relative flex-1">
+                <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" aria-hidden="true" />
+                <input
+                    v-model="search"
+                    type="search"
+                    placeholder="Buscar integração"
+                    class="w-full rounded-xl border border-zinc-200 bg-white py-2 pl-9 pr-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--color-primary)] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+                />
+            </div>
+            <div class="flex gap-1 rounded-xl border border-zinc-200 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900">
+                <button
+                    v-for="opt in [{ v: false, l: 'Todas' }, { v: true, l: 'Conectadas' }]"
+                    :key="opt.l"
+                    type="button"
+                    class="pn-keep-shape flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:flex-none"
+                    :class="onlyConnected === opt.v ? 'bg-[var(--color-primary)] text-white' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'"
+                    @click="onlyConnected = opt.v"
+                >
+                    {{ opt.l }}
+                </button>
+            </div>
+        </div>
+
+        <section v-for="g in groupedApps" :key="g.key" class="space-y-2 sm:space-y-3">
+            <h2 class="px-1 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ g.title }}</h2>
+            <div class="grid gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">
                 <AppCard
-                    v-for="app in APPS"
+                    v-for="app in g.apps"
                     :key="app.id"
                     :app="app"
                     @click="onAppClick(app)"
                 />
             </div>
-            <p v-else class="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-8 text-center text-sm text-zinc-500 dark:border-zinc-600 dark:bg-zinc-800/50 dark:text-zinc-400">
-                Nenhuma integração está disponível para esta conta no momento.
-            </p>
         </section>
+
+        <p v-if="APPS.length && !groupedApps.length" class="rounded-2xl border border-dashed border-zinc-300 px-4 py-8 text-center text-sm text-zinc-500 dark:border-zinc-600 dark:text-zinc-400">
+            {{ onlyConnected && !search ? 'Nenhuma integração conectada ainda.' : 'Nenhuma integração encontrada com essa busca.' }}
+        </p>
+        <p v-if="!APPS.length" class="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-8 text-center text-sm text-zinc-500 dark:border-zinc-600 dark:bg-zinc-800/50 dark:text-zinc-400">
+            Nenhuma integração está disponível para esta conta no momento.
+        </p>
 
         <WebhookSidebar
             :open="webhookSidebarOpen"

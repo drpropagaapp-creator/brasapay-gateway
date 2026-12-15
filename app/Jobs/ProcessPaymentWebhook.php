@@ -11,11 +11,15 @@ use App\Models\GatewayCredential;
 use App\Models\Order;
 use App\Models\Subscription;
 use App\Services\CajuPay\CajuPaySdkCheckoutService;
+use App\Services\LinaOpenx\LinaOpenxPixAutoService;
 use App\Services\PlatformOrderAdminService;
 use App\Support\CajuPayCheckoutMetadata;
 use App\Support\GatewayPaymentCredentials;
 use App\Support\MercadoPagoCredentialCandidates;
+use App\Support\Rls\AppliesRlsJobCleanup;
+use App\Support\Rls\RlsContext;
 use App\Services\EfiPixRecorrenteService;
+use App\Services\Asaas\AsaasPixAutoRenewalService;
 use App\Services\Versell\VersellPixAutoRenewalService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -27,6 +31,7 @@ use Illuminate\Queue\SerializesModels;
 
 class ProcessPaymentWebhook implements ShouldQueue
 {
+    use AppliesRlsJobCleanup;
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     /** Tentativas extras cobrem race payment.created → payment.updated no Mercado Pago PIX. */
@@ -62,6 +67,21 @@ class ProcessPaymentWebhook implements ShouldQueue
             return;
         }
 
+        // P3.3: contexto a partir do pedido persistido (não do payload). No-op se RLS off.
+        $tenantId = (int) ($order->tenant_id ?? 0);
+        if ($tenantId > 0 && RlsContext::enabled()) {
+            RlsContext::runAsTenant($tenantId, function () use ($order) {
+                $this->processWebhookForOrder($order->fresh() ?? $order);
+            });
+
+            return;
+        }
+
+        $this->processWebhookForOrder($order);
+    }
+
+    private function processWebhookForOrder(Order $order): void
+    {
         $this->syncMercadoPagoGatewayId($order);
 
         if ($this->shouldProcessMercadoPagoPaidBranch($order) || $this->isConfirmedPaidWebhook()) {
@@ -161,6 +181,20 @@ class ProcessPaymentWebhook implements ShouldQueue
 
     private function resolveOrderForWebhook(): ?Order
     {
+        // Com RLS fail-closed, SELECT sem contexto não encontra o pedido.
+        // Resolver mínimo (DEFINER lab) → depois handle() entra em runAsTenant.
+        if (RlsContext::enabled()) {
+            $resolved = \App\Support\Rls\RlsWebhook::resolveOrderByGatewayTransaction(
+                $this->gatewaySlug,
+                $this->transactionId
+            );
+            if ($resolved !== null && $resolved['tenant_id'] > 0) {
+                return RlsContext::runAsTenant($resolved['tenant_id'], function () use ($resolved) {
+                    return Order::query()->find($resolved['order_id']);
+                });
+            }
+        }
+
         $order = Order::where('gateway', $this->gatewaySlug)
             ->where('gateway_id', $this->transactionId)
             ->first();
@@ -362,10 +396,8 @@ class ProcessPaymentWebhook implements ShouldQueue
             if ($apiStatus !== 'paid' && $trustedCajuCheckoutWebhook) {
                 $apiStatus = 'paid';
             }
-            if ($apiStatus !== 'paid' && $this->isTrustedBspayPaidWebhook()) {
-                // cashin.confirmed é a fonte de verdade; o extrato list da BSPay frequentemente não devolve a linha.
-                $apiStatus = 'paid';
-            }
+            // BSPay: o cashin.confirmed chega sem assinatura, então NÃO é prova de pagamento
+            // (em 2026-12 foi forjado em massa). Só libera se a API da BSPay confirmar.
             // Mercado Pago: NUNCA liberar só pelo webhook/evento. Fonte de verdade = GET /v1/payments/{id}
             // (status approved). Se a API falhar (null) ou ainda estiver pending → retry; rejected → não liberar.
             if ($apiStatus !== 'paid') {
@@ -418,6 +450,8 @@ class ProcessPaymentWebhook implements ShouldQueue
                 $createExtra['gateway_subscription_id'] = $metadata['pushinpay_subscription_id'];
             } elseif (isset($metadata['linaopenx_pix_auto_consent_id']) && $this->gatewaySlug === 'linaopenx') {
                 $createExtra['gateway_subscription_id'] = $metadata['linaopenx_pix_auto_consent_id'];
+            } elseif (isset($metadata['asaas_pix_auto_authorization_id']) && $this->gatewaySlug === 'asaas' && ($metadata['asaas_pix_auto_status'] ?? null) !== 'REFUSED') {
+                $createExtra['gateway_subscription_id'] = $metadata['asaas_pix_auto_authorization_id'];
             }
 
             $sync = app(\App\Services\SubscriptionRenewalService::class)->syncFromPaidOrder($order, $createExtra);
@@ -427,6 +461,8 @@ class ProcessPaymentWebhook implements ShouldQueue
                     $this->scheduleVersellPixAutoNextCobr($order, $subscription);
                 } elseif (! empty($sync['renewed']) && $this->gatewaySlug === 'linaopenx' && $order->payment_method === 'pix_auto') {
                     $this->scheduleLinaOpenxPixAutoNextPayment($order, $subscription);
+                } elseif ((! empty($sync['renewed']) || ! empty($sync['created'])) && $this->gatewaySlug === 'asaas' && $order->payment_method === 'pix_auto' && ($metadata['asaas_pix_auto_status'] ?? null) === 'ACTIVE') {
+                    $this->scheduleAsaasPixAutoNextPayment($order, $subscription);
                 } elseif (! empty($sync['created']) && ! empty($createExtra['gateway_subscription_id'])) {
                     $plan = $order->subscriptionPlan ?? $subscription->subscriptionPlan;
                     if ($this->gatewaySlug === 'efi' && $plan) {
@@ -526,14 +562,6 @@ class ProcessPaymentWebhook implements ShouldQueue
         ], true);
     }
 
-    private function isTrustedBspayPaidWebhook(): bool
-    {
-        return $this->gatewaySlug === 'bspay'
-            && ($this->payload['webhook_source'] ?? '') === 'bspay_webhook'
-            && $this->event === 'order.paid'
-            && $this->status === 'paid';
-    }
-
     private function fetchGatewayTransactionStatus(Order $order): ?string
     {
         if ($this->gatewaySlug === 'cajupay') {
@@ -580,6 +608,10 @@ class ProcessPaymentWebhook implements ShouldQueue
             }
 
             return $lastStatus;
+        }
+
+        if ($this->gatewaySlug === 'linaopenx' && LinaOpenxPixAutoService::isPixAutoOrder($order)) {
+            return app(LinaOpenxPixAutoService::class)->resolveNormalizedStatus($order);
         }
 
         $credentials = GatewayPaymentCredentials::resolve($order->tenant_id, $this->gatewaySlug, $order);
@@ -675,6 +707,19 @@ class ProcessPaymentWebhook implements ShouldQueue
             Log::warning('ProcessPaymentWebhook: falha ao criar cobr PIX automático Versell', [
                 'order_id' => $order->id,
                 'idRec' => $subscription->gateway_subscription_id,
+                'message' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    private function scheduleAsaasPixAutoNextPayment(Order $order, Subscription $subscription): void
+    {
+        try {
+            app(AsaasPixAutoRenewalService::class)->ensureNextPayment($subscription, $order);
+        } catch (\Throwable $e) {
+            Log::warning('ProcessPaymentWebhook: falha ao agendar PIX automático Asaas', [
+                'order_id' => $order->id,
+                'authorization_id' => $subscription->gateway_subscription_id,
                 'message' => $e->getMessage(),
             ]);
         }

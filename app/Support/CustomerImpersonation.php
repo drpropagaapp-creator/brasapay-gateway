@@ -18,11 +18,22 @@ final class CustomerImpersonation
 
     public const EXPIRES_AT = 'customer_impersonator_expires_at';
 
-    public static function start(Request $request, User $admin, User $customer): void
+    /** 'customer' (painel do aluno) ou 'seller' (painel do vendedor). */
+    public const MODE = 'customer_impersonator_mode';
+
+    public const MODE_CUSTOMER = 'customer';
+
+    public const MODE_SELLER = 'seller';
+
+    public static function start(Request $request, User $admin, User $customer, string $mode = self::MODE_CUSTOMER): void
     {
+        $mode = $mode === self::MODE_SELLER ? self::MODE_SELLER : self::MODE_CUSTOMER;
         $request->session()->put(self::ADMIN_ID, (int) $admin->id);
         $request->session()->put(self::CUSTOMER_ID, (int) $customer->id);
-        $request->session()->put(self::RETURN_URL, route('plataforma.clientes.show', $customer));
+        $request->session()->put(self::MODE, $mode);
+        $request->session()->put(self::RETURN_URL, $mode === self::MODE_SELLER
+            ? url('/plataforma/usuarios/'.$customer->id)
+            : route('plataforma.clientes.show', $customer));
         $request->session()->put(self::EXPIRES_AT, now()->addMinutes(30)->getTimestamp());
     }
 
@@ -33,7 +44,13 @@ final class CustomerImpersonation
             self::CUSTOMER_ID,
             self::RETURN_URL,
             self::EXPIRES_AT,
+            self::MODE,
         ]);
+    }
+
+    public static function isSellerMode(Request $request): bool
+    {
+        return $request->session()->get(self::MODE) === self::MODE_SELLER;
     }
 
     public static function sessionPending(Request $request): bool
@@ -111,7 +128,7 @@ final class CustomerImpersonation
         }
 
         $path = (string) (parse_url($url, PHP_URL_PATH) ?? '');
-        if (! str_starts_with($path, '/plataforma/clientes')) {
+        if (! str_starts_with($path, '/plataforma/clientes') && ! str_starts_with($path, '/plataforma/usuarios/')) {
             return $fallback;
         }
 
@@ -119,7 +136,7 @@ final class CustomerImpersonation
     }
 
     /**
-     * @return array{active: true, name: ?string, email: ?string, leave_url: string}|null
+     * @return array{active: true, mode: string, name: ?string, email: ?string, leave_url: string}|null
      */
     public static function inertiaPayload(Request $request): ?array
     {
@@ -131,6 +148,7 @@ final class CustomerImpersonation
 
         return [
             'active' => true,
+            'mode' => self::isSellerMode($request) ? self::MODE_SELLER : self::MODE_CUSTOMER,
             'name' => $customer?->name,
             'email' => $customer?->email,
             'leave_url' => route('customer-impersonation.leave'),

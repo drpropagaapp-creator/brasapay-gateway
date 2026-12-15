@@ -26,10 +26,10 @@ onBeforeUnmount(() => {
     >
         <div class="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p class="min-w-0 text-sm leading-snug">
-                <span class="font-semibold">Acessando como cliente</span>
+                <span class="font-semibold">{{ impersonation.mode === 'seller' ? 'Acessando o painel do vendedor' : 'Acessando como cliente' }}</span>
                 <span v-if="impersonation.name"> — {{ impersonation.name }}</span>
                 <span v-if="impersonation.email" class="opacity-80"> ({{ impersonation.email }})</span>
-                <span class="mt-0.5 block text-xs sm:ml-2 sm:mt-0 sm:inline">Somente leitura. Nada é alterado na conta.</span>
+                <span class="mt-0.5 block text-xs sm:ml-2 sm:mt-0 sm:inline">Somente leitura por 30 minutos. Nada é alterado na conta.</span>
             </p>
             <Link
                 :href="impersonation.leave_url"

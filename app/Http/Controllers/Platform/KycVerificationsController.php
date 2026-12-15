@@ -8,16 +8,19 @@ use App\Http\Controllers\Concerns\RequiresPlatformStepUp;
 use App\Http\Controllers\Controller;
 use App\Models\KycDocument;
 use App\Models\User;
+use App\Services\DiditKycReconciler;
 use App\Services\PjConversionService;
 use App\Services\Platform\PlatformTotpService;
 use App\Services\PlatformAuditService;
 use App\Services\PlatformEmailNotifications;
 use App\Support\BlockedDocuments;
+use App\Support\DiditKycSettings;
 use App\Support\CnpjLookup;
 use App\Support\KycRequiredDocuments;
 use App\Support\KycUpload;
 use App\Support\MerchantProfileSnapshot;
 use App\Support\PjConversion;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -47,21 +50,35 @@ class KycVerificationsController extends Controller
             $q->where('kyc_status', User::KYC_BLOCKED);
         } elseif ($filter === 'not_submitted') {
             $q->where('kyc_status', User::KYC_NOT_SUBMITTED);
+        } elseif ($filter === 'approved') {
+            $q->where('kyc_status', User::KYC_APPROVED);
+        } elseif ($filter === 'didit' && Schema::hasColumn('users', 'kyc_external_session_id')) {
+            $q->whereNotNull('kyc_external_session_id')->where('kyc_external_session_id', '!=', '');
         } elseif ($filter === 'needs_document_review' && Schema::hasColumn('users', 'kyc_needs_document_review')) {
             $q->where('kyc_needs_document_review', true);
         }
         // 'all' = sem filtro extra
 
         $paginator = $q->orderByDesc('updated_at')->paginate(25)->withQueryString();
+        // Na aba Didit, consulta a situação real de cada sessão (com cache curto) para achar divergências.
+        $reconciler = $filter === 'didit' ? app(DiditKycReconciler::class) : null;
         $paginator->setCollection(
-            $paginator->getCollection()->map(function (User $u) {
+            $paginator->getCollection()->map(function (User $u) use ($reconciler) {
+                $check = $reconciler?->inspectAndFix($u, useCache: true);
+                $u->refresh();
                 return [
                     'id' => $u->id,
                     'name' => $u->name,
                     'email' => $u->email,
                     'person_type' => $u->person_type,
                     'kyc_status' => $u->kyc_status,
+                    'kyc_provider' => Schema::hasColumn('users', 'kyc_provider') ? $u->kyc_provider : null,
+                    'approval_mode' => self::approvalMode($u),
                     'pj_conversion_status' => PjConversion::status($u),
+                    'didit_session' => DiditKycReconciler::sessionIdFor($u) !== '',
+                    'didit_status_label' => $check['didit']['status_label'] ?? null,
+                    'didit_tone' => $check['tone'] ?? null,
+                    'didit_mismatch' => (bool) ($check['can_sync'] ?? false),
                     'updated_at' => $u->updated_at?->toIso8601String(),
                 ];
             })
@@ -70,6 +87,7 @@ class KycVerificationsController extends Controller
         return Inertia::render('Platform/Kyc/Index', [
             'users' => $paginator,
             'filter' => $filter,
+            'approved_unseen' => (int) $request->attributes->get('kyc_approved_unseen', 0),
         ]);
     }
 
@@ -121,6 +139,9 @@ class KycVerificationsController extends Controller
                 'address_state' => $user->address_state,
                 'monthly_revenue_range' => $user->monthly_revenue_range,
                 'kyc_status' => $user->kyc_status,
+                'kyc_provider' => $user->kyc_provider ?? null,
+                'identity_verified' => $user->kyc_identity_verified_at !== null,
+                'approval_mode' => self::approvalMode($user),
                 'kyc_rejection_reason' => $user->kyc_rejection_reason,
                 'kyc_reviewed_at' => $user->kyc_reviewed_at?->toIso8601String(),
                 'identity_document_type' => $user->identity_document_type ?? null,
@@ -141,7 +162,14 @@ class KycVerificationsController extends Controller
 
         $this->validatePlatformStepUp($request, redirectRoute: 'plataforma.kyc.show');
 
-        if (! KycRequiredDocuments::hasAllRequired($user)) {
+        $verifiedByDidit = (string) ($user->kyc_provider ?? '') === DiditKycSettings::PROVIDER;
+        if (KycRequiredDocuments::diditLeavesCompanyReview($user)) {
+            if (! KycRequiredDocuments::hasCompanyPackage($user)) {
+                throw ValidationException::withMessages([
+                    'kyc' => 'Faltam os documentos da empresa para concluir a análise manual.',
+                ]);
+            }
+        } elseif (! $verifiedByDidit && ! KycRequiredDocuments::hasAllRequired($user)) {
             $missing = implode(', ', KycRequiredDocuments::missingLabelsForUser($user));
             throw ValidationException::withMessages([
                 'kyc' => 'Documentos obrigatórios ausentes: '.$missing.'.',
@@ -358,5 +386,108 @@ class KycVerificationsController extends Controller
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    /** Situação da verificação na Didit comparada com o BrasaPay (carregada pela tela do vendedor). */
+    public function diditStatus(User $user, DiditKycReconciler $reconciler): JsonResponse
+    {
+        abort_unless($user->role === User::ROLE_INFOPRODUTOR, 404);
+
+        return response()->json($reconciler->inspectAndFix($user));
+    }
+
+    /** Traz para o BrasaPay a decisão atual da Didit (o que o aviso automático deveria ter feito). */
+    public function diditSync(Request $request, User $user, DiditKycReconciler $reconciler): RedirectResponse
+    {
+        abort_unless($user->role === User::ROLE_INFOPRODUTOR, 404);
+
+        try {
+            $after = $reconciler->syncFromDidit($user);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect()->route('plataforma.kyc.show', ['user' => $user->id])
+                ->with('error', 'Não consegui falar com a Didit agora. Tente de novo em instantes.');
+        }
+
+        PlatformAuditService::log('platform.kyc.didit_synced', [
+            'merchant_id' => $user->id,
+            'didit_status' => $after['didit']['status'] ?? null,
+            'result' => $after['code'] ?? null,
+        ], $request);
+
+        return redirect()->route('plataforma.kyc.show', ['user' => $user->id])
+            ->with(($after['can_sync'] ?? false) ? 'error' : 'success', ($after['can_sync'] ?? false)
+                ? 'A Didit respondeu, mas o BrasaPay não conseguiu aplicar o resultado. Use a liberação manual se os dados estiverem certos.'
+                : 'Resultado da Didit trazido para o BrasaPay. '.($after['message'] ?? ''));
+    }
+
+    /**
+     * Liberação manual pela plataforma, para quando a Didit não resolve (falha, recusa
+     * indevida, vendedor sem conseguir fazer a selfie...). Pede motivo e 2FA, e fica no log.
+     */
+    public function manualRelease(Request $request, User $user, PlatformEmailNotifications $platformEmailNotifications): RedirectResponse
+    {
+        abort_unless($user->role === User::ROLE_INFOPRODUTOR, 404);
+        abort_if(in_array($user->kyc_status, [User::KYC_APPROVED, User::KYC_BLOCKED], true), 422);
+
+        $this->validatePlatformStepUp($request, redirectRoute: 'plataforma.kyc.show');
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+
+        $attrs = [
+            'kyc_status' => User::KYC_APPROVED,
+            'account_status' => 'approved',
+            'kyc_rejection_reason' => null,
+            'kyc_reviewed_at' => now(),
+            'kyc_reviewed_by' => $request->user()?->id,
+        ];
+        if (Schema::hasColumn('users', 'kyc_provider')) {
+            // Decisão da plataforma vale acima da Didit: avisos atrasados da Didit não desfazem a liberação.
+            $attrs['kyc_provider'] = DiditKycSettings::MANUAL;
+        }
+        if (Schema::hasColumn('users', 'kyc_needs_document_review')) {
+            $attrs['kyc_needs_document_review'] = false;
+        }
+        if (Schema::hasColumn('users', 'kyc_requirements_version')) {
+            $attrs['kyc_requirements_version'] = KycRequiredDocuments::VERSION_CURRENT;
+        }
+
+        $previous = $user->kyc_status;
+        $user->forceFill($attrs)->save();
+
+        PlatformAuditService::log('platform.kyc.manual_release', [
+            'merchant_id' => $user->id,
+            'previous_status' => $previous,
+            'reason' => $validated['reason'],
+            'didit_session' => DiditKycReconciler::sessionIdFor($user) !== '',
+        ], $request);
+
+        $platformEmailNotifications->kycApproved($user->fresh());
+        KycApproved::dispatch($user->fresh());
+
+        return redirect()->route('plataforma.kyc.show', ['user' => $user->id])
+            ->with('success', 'Conta liberada manualmente. O vendedor já pode sacar e usar o painel completo.');
+    }
+
+    private static function approvalMode(User $user): ?string
+    {
+        if ((string) ($user->kyc_status ?? '') !== User::KYC_APPROVED) {
+            return null;
+        }
+
+        if (! Schema::hasColumn('users', 'kyc_provider')) {
+            return 'manual';
+        }
+
+        if ($user->kyc_reviewed_by) {
+            return 'manual';
+        }
+
+        return (string) ($user->kyc_provider ?? '') === DiditKycSettings::PROVIDER
+            ? 'automatic'
+            : 'manual';
     }
 }

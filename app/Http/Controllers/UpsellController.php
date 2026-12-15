@@ -18,6 +18,7 @@ use App\Services\MinimumChargeService;
 use App\Services\PaymentService;
 use App\Services\UtmifyService;
 use App\Support\CheckoutOrderOwnership;
+use App\Support\CheckoutDisplayCurrency;
 use App\Support\SafeUrl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -118,6 +119,27 @@ class UpsellController extends Controller
         return $data;
     }
 
+    /** Checkout do produto do upsell já preenchido com os dados do comprador e o rastreio da compra original. */
+    private function upsellCheckoutUrl(Order $order, ?ProductOffer $offer, string $checkoutSlug, array $inheritedTracking): string
+    {
+        $user = $order->user;
+        $params = [
+            'offer_id' => $offer?->id,
+            'email' => $order->email,
+            'name' => $user ? $user->name : '',
+            'phone' => $order->phone,
+            'cpf' => $order->cpf,
+        ];
+        foreach (CheckoutSession::TRACKING_FIELD_KEYS as $trackingKey) {
+            $trackingValue = $inheritedTracking[$trackingKey] ?? null;
+            if (is_string($trackingValue) && $trackingValue !== '') {
+                $params[$trackingKey] = $trackingValue;
+            }
+        }
+
+        return route('checkout.show', ['slug' => $checkoutSlug]).'?'.http_build_query(array_filter($params));
+    }
+
     private function redirectToThankYou(Order $order): RedirectResponse
     {
         return redirect()->away($this->getThankYouUrl($order));
@@ -138,7 +160,7 @@ class UpsellController extends Controller
         }
         $next = ($order->user_id && User::find($order->user_id)) ? 'member-area' : 'login';
 
-        return route('checkout.thank-you', ['next' => $next, 'order_id' => $order->id]);
+        return \App\Support\CheckoutThankYouAccess::webUrl($order, ['next' => $next]);
     }
 
     /**
@@ -149,8 +171,8 @@ class UpsellController extends Controller
         $next = $request->query('next', 'member-area');
         $redirectUrl = $next === 'login' ? route('login') : route('member-area.index');
         $redirectLabel = $next === 'login' ? 'Fazer login' : 'Acessar área de membros';
-        $subtitle = 'Seu pedido foi registrado. Acesse o conteúdo pelo link abaixo.';
-        $showButton = true;
+        $subtitle = 'Se o pagamento for confirmado, você receberá o acesso por e-mail.';
+        $showButton = false;
 
         $orderId = $request->integer('order_id', 0);
         $conversionPixels = Product::defaultConversionPixels();
@@ -165,21 +187,25 @@ class UpsellController extends Controller
         $customerName = null;
         $checkoutSlug = '';
         $productName = '';
+        $authorizedOrderId = null;
+
         if ($orderId > 0) {
-            $order = Order::with('product')->find($orderId);
-            if ($order && ! CheckoutOrderOwnership::owns($request, $order)) {
-                // order_id é sequencial: quem não criou o pedido neste navegador (nem é o comprador
-                // logado) vê a página genérica. Sem isso, varrer order_id expunha produto, valor,
-                // status, o link de acesso ao conteúdo pago e o token da sessão do checkout.
-                $order = null;
+            $order = Order::with(['product', 'user'])->find($orderId);
+            // Upstream: link assinado ou checkout_session_token na URL. BrasaPay: também quem
+            // criou o pedido neste navegador (ou é o comprador logado). Os demais veem a página
+            // genérica: order_id é sequencial e varrer expunha produto, valor e link de acesso.
+            $authorized = $order && (
+                \App\Support\CheckoutThankYouAccess::authorizeWeb($request, $order)
+                || CheckoutOrderOwnership::owns($request, $order)
+            );
+            if ($order && ! $authorized) {
                 $subtitle = 'Seu pedido foi registrado. As instruções de acesso são enviadas para o seu e-mail.';
                 $showButton = false;
             }
-            $checkoutSessionToken = $order ? (string) (CheckoutSession::query()
-                ->where('order_id', $orderId)
-                ->orderByDesc('id')
-                ->value('session_token') ?? '') : '';
-            if ($order) {
+
+            if ($authorized && $order) {
+                $authorizedOrderId = (int) $order->id;
+                $checkoutSessionToken = (string) (\App\Support\CheckoutThankYouAccess::sessionTokenForOrder($order) ?? '');
                 $orderStatus = (string) $order->status;
                 $purchaseConfirmed = $order->status === 'completed';
                 $tenantId = $order->tenant_id;
@@ -189,47 +215,49 @@ class UpsellController extends Controller
                 $checkoutSlug = $order->getCheckoutSlug();
                 $productName = (string) ($order->product?->name ?? '');
                 $metaContents = app(\App\Services\Meta\MetaEventContextResolver::class)->contentsForOrder($order);
-            }
-            if ($order && $order->product) {
-                $conversionPixels = AffiliateConversionPixels::forOrder($order);
-                $orderAmount = (float) $order->amount;
-                if (! $purchaseConfirmed) {
-                    $showButton = false;
-                    $subtitle = $orderStatus === 'rejected'
-                        ? 'Seu pagamento não foi aprovado. Nenhuma cobrança foi concluída.'
-                        : 'Seu pagamento ainda está em processamento. Você receberá o acesso por e-mail quando for confirmado.';
-                } elseif ($order->product->type === Product::TYPE_AREA_MEMBROS_EXTERNA) {
-                    // Entrega externa: não exibir botão de acesso interno.
-                    $showButton = false;
-                    $subtitle = 'Pagamento confirmado. Em instantes você receberá o acesso à área de membros.';
-                }
-                if ($purchaseConfirmed && $order->product->type === Product::TYPE_LINK_PAGAMENTO) {
-                    $slug = $order->getCheckoutSlug();
-                    $redirectUrl = $slug !== '' ? route('checkout.show', ['slug' => $slug]) : url('/');
-                    $redirectLabel = 'Voltar';
-                    $subtitle = 'Seu pedido foi registrado. Você pode voltar para o site agora.';
-                }
-                if ($purchaseConfirmed && $order->product->type !== Product::TYPE_AREA_MEMBROS_EXTERNA) {
-                    try {
-                        $accessLink = $accessEmailService->getAccessLinkForOrder($order);
-                    } catch (\Throwable $e) {
-                        report($e);
-                        $accessLink = '';
+                $showButton = true;
+                $subtitle = 'Seu pedido foi registrado. Acesse o conteúdo pelo link abaixo.';
+
+                if ($order->product) {
+                    $conversionPixels = AffiliateConversionPixels::forOrder($order);
+                    $orderAmount = (float) $order->amount;
+                    if (! $purchaseConfirmed) {
+                        $showButton = false;
+                        $subtitle = $orderStatus === 'rejected'
+                            ? 'Seu pagamento não foi aprovado. Nenhuma cobrança foi concluída.'
+                            : 'Seu pagamento ainda está em processamento. Você receberá o acesso por e-mail quando for confirmado.';
+                    } elseif ($order->product->type === Product::TYPE_AREA_MEMBROS_EXTERNA) {
+                        $showButton = false;
+                        $subtitle = 'Pagamento confirmado. Em instantes você receberá o acesso à área de membros.';
                     }
-                    if ($accessLink !== '') {
-                        $redirectUrl = $accessLink;
-                        if ($order->product->type === Product::TYPE_LINK) {
-                            $redirectLabel = 'Acessar conteúdo';
-                            $subtitle = 'Seu pedido foi registrado. Acesse o conteúdo pelo link abaixo.';
-                        } elseif ($order->product->type === Product::TYPE_AREA_MEMBROS) {
-                            $redirectLabel = 'Entrar na área de cursos';
-                            $subtitle = 'Seu pedido foi registrado. Entre na área de cursos com o e-mail e a senha enviados.';
-                        } elseif ($order->product->isTelegram()) {
-                            $redirectLabel = 'Abrir acesso Telegram';
-                            $subtitle = 'Pagamento confirmado. Abra a página de acesso para vincular o bot e entrar no grupo ou canal. Enviamos também e-mail com o link e os dados de login.';
-                        } else {
-                            $redirectLabel = 'Acessar';
-                            $subtitle = 'Seu pedido foi registrado. Acesse pelo link abaixo.';
+                    if ($purchaseConfirmed && $order->product->type === Product::TYPE_LINK_PAGAMENTO) {
+                        $slug = $order->getCheckoutSlug();
+                        $redirectUrl = $slug !== '' ? route('checkout.show', ['slug' => $slug]) : url('/');
+                        $redirectLabel = 'Voltar';
+                        $subtitle = 'Seu pedido foi registrado. Você pode voltar para o site agora.';
+                    }
+                    if ($purchaseConfirmed && $order->product->type !== Product::TYPE_AREA_MEMBROS_EXTERNA) {
+                        try {
+                            $accessLink = $accessEmailService->getAccessLinkForOrder($order);
+                        } catch (\Throwable $e) {
+                            report($e);
+                            $accessLink = '';
+                        }
+                        if ($accessLink !== '') {
+                            $redirectUrl = $accessLink;
+                            if ($order->product->type === Product::TYPE_LINK) {
+                                $redirectLabel = 'Acessar conteúdo';
+                                $subtitle = 'Seu pedido foi registrado. Acesse o conteúdo pelo link abaixo.';
+                            } elseif ($order->product->type === Product::TYPE_AREA_MEMBROS) {
+                                $redirectLabel = 'Entrar na área de cursos';
+                                $subtitle = 'Seu pedido foi registrado. Entre na área de cursos com o e-mail e a senha enviados.';
+                            } elseif ($order->product->isTelegram()) {
+                                $redirectLabel = 'Abrir acesso Telegram';
+                                $subtitle = 'Pagamento confirmado. Abra a página de acesso para vincular o bot e entrar no grupo ou canal. Enviamos também e-mail com o link e os dados de login.';
+                            } else {
+                                $redirectLabel = 'Acessar';
+                                $subtitle = 'Seu pedido foi registrado. Acesse pelo link abaixo.';
+                            }
                         }
                     }
                 }
@@ -241,8 +269,10 @@ class UpsellController extends Controller
             'redirect_label' => $redirectLabel,
             'subtitle' => $subtitle,
             'show_button' => $showButton,
-            'conversion_pixels' => $purchaseConfirmed ? $conversionPixels : Product::defaultConversionPixels(),
-            'order_id' => $orderId > 0 ? $orderId : null,
+            'conversion_pixels' => AffiliateConversionPixels::forBrowser(
+                $purchaseConfirmed ? $conversionPixels : Product::defaultConversionPixels()
+            ),
+            'order_id' => $authorizedOrderId,
             'order_amount' => $purchaseConfirmed ? $orderAmount : 0,
             'order_status' => $orderStatus,
             'purchase_confirmed' => $purchaseConfirmed,
@@ -265,7 +295,37 @@ class UpsellController extends Controller
      * @param  array<int, array{product_id: string|int, product_offer_id?: int, title_override?: string, description?: string, image_url?: string, video_url?: string}>  $products
      * @return array<int, array{product_id: string, product_offer_id: int|null, name: string, price: float, price_formatted: string, image_url: string|null, checkout_slug: string, description: string|null, video_url: string|null}>
      */
-    private function buildUpsellOffers(array $products): array
+    /**
+     * Tira das ofertas os produtos que o comprador já tem: os liberados para ele
+     * (product_user) e os que vieram neste mesmo pedido (produto principal e order bumps).
+     * Evita oferecer de novo o que acabou de ser comprado, por exemplo quando o produto
+     * do upsell tem como upsell o produto de entrada.
+     *
+     * @param  array<int, array<string, mixed>>  $offers
+     * @return array<int, array<string, mixed>>
+     */
+    private function withoutOwnedProducts(array $offers, Order $order): array
+    {
+        if ($offers === []) {
+            return $offers;
+        }
+        $ids = array_values(array_unique(array_map(fn ($o) => (string) $o['product_id'], $offers)));
+        $owned = $order->orderItems()->whereIn('product_id', $ids)->pluck('product_id')->map(fn ($id) => (string) $id)->all();
+        if ($order->product_id !== null && in_array((string) $order->product_id, $ids, true)) {
+            $owned[] = (string) $order->product_id;
+        }
+        if ($order->user_id) {
+            $owned = array_merge($owned, DB::table('product_user')->where('user_id', $order->user_id)
+                ->whereIn('product_id', $ids)->pluck('product_id')->map(fn ($id) => (string) $id)->all());
+        }
+        if ($owned === []) {
+            return $offers;
+        }
+
+        return array_values(array_filter($offers, fn ($o) => ! in_array((string) $o['product_id'], $owned, true)));
+    }
+
+    private function buildUpsellOffers(array $products, string $displayCurrency = 'BRL'): array
     {
         $out = [];
         foreach ($products as $item) {
@@ -304,7 +364,7 @@ class UpsellController extends Controller
                 'product_offer_id' => $offer ? $offer->id : null,
                 'name' => trim((string) ($item['title_override'] ?? $name)) ?: $name,
                 'price' => $price,
-                'price_formatted' => 'R$ ' . number_format($price, 2, ',', '.'),
+                'price_formatted' => CheckoutDisplayCurrency::formatStored($price, $currency, $displayCurrency),
                 'image_url' => $imageUrl,
                 'checkout_slug' => $checkoutSlug,
                 'description' => isset($item['description']) && trim((string) $item['description']) !== '' ? trim((string) $item['description']) : null,
@@ -337,7 +397,7 @@ class UpsellController extends Controller
             return $this->redirectToThankYou($order);
         }
 
-        $offers = $this->buildUpsellOffers($upsell['products']);
+        $offers = $this->withoutOwnedProducts($this->buildUpsellOffers($upsell['products'], CheckoutDisplayCurrency::fromOrder($order)), $order);
         if (empty($offers)) {
             return $this->redirectToThankYou($order);
         }
@@ -372,7 +432,7 @@ class UpsellController extends Controller
             'appearance' => $appearance,
             'page' => $page,
             'config' => $config,
-            'conversion_pixels' => $conversionPixels,
+            'conversion_pixels' => AffiliateConversionPixels::forBrowser($conversionPixels),
         ]);
     }
 
@@ -413,7 +473,7 @@ class UpsellController extends Controller
             'image_url' => $downsell['image_url'] ?? null,
             'video_url' => $downsell['video_url'] ?? null,
         ];
-        $offers = $this->buildUpsellOffers([$downsellProduct]);
+        $offers = $this->withoutOwnedProducts($this->buildUpsellOffers([$downsellProduct], CheckoutDisplayCurrency::fromOrder($order)), $order);
         if (empty($offers)) {
             return $this->redirectToThankYou($order);
         }
@@ -448,7 +508,7 @@ class UpsellController extends Controller
             'appearance' => $appearance,
             'page' => $page,
             'config' => $config,
-            'conversion_pixels' => $conversionPixels,
+            'conversion_pixels' => AffiliateConversionPixels::forBrowser($conversionPixels),
         ]);
     }
 
@@ -502,6 +562,9 @@ class UpsellController extends Controller
 
         $firstRedirectUrl = null;
         $gateway = $data['gateway'] ?? 'pix';
+        // O token guarda o slug do gateway (ex.: "cajupay"), não o método. Quem pagou no PIX
+        // recebe o PIX do upsell na hora; se gerar falhar, cai no checkout preenchido.
+        $pixDirect = $gateway === 'pix' || strtolower((string) ($order->payment_method ?? '')) === 'pix';
 
         foreach ($items as $one) {
             $productId = isset($one['product_id']) ? trim((string) $one['product_id']) : '';
@@ -548,6 +611,7 @@ class UpsellController extends Controller
                 'payment_method' => 'pix',
                 'metadata' => array_merge($inheritedTracking, [
                     'checkout_payment_method' => 'pix',
+                    'display_currency' => CheckoutDisplayCurrency::fromOrder($order),
                 ]),
             ]);
             OrderItem::create([
@@ -564,7 +628,7 @@ class UpsellController extends Controller
                 continue;
             }
 
-            if ($gateway === 'pix') {
+            if ($pixDirect) {
                 try {
                     $paymentService = app(PaymentService::class);
                     $user = $order->user;
@@ -599,28 +663,13 @@ class UpsellController extends Controller
                     ]);
                     $firstRedirectUrl = route('checkout.pix', ['token' => $pixToken]);
                 } catch (\Throwable $e) {
+                    report($e);
+                    $newOrder->orderItems()->delete();
                     $newOrder->delete();
-                    if ($request->expectsJson()) {
-                        return ['success' => false, 'message' => $e->getMessage() ?: 'Não foi possível gerar o PIX.', 'redirect_url' => null];
-                    }
-                    return $this->redirectToThankYou($order)->with('error', $e->getMessage() ?: 'Não foi possível gerar o PIX.');
+                    $firstRedirectUrl = $this->upsellCheckoutUrl($order, $offer, $checkoutSlug, $inheritedTracking);
                 }
             } else {
-                $user = $order->user;
-                $params = [
-                    'offer_id' => $offer?->id,
-                    'email' => $order->email,
-                    'name' => $user ? $user->name : '',
-                    'phone' => $order->phone,
-                    'cpf' => $order->cpf,
-                ];
-                foreach (CheckoutSession::TRACKING_FIELD_KEYS as $trackingKey) {
-                    $trackingValue = $inheritedTracking[$trackingKey] ?? null;
-                    if (is_string($trackingValue) && $trackingValue !== '') {
-                        $params[$trackingKey] = $trackingValue;
-                    }
-                }
-                $firstRedirectUrl = route('checkout.show', ['slug' => $checkoutSlug]) . '?' . http_build_query(array_filter($params));
+                $firstRedirectUrl = $this->upsellCheckoutUrl($order, $offer, $checkoutSlug, $inheritedTracking);
             }
         }
 

@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import VueApexCharts from 'vue3-apexcharts';
-import { CircleDollarSign, ShoppingCart, Receipt, RotateCcw, Package, QrCode, CreditCard, Wallet, ArrowRight, Clock, Code2 } from 'lucide-vue-next';
+import { CircleDollarSign, ShoppingCart, Receipt, RotateCcw, Package, QrCode, CreditCard, Wallet, ArrowRight, Clock, Code2, TrendingUp, TrendingDown, ArrowDownCircle } from 'lucide-vue-next';
 import ConquistasWidget from '@/components/layout/ConquistasWidget.vue';
 import DashboardPeriodToolbar from '@/components/dashboard/DashboardPeriodToolbar.vue';
 import DashboardCustomPeriodForm from '@/components/dashboard/DashboardCustomPeriodForm.vue';
@@ -39,6 +39,8 @@ const props = defineProps({
     reembolsos_total: { type: Number, default: 0 },
     quantidade_produtos: { type: Number, default: 0 },
     grafico_vendas: { type: Array, default: () => [] },
+    today_vs_yesterday: { type: Object, default: null },
+    wallet_summary: { type: Object, default: null },
     chartOptions: { type: Object, required: true },
     chartSeries: { type: Array, required: true },
     labels: { type: Object, required: true },
@@ -47,6 +49,18 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update:period', 'toggle-values']);
+
+/* Hoje x ontem (até o mesmo horário). Independe do período escolhido. */
+const todayCompare = computed(() => {
+    const d = props.today_vs_yesterday;
+    if (!d) return null;
+    const today = Number(d.today_total) || 0;
+    const yesterday = Number(d.yesterday_total) || 0;
+    let change = null;
+    if (yesterday > 0) change = ((today - yesterday) / yesterday) * 100;
+    else if (today > 0) change = 100;
+    return { today, yesterday, todayCount: Number(d.today_count) || 0, yesterdayCount: Number(d.yesterday_count) || 0, change };
+});
 
 const CHART_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'];
 
@@ -97,10 +111,10 @@ function compactBRL(v) {
     return props.displayCurrency(n);
 }
 
-/* Gráfico de área no padrão do DS: linha lime, gradiente suave, sem rótulos em cada ponto */
+/* Gráfico de área: linha na cor BrasaPay (petróleo; tom claro no escuro), gradiente suave, sem rótulos */
 const areaOptions = computed(() => ({
     ...props.chartOptions,
-    colors: ['#E1FB4D'],
+    colors: [typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? '#5CC8C1' : '#0A7179'],
     dataLabels: { enabled: false },
     stroke: { curve: 'smooth', width: 3 },
     markers: { size: 0, strokeWidth: 0, hover: { size: 6 } },
@@ -126,6 +140,49 @@ const areaOptions = computed(() => ({
     <div class="space-y-5">
         <div v-if="hasAchievementsProgress" class="lg:hidden">
             <ConquistasWidget variant="dashboard" />
+        </div>
+
+        <!-- Hoje x ontem + saldo -->
+        <div v-if="todayCompare || wallet_summary" class="grid gap-3 sm:gap-5" :class="todayCompare && wallet_summary ? 'sm:grid-cols-2' : ''">
+            <div v-if="todayCompare" class="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5 dark:border-zinc-700 dark:bg-zinc-900/70" data-testid="dash-today">
+                <div class="flex items-center justify-between gap-3">
+                    <p class="flex items-center gap-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        <ShoppingCart class="h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
+                        Vendas hoje
+                    </p>
+                    <span
+                        v-if="todayCompare.change !== null && valuesVisible"
+                        class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+                        :class="todayCompare.change >= 0 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'"
+                    >
+                        <component :is="todayCompare.change >= 0 ? TrendingUp : TrendingDown" class="h-3.5 w-3.5" aria-hidden="true" />
+                        {{ todayCompare.change >= 0 ? '+' : '' }}{{ percent(todayCompare.change) }}
+                    </span>
+                </div>
+                <p class="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 sm:text-3xl dark:text-white">{{ displayCurrency(todayCompare.today) }}</p>
+                <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    {{ displayNumber(todayCompare.todayCount) }} {{ todayCompare.todayCount === 1 ? 'venda paga' : 'vendas pagas' }}
+                    · Ontem até esta hora: <b class="font-medium text-zinc-700 dark:text-zinc-200">{{ displayCurrency(todayCompare.yesterday) }}</b>
+                </p>
+            </div>
+
+            <div v-if="wallet_summary" class="flex flex-col justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5 dark:border-zinc-700 dark:bg-zinc-900/70" data-testid="dash-wallet">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="flex items-center gap-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                            <Wallet class="h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
+                            Saldo disponível
+                        </p>
+                        <p class="mt-2 text-2xl font-semibold tabular-nums text-zinc-900 sm:text-3xl dark:text-white">{{ displayCurrency(wallet_summary.available_total) }}</p>
+                        <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                            A receber: <b class="font-medium text-zinc-700 dark:text-zinc-200">{{ displayCurrency(wallet_summary.pending_total) }}</b>
+                        </p>
+                    </div>
+                    <Link href="/financeiro" class="pn-btn pn-btn--accent pn-keep-shape shrink-0 no-underline hover:no-underline">
+                        <ArrowDownCircle class="h-4 w-4" aria-hidden="true" /> Sacar
+                    </Link>
+                </div>
+            </div>
         </div>
 
         <DashboardPeriodToolbar
@@ -218,7 +275,7 @@ const areaOptions = computed(() => ({
         </div>
 
         <!-- KPIs -->
-        <div class="grid gap-5 sm:grid-cols-2" :class="vendas_api > 0 || quantidade_vendas_api > 0 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'">
+        <div class="pn-kpi-grid grid grid-cols-2 gap-3 sm:gap-5" :class="vendas_api > 0 || quantidade_vendas_api > 0 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'">
             <PnKpiCard :index="2" :label="labels.salesCount" :icon="ShoppingCart" :value="quantidade_vendas" :bars="kpiBars" :masked="!valuesVisible" />
             <PnKpiCard :index="3" :label="labels.avgTicket" :icon="CircleDollarSign" :value="ticket_medio" prefix="R$ " :decimals="2" :bars="kpiBars ? [...kpiBars].reverse() : null" :masked="!valuesVisible" />
             <PnKpiCard :index="4" :label="labels.refunds" :icon="RotateCcw" :value="reembolsos_total" prefix="R$ " :decimals="2" :caption="`${displayNumber(reembolsos_count)} ${labels.ordersCount}`" :masked="!valuesVisible" />
@@ -262,6 +319,18 @@ const areaOptions = computed(() => ({
 </template>
 
 <style scoped>
+/* Celular: cartões de números dois por linha, mais baixos */
+@media (max-width: 639px) {
+    .pn-kpi-grid :deep(.pn-kpi) {
+        min-height: 0;
+        padding: 14px;
+    }
+    .pn-kpi-grid :deep(.pn-kpi__value),
+    .pn-kpi-grid :deep(.pn-kpi .pn-number) {
+        font-size: 22px;
+        line-height: 28px;
+    }
+}
 .pn-hero-number {
     margin-top: 6px;
     font: 400 44px/52px var(--font-display);
@@ -302,7 +371,7 @@ const areaOptions = computed(() => ({
 .pn-method-tile--on {
     background: var(--lime-300);
     color: var(--ink-900);
-    box-shadow: 0 0 32px rgba(225, 251, 77, 0.35);
+    box-shadow: 0 0 32px rgba(140, 212, 78, 0.35);
 }
 .pn-method-tile__hatch {
     position: absolute;

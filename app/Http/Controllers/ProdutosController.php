@@ -15,6 +15,7 @@ use App\Models\GatewayCredential;
 use App\Models\Product;
 use App\Models\ProductAffiliateEnrollment;
 use App\Models\ProductCoproducer;
+use App\Models\ProductFolder;
 use App\Models\ProductOffer;
 use App\Models\ProductOrderBump;
 use App\Models\ShippingStore;
@@ -34,9 +35,11 @@ use App\Services\TeamAccessService;
 use App\Services\Telegram\TelegramPolicy;
 use App\Services\Telegram\TelegramProductDeliveryService;
 use App\Support\CardInstallments;
+use App\Support\ExternalSalesPageLinks;
 use App\Support\EmailLogoImage;
 use App\Support\HtmlSanitizer;
 use App\Support\MarketplaceSettings;
+use App\Support\SellerProductListing;
 use App\Support\WhatsappPhoneNormalizer;
 use Illuminate\Validation\ValidationException;
 use App\Support\MoneyDecimal;
@@ -95,6 +98,11 @@ class ProdutosController extends Controller
         return array_values(array_unique($types));
     }
 
+    /** Abas da lista de produtos (?aba=): produtos do seller e co-produções aceitas. */
+    public const PRODUCTS_TAB_OWN = 'meus';
+
+    public const PRODUCTS_TAB_COPRODUCTION = 'colaboracao';
+
     private const BILLING_TYPES = [
         Product::BILLING_ONE_TIME,
         Product::BILLING_SUBSCRIPTION,
@@ -105,36 +113,48 @@ class ProdutosController extends Controller
         $user = auth()->user();
         $tenantId = $user->tenant_id;
         $rates = config('products.rates', ['brl_eur' => 0.16, 'brl_usd' => 0.18]);
-        $query = Product::forTenant($tenantId)->orderBy('name');
-        if ($user->isTeam()) {
-            $allowed = app(TeamAccessService::class)->allowedProductIdsFor($user);
-            $query->whereIn('id', $allowed ?: ['__none__']);
-        }
+        $listing = SellerProductListing::forUser($user);
+        $query = $listing['query'];
+        $coproPercents = $listing['coproduction_percents'];
 
-        $coproIds = [];
-        $coproPercents = [];
-        if (! $user->isTeam()) {
-            ProductCoproducer::expireOverdue();
-            $coproRows = ProductCoproducer::query()
-                ->where('co_producer_user_id', $user->id)
-                ->where('status', ProductCoproducer::STATUS_ACTIVE)
-                ->where(function ($q) {
-                    $q->whereNull('starts_at')->orWhere('starts_at', '<=', now());
-                })
-                ->where(function ($q) {
-                    $q->whereNull('ends_at')->orWhere('ends_at', '>', now());
-                })
-                ->get(['product_id', 'commission_percent']);
-            $coproIds = $coproRows->pluck('product_id')->map(fn ($id) => (string) $id)->unique()->values()->all();
-            foreach ($coproRows as $row) {
-                $coproPercents[(string) $row->product_id] = (float) $row->commission_percent;
+        $folderOptions = (clone $query)->get(['id', 'name']);
+        $visibleIds = $folderOptions->map(fn (Product $product) => (string) $product->id)->all();
+        $productFolders = ProductFolder::payloadForUser($user, $visibleIds);
+        $activeFolder = ProductFolder::findOwned($user, (string) $request->query('folder', ''));
+
+        $category = '';
+        if (Schema::hasColumn('products', 'category')) {
+            $category = Product::normalizeCategoryFilter($request->query('category'));
+            if ($category !== '') {
+                $query->ofCategory($category);
             }
         }
 
-        if ($coproIds !== []) {
-            $ownIds = (clone $query)->pluck('id')->map(fn ($id) => (string) $id)->all();
-            $allIds = array_values(array_unique(array_merge($ownIds, $coproIds)));
-            $query = Product::query()->whereIn('id', $allIds ?: ['__none__'])->orderBy('name');
+        // BrasaPay — abas: "Meus produtos" (do tenant) e "Colaboração" (co-produções aceitas de
+        // outros sellers), para não misturar as duas listas. A consulta do upstream junta as duas;
+        // aqui ela é separada de novo, mantendo o filtro de categoria já aplicado.
+        $coproIds = array_map('strval', array_keys($coproPercents));
+        $coproQuery = (clone $query)
+            ->whereIn('id', $coproIds ?: ['__none__'])
+            ->where(function ($q) use ($tenantId) {
+                $q->whereNull('tenant_id')->orWhere('tenant_id', '!=', $tenantId);
+            });
+        $ownQuery = (clone $query)->where(function ($q) use ($coproIds, $tenantId) {
+            $q->whereNotIn('id', $coproIds ?: ['__none__'])->orWhere('tenant_id', $tenantId);
+        });
+        $ownCount = (clone $ownQuery)->count();
+        $coproCount = $coproIds !== [] ? (clone $coproQuery)->count() : 0;
+
+        $tab = (string) $request->query('aba', '');
+        if (! in_array($tab, [self::PRODUCTS_TAB_OWN, self::PRODUCTS_TAB_COPRODUCTION], true)) {
+            $tab = $ownCount === 0 && $coproCount > 0 ? self::PRODUCTS_TAB_COPRODUCTION : self::PRODUCTS_TAB_OWN;
+        }
+        $query = $tab === self::PRODUCTS_TAB_COPRODUCTION ? $coproQuery : $ownQuery;
+
+        if ($activeFolder instanceof ProductFolder) {
+            $match = collect($productFolders)->firstWhere('id', (int) $activeFolder->id);
+            $folderProductIds = is_array($match) ? ($match['product_ids'] ?? []) : [];
+            $query->whereIn('id', $folderProductIds !== [] ? $folderProductIds : ['__none__']);
         }
 
         $products = $query->paginate(20)->withQueryString()->through(function (Product $p) use ($rates, $tenantId, $coproPercents) {
@@ -176,9 +196,23 @@ class ProdutosController extends Controller
 
         $data = new \ArrayObject([
             'produtos' => $products,
+            'products_tab' => $tab,
+            'products_tab_counts' => [
+                self::PRODUCTS_TAB_OWN => $ownCount,
+                self::PRODUCTS_TAB_COPRODUCTION => $coproCount,
+            ],
             'productTypes' => $productTypes,
             'billingTypes' => $billingTypes,
             'productCategories' => Product::categoriesForSelect(),
+            'productFolders' => $productFolders,
+            'folderProducts' => $folderOptions->map(fn (Product $product) => [
+                'id' => (string) $product->id,
+                'name' => $product->name,
+            ])->values()->all(),
+            'filters' => [
+                'category' => $category !== '' ? $category : null,
+                'folder' => $activeFolder instanceof ProductFolder ? (int) $activeFolder->id : null,
+            ],
             'exchange_rates' => $rates,
             'plugin_card_actions' => [],
             'plugin_form_sections' => [],
@@ -646,6 +680,9 @@ class ProdutosController extends Controller
             $produto->ensureAffiliateInviteToken();
         }
         $produtoArray['affiliate_join_url'] = $produto->affiliate_enabled ? $produto->affiliateJoinUrl() : null;
+        $produtoArray['external_sales_page_enabled'] = (bool) $produto->external_sales_page_enabled;
+        $produtoArray['external_sales_page_url'] = $produto->external_sales_page_url;
+        $produtoArray['external_sales_script'] = ExternalSalesPageLinks::scriptTag($produto);
 
         $produtoArray['refund_policy_days'] = $produto->refund_policy_days !== null
             ? (int) $produto->refund_policy_days
@@ -657,7 +694,7 @@ class ProdutosController extends Controller
             ->orderByRaw("case status when 'pending' then 0 when 'approved' then 1 when 'rejected' then 2 when 'revoked' then 3 else 4 end")
             ->orderByDesc('updated_at')
             ->get()
-            ->map(function (ProductAffiliateEnrollment $e) use ($checkoutBaseUrl) {
+            ->map(function (ProductAffiliateEnrollment $e) use ($checkoutBaseUrl, $produto) {
                 $link = $e->public_ref && $checkoutBaseUrl
                     ? $checkoutBaseUrl.(str_contains($checkoutBaseUrl, '?') ? '&' : '?').'ref='.urlencode($e->public_ref)
                     : null;
@@ -668,6 +705,7 @@ class ProdutosController extends Controller
                     'status' => $e->status,
                     'public_ref' => $e->public_ref,
                     'affiliate_link' => $link,
+                    'external_sales_link' => ExternalSalesPageLinks::withRef($produto, (string) ($e->public_ref ?? '')),
                     'affiliate_name' => $e->affiliate?->name,
                     'affiliate_email' => $e->affiliate?->email,
                     'created_at' => $e->created_at?->toIso8601String(),

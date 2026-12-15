@@ -98,7 +98,7 @@ class XpagPayoutAndWebhookTest extends TestCase
             'payment_method' => 'pix',
         ]);
 
-        $response = $this->postJson('/webhooks/gateways/xpag', [
+        $payload = [
             'type' => 'cashin',
             'origin' => 'dynamic',
             'status' => 'confirmed',
@@ -109,7 +109,8 @@ class XpagPayoutAndWebhookTest extends TestCase
             'e2e' => 'E123',
             'method' => 'PIX',
             'provider' => 'XPag',
-        ]);
+        ];
+        $response = $this->postSignedXpagWebhook($payload);
 
         $response->assertOk()->assertJson(['received' => true]);
         $this->assertSame('completed', $order->fresh()->status);
@@ -143,7 +144,11 @@ class XpagPayoutAndWebhookTest extends TestCase
             'payout_external_id' => 'E-xpag-paid',
         ]);
 
-        $response = $this->postJson('/webhooks/gateways/xpag', [
+        Http::fake([
+            '*/consult-cashout*' => Http::response(['status' => 'completed'], 200),
+        ]);
+
+        $payload = [
             'type' => 'cashout',
             'status' => 'completed',
             'amount' => 50,
@@ -152,7 +157,8 @@ class XpagPayoutAndWebhookTest extends TestCase
             'external_id' => (string) $w->id,
             'method' => 'PIX',
             'provider' => 'XPag',
-        ]);
+        ];
+        $response = $this->postSignedXpagWebhook($payload);
 
         $response->assertOk()->assertJson(['received' => true]);
         $this->assertSame('paid', $w->fresh()->status);
@@ -251,7 +257,7 @@ class XpagPayoutAndWebhookTest extends TestCase
             'metadata' => ['xpag_external_id' => 'PEDIDO-XPAG-42'],
         ]);
 
-        $response = $this->postJson('/webhooks/gateways/xpag', [
+        $payload = [
             'type' => 'cashin',
             'origin' => 'dynamic',
             'status' => 'confirmed',
@@ -262,7 +268,8 @@ class XpagPayoutAndWebhookTest extends TestCase
             'e2e' => 'E-race',
             'method' => 'PIX',
             'provider' => 'XPag',
-        ]);
+        ];
+        $response = $this->postSignedXpagWebhook($payload);
 
         $response->assertOk()->assertJson(['received' => true]);
         $fresh = $order->fresh();
@@ -405,6 +412,29 @@ class XpagPayoutAndWebhookTest extends TestCase
         $this->assertSame('E-xpag-chosen', $fresh->payout_external_id);
         Queue::assertPushed(ReconcileXpagWithdrawalJob::class);
         $cajuAccount?->delete();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function postSignedXpagWebhook(array $payload, string $secret = '202620262026202620262026')
+    {
+        $body = json_encode($payload, JSON_THROW_ON_ERROR);
+        $sig = hash_hmac('sha256', $body, $secret);
+
+        return $this->call(
+            'POST',
+            '/webhooks/gateways/xpag',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X-WEBHOOK-SIGNATURE' => $sig,
+            ],
+            $body
+        );
     }
 
     /**

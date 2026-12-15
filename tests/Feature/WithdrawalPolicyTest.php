@@ -45,6 +45,56 @@ class WithdrawalPolicyTest extends TestCase
         $this->assertSame('auto_withdrawal_disabled', $result['reason'] ?? null);
     }
 
+    public function test_auto_withdrawal_tenant_exception_list(): void
+    {
+        Setting::set('platform_auto_withdrawal_enabled', false, null);
+        Setting::set('platform_auto_withdrawal_tenant_ids', '1310, 42', null);
+
+        $this->assertSame([1310, 42], WithdrawalPolicyService::autoWithdrawalTenantIds());
+        $this->assertTrue(WithdrawalPolicyService::autoWithdrawalEnabledForTenant(1310));
+        $this->assertTrue(WithdrawalPolicyService::autoWithdrawalEnabledForTenant(42));
+        $this->assertFalse(WithdrawalPolicyService::autoWithdrawalEnabledForTenant(7));
+        $this->assertFalse(WithdrawalPolicyService::autoWithdrawalEnabledForTenant(null));
+
+        Setting::set('platform_auto_withdrawal_enabled', true, null);
+        $this->assertTrue(WithdrawalPolicyService::autoWithdrawalEnabledForTenant(7));
+    }
+
+    public function test_auto_payout_runs_for_tenant_in_exception_list_when_global_off(): void
+    {
+        if (! Schema::hasTable('withdrawals')) {
+            $this->markTestSkipped('withdrawals table');
+        }
+
+        Setting::set('platform_auto_withdrawal_enabled', false, null);
+
+        $seller = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $seller->forceFill(['tenant_id' => $seller->id])->save();
+        $other = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $other->forceFill(['tenant_id' => $other->id])->save();
+
+        Setting::set('platform_auto_withdrawal_tenant_ids', (string) $seller->id, null);
+
+        $make = fn (User $u) => Withdrawal::query()->create([
+            'tenant_id' => $u->id,
+            'user_id' => $u->id,
+            'amount' => 50,
+            'fee_amount' => 0,
+            'net_amount' => 50,
+            'bucket' => 'pix',
+            'status' => 'pending',
+            'currency' => 'BRL',
+        ]);
+
+        $service = app(WithdrawalAutoPayoutService::class);
+
+        $listed = $service->attemptAutoPayout($make($seller));
+        $this->assertNotSame('auto_withdrawal_disabled', $listed['reason'] ?? null);
+
+        $notListed = $service->attemptAutoPayout($make($other));
+        $this->assertSame('auto_withdrawal_disabled', $notListed['reason'] ?? null);
+    }
+
     public function test_withdrawal_hours_block_outside_window(): void
     {
         Setting::set('platform_withdrawal_hours_enabled', true, null);
@@ -57,6 +107,54 @@ class WithdrawalPolicyTest extends TestCase
 
         $this->assertFalse(WithdrawalPolicyService::allowsRequestAt($blocked));
         $this->assertTrue(WithdrawalPolicyService::allowsRequestAt($allowed));
+    }
+
+    public function test_withdrawal_days_block_unselected_weekdays(): void
+    {
+        Setting::set('platform_withdrawal_hours_enabled', false, null);
+        Setting::set('platform_withdrawal_allowed_days', [1, 2, 3, 4, 5], null);
+        Setting::set('platform_withdrawal_timezone', 'America/Sao_Paulo', null);
+
+        $tuesday = Carbon::parse('2026-06-09 10:00:00', 'America/Sao_Paulo');
+        $sunday = Carbon::parse('2026-06-14 10:00:00', 'America/Sao_Paulo');
+
+        $this->assertTrue(WithdrawalPolicyService::allowsRequestAt($tuesday));
+        $this->assertFalse(WithdrawalPolicyService::allowsRequestAt($sunday));
+        $this->assertStringContainsString('sexta', WithdrawalPolicyService::requestBlockedMessage($sunday));
+    }
+
+    public function test_missing_allowed_days_keeps_every_day_open(): void
+    {
+        Setting::set('platform_withdrawal_hours_enabled', false, null);
+        Setting::set('platform_withdrawal_timezone', 'America/Sao_Paulo', null);
+
+        $sunday = Carbon::parse('2026-06-14 22:30:00', 'America/Sao_Paulo');
+
+        $this->assertTrue(WithdrawalPolicyService::allowsRequestAt($sunday));
+    }
+
+    public function test_admin_can_save_allowed_withdrawal_days(): void
+    {
+        $admin = $this->platformAdmin();
+
+        $response = $this->actingAs($admin)->put(route('plataforma.financeiro.saques-politica.update'), [
+            'allowed_days' => [1, 3, 5],
+        ]);
+
+        $response->assertRedirect(route('plataforma.financeiro.index', ['tab' => 'saques']));
+        $this->assertSame([1, 3, 5], WithdrawalPolicyService::allowedDays());
+    }
+
+    public function test_admin_cannot_clear_every_withdrawal_day(): void
+    {
+        $admin = $this->platformAdmin();
+
+        $response = $this->actingAs($admin)->put(route('plataforma.financeiro.saques-politica.update'), [
+            'allowed_days' => [],
+        ]);
+
+        $response->assertSessionHasErrors('allowed_days');
+        $this->assertSame(WithdrawalPolicyService::ALL_WEEKDAYS, WithdrawalPolicyService::allowedDays());
     }
 
     public function test_interval_blocks_a_second_withdrawal_until_hours_pass(): void

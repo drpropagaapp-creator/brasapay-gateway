@@ -58,6 +58,8 @@ return [
             'credential_keys' => [
                 ['key' => 'public_key', 'label' => 'Chave pública', 'type' => 'text'],
                 ['key' => 'secret_key', 'label' => 'Chave secreta', 'type' => 'password'],
+                // NEW-14: HMAC do corpo (X-Webhook-Signature / X-Signature) — fail-closed sem este valor.
+                ['key' => 'webhook_secret', 'label' => 'Webhook Secret (HMAC SHA-256 do corpo)', 'type' => 'password'],
                 ['key' => 'spacepag_payout_min_brl', 'label' => 'Mínimo líquido de payout (R$)', 'type' => 'text', 'optional' => true],
                 ['key' => 'spacepag_admin_fee_pix_brl', 'label' => 'Taxa PIX paga à Spacepag (R$ fixo)', 'type' => 'text', 'optional' => true],
                 ['key' => 'spacepag_admin_fee_pix_percent', 'label' => 'Taxa PIX paga à Spacepag (% entrada)', 'type' => 'text', 'optional' => true],
@@ -129,6 +131,7 @@ return [
             'credential_keys' => [
                 ['key' => 'client_id', 'label' => 'Client ID', 'type' => 'text'],
                 ['key' => 'client_secret', 'label' => 'Client Secret', 'type' => 'password'],
+                ['key' => 'webhook_secret', 'label' => 'Webhook Secret (HMAC legado opcional; origem oficial = IP BSPay)', 'type' => 'password', 'optional' => true],
                 ['key' => 'bspay_payout_min_brl', 'label' => 'Mínimo líquido de payout (R$)', 'type' => 'text', 'optional' => true],
                 ['key' => 'bspay_admin_fee_pix_brl', 'label' => 'Taxa PIX paga à BSPay (R$ fixo)', 'type' => 'text', 'optional' => true],
                 ['key' => 'bspay_admin_fee_pix_percent', 'label' => 'Taxa PIX paga à BSPay (% entrada)', 'type' => 'text', 'optional' => true],
@@ -273,6 +276,8 @@ return [
             'credential_keys' => [
                 ['key' => 'public_key', 'label' => 'Public Key', 'type' => 'text'],
                 ['key' => 'access_token', 'label' => 'Access Token', 'type' => 'password'],
+                // NEW-02 / P1.2: opcional — quando preenchido, x-signature inbound é validada (HMAC).
+                ['key' => 'webhook_secret', 'label' => 'Webhook Secret (assinatura secreta do painel MP — header x-signature)', 'type' => 'password', 'optional' => true],
                 ['key' => 'sandbox', 'label' => 'Usar sandbox (credenciais de teste)', 'type' => 'boolean'],
                 ['key' => 'mercadopago_admin_fee_pix_brl', 'label' => 'Taxa PIX paga ao Mercado Pago (R$ fixo)', 'type' => 'text', 'optional' => true],
                 ['key' => 'mercadopago_admin_fee_pix_percent', 'label' => 'Taxa PIX paga ao Mercado Pago (% entrada)', 'type' => 'text', 'optional' => true],
@@ -293,6 +298,9 @@ return [
             'driver' => \App\Gateways\PushinPay\PushinPayDriver::class,
             'credential_keys' => [
                 ['key' => 'api_token', 'label' => 'API Token', 'type' => 'password'],
+                // NEW-14: obrigatório. HMAC do corpo ou o valor do header cadastrado no painel PushinPay.
+                ['key' => 'webhook_header_name', 'label' => 'Nome do header do webhook (opcional — o mesmo cadastrado no painel PushinPay)', 'type' => 'text', 'optional' => true],
+                ['key' => 'webhook_secret', 'label' => 'Webhook Secret (HMAC ou o valor do header do painel)', 'type' => 'password'],
                 ['key' => 'sandbox', 'label' => 'Usar ambiente de homologação (sandbox)', 'type' => 'boolean'],
                 ['key' => 'pushinpay_admin_fee_pix_brl', 'label' => 'Taxa PIX paga à Pushin Pay (R$ fixo)', 'type' => 'text', 'optional' => true],
                 ['key' => 'pushinpay_admin_fee_pix_percent', 'label' => 'Taxa PIX paga à Pushin Pay (% entrada)', 'type' => 'text', 'optional' => true],
@@ -304,7 +312,7 @@ return [
             'slug' => 'asaas',
             'name' => 'Asaas',
             'image' => 'images/gateways/asaas.png',
-            'methods' => ['pix', 'card', 'boleto'],
+            'methods' => ['pix', 'card', 'boleto', 'pix_auto'],
             'scope' => 'national',
             'country' => 'br',
             'country_name' => 'Brasil',
@@ -344,6 +352,24 @@ return [
                 ['key' => 'cakto_admin_fee_card_percent', 'label' => 'Taxa de cartão paga à Cakto (%)', 'type' => 'text', 'optional' => true],
             ],
         ],
+        'infinitepay' => [
+            'slug' => 'infinitepay',
+            'name' => 'InfinitePay',
+            'image' => 'images/gateways/infinitepay.svg',
+            'methods' => ['card'],
+            'scope' => 'national',
+            'country' => 'br',
+            'country_name' => 'Brasil',
+            'country_flag' => 'brasil.png',
+            'signup_url' => 'https://www.infinitepay.io/checkout',
+            'driver' => \App\Gateways\InfinitePay\InfinitePayDriver::class,
+            'checkout_payload_keys' => [],
+            'credential_keys' => [
+                ['key' => 'api_key', 'label' => 'Chave da API do Checkout Integrado (começa com inchk_)', 'type' => 'password'],
+                ['key' => 'handle', 'label' => 'InfiniteTag da conta (sem $)', 'type' => 'text', 'optional' => true],
+                ['key' => 'allowed_tenant_ids', 'label' => 'IDs dos sellers que podem vender por esta conta (separados por vírgula; * = todos). A InfinitePay não tem split: todo valor cai nesta conta.', 'type' => 'text'],
+            ],
+        ],
         'pagarme' => [
             'slug' => 'pagarme',
             'name' => 'Pagar.me',
@@ -359,6 +385,7 @@ return [
             'credential_keys' => [
                 ['key' => 'secret_key', 'label' => 'Secret Key', 'type' => 'password'],
                 ['key' => 'public_key', 'label' => 'Public Key', 'type' => 'text'],
+                ['key' => 'webhook_secret', 'label' => 'Webhook signing secret (X-Hub-Signature)', 'type' => 'password', 'optional' => true, 'hint' => 'Segredo de assinatura do painel Pagar.me (não use a Secret Key da API). Quando preenchido, X-Hub-Signature torna-se obrigatória.'],
                 ['key' => 'sandbox', 'label' => 'Sandbox', 'type' => 'boolean'],
                 ['key' => 'pagarme_admin_fee_pix_brl', 'label' => 'Taxa PIX paga à Pagar.me (R$ fixo)', 'type' => 'text', 'optional' => true],
                 ['key' => 'pagarme_admin_fee_pix_percent', 'label' => 'Taxa PIX paga à Pagar.me (% entrada)', 'type' => 'text', 'optional' => true],
@@ -366,12 +393,32 @@ return [
                 ['key' => 'pagarme_admin_fee_payout_percent', 'label' => 'Taxa de saque paga à Pagar.me (% saída)', 'type' => 'text', 'optional' => true],
             ],
         ],
+        'pagbank' => [
+            'slug' => 'pagbank',
+            'name' => 'PagBank',
+            'image' => 'images/gateways/pagbank.svg',
+            'methods' => ['pix', 'card', 'boleto'],
+            'scope' => 'national',
+            'country' => 'br',
+            'country_name' => 'Brasil',
+            'country_flag' => 'brasil.png',
+            'signup_url' => 'https://developer.pagbank.com.br',
+            'driver' => \App\Gateways\PagBank\PagBankDriver::class,
+            'checkout_payload_keys' => ['public_key'],
+            'credential_keys' => [
+                ['key' => 'token', 'label' => 'Token de integração (Bearer)', 'type' => 'password', 'hint' => 'Token da conta PagBank. Sandbox e produção usam tokens diferentes.'],
+                ['key' => 'public_key', 'label' => 'Chave pública do cartão', 'type' => 'textarea', 'hint' => 'Chave pública usada pelo SDK para criptografar o cartão no checkout. Gere em Chaves públicas da API de Pedidos.'],
+                ['key' => 'sandbox', 'label' => 'Usar sandbox (sandbox.api.pagseguro.com)', 'type' => 'boolean'],
+                ['key' => 'pagbank_admin_fee_pix_brl', 'label' => 'Taxa PIX paga à PagBank (R$ fixo)', 'type' => 'text', 'optional' => true],
+                ['key' => 'pagbank_admin_fee_pix_percent', 'label' => 'Taxa PIX paga à PagBank (% entrada)', 'type' => 'text', 'optional' => true],
+                ['key' => 'pagbank_admin_fee_payout_brl', 'label' => 'Taxa de saque paga à PagBank (R$ fixo)', 'type' => 'text', 'optional' => true],
+                ['key' => 'pagbank_admin_fee_payout_percent', 'label' => 'Taxa de saque paga à PagBank (% saída)', 'type' => 'text', 'optional' => true],
+            ],
+        ],
         'linaopenx' => [
             'slug' => 'linaopenx',
             'name' => 'Lina OpenX',
             'image' => 'images/gateways/lina.jpg',
-            /** Sem o plugin `linaopenx` instalado/ativo: card no Financeiro + modal; config e checkout bloqueados. */
-            'requires_plugin' => 'linaopenx',
             'methods' => ['open_finance', 'pix_auto'],
             'scope' => 'national',
             'country' => 'br',
@@ -437,6 +484,7 @@ return [
                 ['key' => 'versell_admin_fee_pix_percent', 'label' => 'Taxa PIX paga à Versell (% entrada)', 'type' => 'text', 'optional' => true, 'group' => 'cash_out', 'group_label' => 'Versell — Cash Out'],
                 ['key' => 'versell_admin_fee_payout_brl', 'label' => 'Taxa de saque paga à Versell (R$ fixo)', 'type' => 'text', 'optional' => true, 'group' => 'cash_out', 'group_label' => 'Versell — Cash Out'],
                 ['key' => 'versell_admin_fee_payout_percent', 'label' => 'Taxa de saque paga à Versell (% saída)', 'type' => 'text', 'optional' => true, 'group' => 'cash_out', 'group_label' => 'Versell — Cash Out'],
+                ['key' => 'webhook_secret', 'label' => 'Webhook Secret (X-Webhook-Secret — obrigatório para autenticar callbacks)', 'type' => 'password', 'optional' => true, 'group' => 'cash_out', 'group_label' => 'Versell — Cash Out'],
             ],
         ],
         'cielo' => [
@@ -579,7 +627,7 @@ return [
     'platform_acquirer_slugs' => [
         'cajupay',
         'efi',
-        // 'spacepag', // oculto da UI (Financeiro → Adquirentes) e da ordem de cobrança
+        // 'spacepag', // oculto da UI (Financeiro → Adquirentes) e da ordem de cobrança — driver mantido
         'woovi',
         // 'bspay', // oculto da UI (Financeiro → Adquirentes) e da ordem de cobrança
         'assetpay', // Cash In PIX + Cash Out + MED (infrações)
@@ -587,9 +635,12 @@ return [
         'onlyup',
         'mercadopago',
         'pagarme',
+        'pagbank',
+        'pushinpay', // P0.6: necessário para configurar webhook_secret (fail-closed)
         'asaas',
         'stripe',
         'cakto', // cartão (API pública Cakto)
+        'infinitepay', // cartão na página hospedada (só tenants liberados)
         'paypal',
         'linaopenx',
         'versell', // Cash In + Cash Out (dict)
@@ -605,10 +656,10 @@ return [
     |--------------------------------------------------------------------------
     */
     'default_order' => [
-        'pix' => ['cajupay', /* 'spacepag', */ 'woovi', /* 'bspay', */ 'onlyup', 'efi', 'mercadopago', 'pagarme', 'pushinpay', 'asaas', 'versell', 'cielo', 'xflow', 'okto', 'xpag', 'stripe'],
-        'card' => ['cajupay', 'efi', 'stripe', 'mercadopago', 'pagarme', 'asaas', 'cielo'],
-        'boleto' => ['efi', 'mercadopago', 'pagarme', 'asaas', 'stripe'],
-        'pix_auto' => ['efi', 'pushinpay', 'versell', 'linaopenx'],
+        'pix' => ['cajupay', /* 'spacepag', */ 'woovi', /* 'bspay', */ 'onlyup', 'efi', 'mercadopago', 'pagarme', 'pagbank', 'pushinpay', 'asaas', 'versell', 'cielo', 'xflow', 'okto', 'xpag', 'stripe'],
+        'card' => ['cajupay', 'efi', 'stripe', 'mercadopago', 'pagarme', 'pagbank', 'asaas', 'cielo'],
+        'boleto' => ['efi', 'mercadopago', 'pagarme', 'pagbank', 'asaas', 'stripe'],
+        'pix_auto' => ['efi', 'pushinpay', 'versell', 'linaopenx', 'asaas'],
         'open_finance' => ['linaopenx'],
         'paypal' => ['paypal'],
         'wallet' => ['cajupay', 'stripe'],

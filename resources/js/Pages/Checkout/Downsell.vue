@@ -1,6 +1,6 @@
 <script setup>
 import { PN_PRIMARY } from '@/lib/paynextBrand';
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import ConversionPixels from '@/components/checkout/ConversionPixels.vue';
@@ -28,6 +28,40 @@ const pageBackgroundColor = computed(() => 'transparent');
 const loadingAccept = ref(false);
 const loadingDecline = ref(false);
 const errorMessage = ref('');
+
+/*
+ * Página de downsell com design próprio (page.custom_html), igual à do upsell.
+ * Roda num iframe isolado (sandbox sem allow-same-origin). Botões:
+ *   data-upsell="aceitar"  e  data-upsell="recusar"
+ */
+const customHtml = computed(() => {
+    const html = typeof props.page?.custom_html === 'string' ? props.page.custom_html.trim() : '';
+    return html !== '' ? html : null;
+});
+const DOWNSELL_BRIDGE = '<script>(function(){document.addEventListener("click",function(e){var el=e.target&&e.target.closest?e.target.closest("[data-upsell]"):null;if(!el)return;e.preventDefault();var a=(el.getAttribute("data-upsell")||"").toLowerCase();parent.postMessage({type:"brasapay-upsell",action:(a==="recusar"||a==="decline")?"decline":"accept"},"*");});})();<\/script>';
+const customSrcdoc = computed(() => {
+    if (!customHtml.value) return null;
+    const html = customHtml.value;
+    const idx = html.toLowerCase().lastIndexOf('</body>');
+    return idx === -1 ? html + DOWNSELL_BRIDGE : html.slice(0, idx) + DOWNSELL_BRIDGE + html.slice(idx);
+});
+const customFrame = ref(null);
+const customBusy = computed(() => loadingAccept.value || loadingDecline.value);
+
+function onCustomPageMessage(event) {
+    if (!customFrame.value || event.source !== customFrame.value.contentWindow) return;
+    const data = event.data;
+    if (!data || data.type !== 'brasapay-upsell' || customBusy.value) return;
+    if (data.action === 'decline') {
+        decline();
+        return;
+    }
+    acceptOffer();
+}
+
+onMounted(() => window.addEventListener('message', onCustomPageMessage));
+onBeforeUnmount(() => window.removeEventListener('message', onCustomPageMessage));
+
 
 function goTo(url) {
     if (url && (url.startsWith('http') || url.startsWith('//'))) {
@@ -85,7 +119,25 @@ async function decline() {
     <Head>
         <title>{{ title }}</title>
     </Head>
-    <div class="min-h-screen px-4 py-6 sm:py-8" :style="{ backgroundColor: pageBackgroundColor }">
+    <template v-if="customSrcdoc">
+        <iframe
+            ref="customFrame"
+            :srcdoc="customSrcdoc"
+            :title="title"
+            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+            class="fixed inset-0 h-full w-full border-0 bg-white"
+        />
+        <div v-if="customBusy" class="fixed inset-0 z-10 flex items-center justify-center bg-black/40 px-6">
+            <div class="flex items-center gap-3 rounded-2xl bg-white px-6 py-4 text-base font-semibold text-gray-800 shadow-xl">
+                <span class="h-5 w-5 animate-spin rounded-full border-2 border-gray-300 border-t-gray-800" />
+                Só um instante...
+            </div>
+        </div>
+        <div v-if="errorMessage" class="fixed inset-x-4 bottom-4 z-20 mx-auto max-w-md rounded-xl bg-red-600 px-4 py-3 text-center text-sm font-medium text-white shadow-xl" role="alert" @click="errorMessage = ''">
+            {{ errorMessage }}
+        </div>
+    </template>
+    <div v-else class="min-h-screen px-4 py-6 sm:py-8" :style="{ backgroundColor: pageBackgroundColor }">
         <div class="mx-auto max-w-2xl">
             <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-lg">
                 <div v-if="page?.hero_image" class="aspect-video w-full overflow-hidden bg-gray-200">

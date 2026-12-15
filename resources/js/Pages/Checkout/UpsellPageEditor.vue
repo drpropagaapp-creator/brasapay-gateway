@@ -184,6 +184,14 @@ const inputClass =
                             <textarea v-model="form.page.body_text" rows="3" :class="inputClass" placeholder="Conteúdo extra de persuasão..." />
                         </div>
                         <div>
+                            <label class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Página própria em HTML (opcional)</label>
+                            <textarea v-model="form.page.custom_html" rows="6" :class="[inputClass, 'font-mono text-xs']" placeholder="<!DOCTYPE html>..." />
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                Se preenchido, substitui o modelo acima. Use <code>data-upsell="aceitar"</code> no botão de compra e
+                                <code>data-upsell="recusar"</code> no botão de recusa. A página roda isolada do site.
+                            </p>
+                        </div>
+                        <div>
                             <ImageUpload
                                 v-model="form.page.hero_image"
                                 :upload-url="uploadUrl"

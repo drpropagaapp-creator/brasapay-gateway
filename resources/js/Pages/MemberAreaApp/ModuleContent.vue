@@ -7,6 +7,7 @@ import MemberAreaVideoPlayer from '@/components/MemberAreaVideoPlayer.vue';
 import MemberModuleRenewalPix from '@/components/member-area/MemberModuleRenewalPix.vue';
 import MemberLessonRatingStars from '@/components/member-area/MemberLessonRatingStars.vue';
 import MemberLessonOffer from '@/components/member-area/MemberLessonOffer.vue';
+import MemberPdfViewer from '@/components/member-area/MemberPdfViewer.vue';
 import { renderLessonDescription } from '@/lib/lessonDescription';
 import { completeMemberLesson, useMemberAreaHref } from '@/composables/useMemberAreaHref';
 import { downloadMemberMaterial, isProtectedPdf } from '@/composables/downloadMemberMaterial';
@@ -53,6 +54,40 @@ function normalizePdfFiles(lesson) {
 const currentPdfFiles = computed(() => normalizePdfFiles(props.current_lesson));
 const materialError = ref('');
 const downloadingIndex = ref(null);
+
+// Em aula do tipo PDF, todo arquivo vai para o leitor, menos os que claramente são outra coisa.
+// O nome público do material pode sair como ".bin" (vem do título da aula), por isso não dá
+// para exigir ".pdf".
+const NOT_PDF_EXT = /\.(zip|rar|7z|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|gif|webp|svg|mp3|wav|mp4|mov|avi|mkv|epub)$/i;
+function isPdfFile(file) {
+    const path = String(file?.url || '').split('?')[0];
+    const name = String(file?.name || '');
+    return !NOT_PDF_EXT.test(path) && !NOT_PDF_EXT.test(name);
+}
+
+/** PDFs que dá para ler dentro da aula, com o índice original (para o botão de baixar). */
+const viewablePdfs = computed(() => currentPdfFiles.value
+    .map((file, index) => ({ file, index }))
+    .filter(({ file }) => isPdfFile(file)));
+const viewerIndex = ref(0);
+const viewerItem = computed(() => viewablePdfs.value[viewerIndex.value] ?? viewablePdfs.value[0] ?? null);
+watch(() => props.current_lesson?.id, () => { viewerIndex.value = 0; });
+
+function downloadFromViewer() {
+    const item = viewerItem.value;
+    if (!item) return;
+    if (isProtectedPdf(props.current_lesson, item.file)) {
+        downloadProtectedPdf(item.file, item.index);
+        return;
+    }
+    const link = document.createElement('a');
+    link.href = item.file.url;
+    link.download = '';
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+}
 
 async function downloadProtectedPdf(file, index) {
     materialError.value = '';
@@ -279,6 +314,26 @@ function scrollCarousel(sectionId, direction) {
                     </template>
                     <div v-else-if="current_lesson.type === 'link' && current_lesson.content_text" class="lesson-rich-text prose prose-invert max-w-none border-t border-zinc-700 p-6" v-html="renderLessonDescription(current_lesson.content_text)" />
                     <template v-else-if="current_lesson.type === 'pdf' && currentPdfFiles.length">
+                        <template v-if="viewerItem">
+                            <div v-if="viewablePdfs.length > 1" class="flex gap-2 overflow-x-auto border-b border-zinc-700 px-3 py-2">
+                                <button
+                                    v-for="(item, vi) in viewablePdfs"
+                                    :key="`${item.file.url}-${vi}`"
+                                    type="button"
+                                    class="shrink-0 rounded-full px-3 py-1.5 text-sm transition"
+                                    :class="viewerItem === item ? 'bg-[var(--ma-primary)] text-white' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'"
+                                    @click="viewerIndex = vi"
+                                >
+                                    {{ item.file.name || `PDF ${vi + 1}` }}
+                                </button>
+                            </div>
+                            <MemberPdfViewer
+                                :key="viewerItem.file.url"
+                                :url="viewerItem.file.url"
+                                :name="viewerItem.file.name || current_lesson.title"
+                                @download="downloadFromViewer"
+                            />
+                        </template>
                         <div class="p-6">
                             <div class="space-y-2">
                                 <template v-for="(f, i) in currentPdfFiles" :key="`${f.url}-${i}`">

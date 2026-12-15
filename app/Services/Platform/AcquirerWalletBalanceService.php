@@ -3,6 +3,7 @@
 namespace App\Services\Platform;
 
 use App\Gateways\AssetPay\AssetPayDriver;
+use App\Gateways\Asaas\AsaasDriver;
 use App\Gateways\Bspay\BspayDriver;
 use App\Gateways\CajuPay\CajuPayDriver;
 use App\Gateways\Efi\EfiDriver;
@@ -11,6 +12,7 @@ use App\Gateways\Stripe\StripeDriver;
 use App\Gateways\Woovi\WooviDriver;
 use App\Gateways\Xflow\XflowDriver;
 use App\Gateways\Okto\OktoDriver;
+use App\Gateways\PushinPay\PushinPayDriver;
 use App\Gateways\Xpag\XpagDriver;
 use App\Gateways\Versell\VersellCredentials;
 use App\Models\CajuPayAccount;
@@ -30,7 +32,7 @@ class AcquirerWalletBalanceService
     private const CACHE_TTL_SECONDS = 45;
 
     /** @var list<string> */
-    private const BALANCE_SLUGS = ['cajupay', 'assetpay', 'efi', 'woovi', 'mercadopago', 'stripe', 'versell', 'xflow', 'okto', 'xpag'];
+    private const BALANCE_SLUGS = ['cajupay', 'assetpay', 'efi', 'woovi', 'mercadopago', 'asaas', 'stripe', 'versell', 'xflow', 'okto', 'xpag', 'pushinpay'];
 
     /**
      * @return list<array{
@@ -39,7 +41,7 @@ class AcquirerWalletBalanceService
      *     nome: string,
      *     conta: string|null,
      *     image: string|null,
-     *     status: 'ok'|'error'|'inactive'|'unsupported',
+     *     status: 'ok'|'error',
      *     available: float|null,
      *     currency: string,
      *     error: string|null
@@ -55,13 +57,7 @@ class AcquirerWalletBalanceService
             }
 
             if ($slug === 'cajupay') {
-                $targets = $this->cajupayTargets();
-                if ($targets === []) {
-                    $rows[] = $this->staticRow($slug, 'inactive');
-
-                    continue;
-                }
-                foreach ($targets as $target) {
+                foreach ($this->cajupayTargets() as $target) {
                     $rows[] = $this->cachedRow($target);
                 }
 
@@ -71,8 +67,6 @@ class AcquirerWalletBalanceService
             $credential = $this->platformCredential($slug);
             $creds = $credential !== null ? $credential->getDecryptedCredentials() : [];
             if ($credential === null || ! $this->hasUsableCredentials($slug, $creds)) {
-                $rows[] = $this->staticRow($slug, 'inactive');
-
                 continue;
             }
 
@@ -108,7 +102,7 @@ class AcquirerWalletBalanceService
      *     nome: string,
      *     conta: string|null,
      *     image: string|null,
-     *     status: 'ok'|'error'|'inactive'|'unsupported',
+     *     status: 'ok'|'error',
      *     available: float|null,
      *     currency: string,
      *     error: string|null
@@ -238,34 +232,6 @@ class AcquirerWalletBalanceService
     }
 
     /**
-     * @return array{
-     *     id: string,
-     *     slug: string,
-     *     nome: string,
-     *     conta: string|null,
-     *     image: string|null,
-     *     status: 'inactive'|'unsupported',
-     *     available: float|null,
-     *     currency: string,
-     *     error: string|null
-     * }
-     */
-    private function staticRow(string $slug, string $status): array
-    {
-        return [
-            'id' => $slug.':'.$status,
-            'slug' => $slug,
-            'nome' => $this->gatewayName($slug),
-            'conta' => null,
-            'image' => $this->gatewayImage($slug),
-            'status' => $status,
-            'available' => null,
-            'currency' => 'BRL',
-            'error' => null,
-        ];
-    }
-
-    /**
      * @param  array<string, mixed>  $credentials
      */
     private function hasUsableCredentials(string $slug, array $credentials): bool
@@ -276,6 +242,7 @@ class AcquirerWalletBalanceService
             'efi' => $this->hasEfiBalanceCredentials($credentials),
             'woovi' => trim((string) ($credentials['app_id'] ?? $credentials['authorization'] ?? '')) !== '',
             'mercadopago' => trim((string) ($credentials['access_token'] ?? '')) !== '',
+            'asaas' => trim((string) ($credentials['api_key'] ?? '')) !== '',
             'stripe' => trim((string) ($credentials['secret_key'] ?? '')) !== '',
             'versell' => VersellCredentials::isCashOutReady($credentials),
             'xflow' => trim((string) ($credentials['public_key'] ?? '')) !== ''
@@ -285,6 +252,7 @@ class AcquirerWalletBalanceService
                 && trim((string) ($credentials['secret_key'] ?? '')) !== '',
             'xpag' => trim((string) ($credentials['client_id'] ?? '')) !== ''
                 && trim((string) ($credentials['client_secret'] ?? '')) !== '',
+            'pushinpay' => trim((string) ($credentials['api_token'] ?? $credentials['api_key'] ?? '')) !== '',
             default => true,
         };
     }
@@ -309,12 +277,14 @@ class AcquirerWalletBalanceService
             'efi' => $this->fetchEfi($credentials),
             'woovi' => $this->fetchWoovi($credentials),
             'mercadopago' => $this->fetchMercadoPago($credentials),
+            'asaas' => $this->fetchAsaas($credentials),
             'stripe' => $this->fetchStripe($credentials)['available'],
             'versell' => $this->fetchVersell($credentials),
             'xflow' => $this->fetchXflow($credentials),
             'okto' => $this->fetchOkto($credentials),
             'xpag' => $this->fetchXpag($credentials),
             'assetpay' => $this->fetchAssetPay($credentials),
+            'pushinpay' => $this->fetchPushinPay($credentials),
             default => throw new \RuntimeException('Adquirente sem consulta de saldo.'),
         };
     }
@@ -368,6 +338,16 @@ class AcquirerWalletBalanceService
         $balance = app(MercadoPagoBalanceService::class)->fetchBalance($token);
 
         return round((float) ($balance['available_balance'] ?? 0), 2);
+    }
+
+    /**
+     * @param  array<string, mixed>  $credentials
+     */
+    private function fetchAsaas(array $credentials): float
+    {
+        $payload = app(AsaasDriver::class)->fetchAccountBalance($credentials);
+
+        return round((float) $payload['balance'], 2);
     }
 
     /**
@@ -463,6 +443,30 @@ class AcquirerWalletBalanceService
         $payload = app(XpagDriver::class)->fetchAccountBalance($credentials);
 
         return $this->parseXpagAvailable($payload);
+    }
+
+    /**
+     * @param  array<string, mixed>  $credentials
+     */
+    private function fetchPushinPay(array $credentials): float
+    {
+        $payload = app(PushinPayDriver::class)->fetchAccountBalance($credentials);
+
+        return $this->parsePushinPayAvailable($payload);
+    }
+
+    /**
+     * GET /api/balance devolve amount e blocked_balance em centavos.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function parsePushinPayAvailable(array $payload): float
+    {
+        if (! is_numeric($payload['amount'] ?? null)) {
+            throw new \RuntimeException('Pushin Pay: saldo disponível não encontrado na resposta.');
+        }
+
+        return round(((float) $payload['amount']) / 100, 2);
     }
 
     /**

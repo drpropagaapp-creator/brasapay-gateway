@@ -1,9 +1,9 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import LayoutInfoprodutor from '@/Layouts/LayoutInfoprodutor.vue';
 import VendasTabs from '@/components/vendas/VendasTabs.vue';
-import { Repeat, Users, TrendingUp } from 'lucide-vue-next';
+import { Repeat, Users, TrendingUp, CalendarClock, AlertTriangle, TrendingDown, ShieldAlert, BarChart3 } from 'lucide-vue-next';
 import { useI18n } from '@/composables/useI18n';
 import { htmlToText } from '@/lib/sanitizeHtml';
 
@@ -15,7 +15,10 @@ const props = defineProps({
     assinaturas: { type: [Array, Object], default: () => [] },
     status_filter: { type: String, default: 'active' },
     metrics: { type: Object, default: null },
+    email_filter: { type: String, default: '' },
 });
+
+const emailDraft = ref(props.email_filter || '');
 
 const assinaturasList = computed(() => props.assinaturas?.data ?? (Array.isArray(props.assinaturas) ? props.assinaturas : []));
 
@@ -26,9 +29,42 @@ const statusTabs = computed(() => [
     { value: 'all', label: t('subscriptions.filter_all', 'Todas') },
 ]);
 
-function filterStatus(status) {
-    router.get('/vendas/assinaturas', { status }, { preserveState: true, replace: true });
+function listQuery(extra = {}) {
+    const email = emailDraft.value.trim();
+    return {
+        status: props.status_filter,
+        ...(email ? { email } : {}),
+        ...extra,
+    };
 }
+
+function filterStatus(status) {
+    router.get('/vendas/assinaturas', listQuery({ status }), { preserveState: true, replace: true });
+}
+
+function searchByEmail() {
+    router.get('/vendas/assinaturas', listQuery(), { preserveState: true, replace: true });
+}
+
+/* Números do topo num só bloco. "Ativas" e "Em atraso" filtram a lista. */
+const kpis = computed(() => {
+    const m = props.metrics;
+    const list = [
+        { key: 'active', label: t('subscriptions.active', 'Assinaturas ativas'), value: props.stats.ativas, icon: Repeat, tone: 'text-[var(--color-primary)]', filter: 'active' },
+        { key: 'mrr', label: 'Receita por mês (MRR)', value: formatBRL(props.stats.mrr), icon: TrendingUp, tone: 'text-emerald-600 dark:text-emerald-400' },
+        { key: 'clientes', label: t('sales.customer', 'Clientes'), value: props.stats.clientes, icon: Users, tone: 'text-sky-600 dark:text-sky-400' },
+    ];
+    if (m) {
+        list.push(
+            { key: 'past_due', label: 'Em atraso', value: m.past_due, icon: AlertTriangle, tone: 'text-amber-500', filter: 'past_due' },
+            { key: 'arr', label: 'Receita por ano (ARR)', value: formatBRL(m.arr), icon: BarChart3, tone: 'text-emerald-600 dark:text-emerald-400' },
+            { key: 'risk', label: 'MRR em risco', value: formatBRL(m.mrr_at_risk), hint: `${m.cancel_requested} pediram cancelamento`, icon: ShieldAlert, tone: 'text-red-500' },
+            { key: 'churn', label: 'Cancelamentos 30 dias', value: m.churn_30d === null ? '—' : `${(m.churn_30d * 100).toFixed(1).replace('.', ',')}%`, icon: TrendingDown, tone: 'text-red-500' },
+            { key: 'renew', label: 'Renovam em 7 dias', value: m.renewals_7d, icon: CalendarClock, tone: 'text-violet-500' },
+        );
+    }
+    return list;
+});
 
 function openSubscription(id) {
     router.visit(`/vendas/assinaturas/${id}`);
@@ -71,62 +107,45 @@ function statusBadgeLabel(status) {
 
 <template>
     <div class="space-y-6">
+        <div class="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6 dark:border-zinc-700 dark:bg-zinc-900/60">
+            <h1 class="text-lg font-semibold text-zinc-900 sm:text-xl dark:text-white">{{ t('sales.tab_subscriptions', 'Assinaturas') }}</h1>
+            <p class="mt-1 hidden text-sm text-zinc-600 sm:block dark:text-zinc-400">Quem paga todo mês, quanto isso rende e quem está para cancelar ou atrasar.</p>
+        </div>
+
         <VendasTabs />
-        <div class="grid gap-4 sm:grid-cols-3">
-            <div class="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
-                <div class="flex items-center gap-3">
-                    <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-primary)]/10 text-[var(--color-primary)]">
-                        <Repeat class="h-5 w-5" />
-                    </span>
-                    <div>
-                        <p class="text-sm font-medium text-zinc-500 dark:text-zinc-400">{{ t('subscriptions.active', 'Assinaturas ativas') }}</p>
-                        <p class="text-2xl font-semibold text-zinc-900 dark:text-white">{{ stats.ativas }}</p>
-                    </div>
-                </div>
-            </div>
-            <div class="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
-                <div class="flex items-center gap-3">
-                    <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                        <Users class="h-5 w-5" />
-                    </span>
-                    <div>
-                        <p class="text-sm font-medium text-zinc-500 dark:text-zinc-400">{{ t('sales.customer', 'Clientes') }}</p>
-                        <p class="text-2xl font-semibold text-zinc-900 dark:text-white">{{ stats.clientes }}</p>
-                    </div>
-                </div>
-            </div>
-            <div class="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
-                <div class="flex items-center gap-3">
-                    <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                        <TrendingUp class="h-5 w-5" />
-                    </span>
-                    <div>
-                        <p class="text-sm font-medium text-zinc-500 dark:text-zinc-400">MRR</p>
-                        <p class="text-2xl font-semibold text-zinc-900 dark:text-white">{{ formatBRL(stats.mrr) }}</p>
-                    </div>
-                </div>
-            </div>
-        </div>
 
-        <!-- Recorrência: MRR mensalizado por intervalo; churn e motivos de cancelamento -->
-        <div v-if="metrics" class="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800"><p class="text-xs text-zinc-500">ARR</p><p class="mt-1 text-lg font-semibold">{{ formatBRL(metrics.arr) }}</p></div>
-            <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800"><p class="text-xs text-zinc-500">MRR em risco</p><p class="mt-1 text-lg font-semibold">{{ formatBRL(metrics.mrr_at_risk) }}</p><p class="text-xs text-zinc-500">{{ metrics.cancel_requested }} pediram cancelamento</p></div>
-            <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800"><p class="text-xs text-zinc-500">Churn 30 dias</p><p class="mt-1 text-lg font-semibold">{{ metrics.churn_30d === null ? '—' : `${(metrics.churn_30d * 100).toFixed(1)}%` }}</p></div>
-            <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800"><p class="text-xs text-zinc-500">Pagamento pendente</p><p class="mt-1 text-lg font-semibold">{{ metrics.past_due }}</p></div>
-            <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800"><p class="text-xs text-zinc-500">Renovam em 7 dias</p><p class="mt-1 text-lg font-semibold">{{ metrics.renewals_7d }}</p></div>
+        <!-- Números -->
+        <div class="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+            <component
+                :is="k.filter ? 'button' : 'div'"
+                v-for="k in kpis"
+                :key="k.key"
+                :type="k.filter ? 'button' : undefined"
+                class="pn-keep-shape flex flex-col gap-1 rounded-2xl border bg-white p-3 text-left shadow-sm sm:p-4 dark:bg-zinc-900/70"
+                :class="[
+                    k.filter && status_filter === k.filter ? 'border-[var(--color-primary)] ring-1 ring-[var(--color-primary)]/30' : 'border-zinc-200 dark:border-zinc-700',
+                    k.filter ? 'transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50' : '',
+                ]"
+                :data-testid="`sub-kpi-${k.key}`"
+                @click="k.filter && filterStatus(status_filter === k.filter ? 'all' : k.filter)"
+            >
+                <span class="flex items-start gap-1.5 text-xs font-medium leading-tight text-zinc-500 dark:text-zinc-400">
+                    <component :is="k.icon" class="h-4 w-4 shrink-0" :class="k.tone" aria-hidden="true" />
+                    <span>{{ k.label }}</span>
+                </span>
+                <span class="text-lg font-semibold tabular-nums text-zinc-900 sm:text-xl dark:text-white">{{ k.value }}</span>
+                <span v-if="k.hint" class="text-[11px] text-zinc-500 dark:text-zinc-400">{{ k.hint }}</span>
+            </component>
         </div>
-        <div v-if="metrics && Object.keys(metrics.cancel_reasons_90d || {}).length" class="rounded-xl border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-700 dark:bg-zinc-800">
-            <p class="font-medium">Motivos de cancelamento (90 dias)</p>
-            <ul class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-zinc-600 dark:text-zinc-300">
-                <li v-for="(n, key) in metrics.cancel_reasons_90d" :key="key">{{ metrics.reason_labels?.[key] || key }}: <b>{{ n }}</b></li>
-            </ul>
-        </div>
+        <p v-if="metrics && Object.keys(metrics.cancel_reasons_90d || {}).length" class="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <span class="font-medium text-zinc-700 dark:text-zinc-200">Motivos de cancelamento (90 dias):</span>
+            <span v-for="(n, key) in metrics.cancel_reasons_90d" :key="key">{{ metrics.reason_labels?.[key] || key }}: <b class="text-zinc-700 dark:text-zinc-200">{{ n }}</b></span>
+        </p>
 
-        <div class="rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800">
+        <div class="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900/60">
             <div class="border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
-                <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ t('sales.tab_subscriptions', 'Assinaturas') }}</h2>
-                <p class="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
+                <h2 class="text-sm font-semibold text-zinc-900 dark:text-white">Lista de assinantes</h2>
+                <p class="mt-0.5 hidden text-xs text-zinc-500 sm:block dark:text-zinc-400">
                     {{
                         t(
                             'subscriptions.list_hint_extended',
@@ -135,6 +154,32 @@ function statusBadgeLabel(status) {
                     }}
                 </p>
             </div>
+
+            <form class="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-700" @submit.prevent="searchByEmail">
+                <label class="sr-only" for="assinaturas-email">E-mail do assinante</label>
+                <input
+                    id="assinaturas-email"
+                    v-model="emailDraft"
+                    type="search"
+                    autocomplete="off"
+                    placeholder="Pesquisar pelo e-mail do assinante"
+                    class="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[var(--color-primary)] focus:outline-none dark:border-zinc-600 dark:bg-zinc-900 dark:text-white"
+                />
+                <button
+                    type="submit"
+                    class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-sm font-medium text-white"
+                >
+                    Buscar
+                </button>
+                <button
+                    v-if="email_filter"
+                    type="button"
+                    class="rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                    @click="emailDraft = ''; searchByEmail()"
+                >
+                    Limpar
+                </button>
+            </form>
 
             <div class="flex flex-wrap gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
                 <button
@@ -153,14 +198,14 @@ function statusBadgeLabel(status) {
                 </button>
             </div>
 
-            <div v-if="assinaturasList.length > 0" class="sm:hidden p-4">
-                <div class="space-y-3">
+            <div v-if="assinaturasList.length > 0" class="p-3 sm:hidden">
+                <div class="space-y-2">
                     <div
                         v-for="s in assinaturasList"
                         :key="s.id"
                         role="button"
                         tabindex="0"
-                        class="cursor-pointer rounded-xl border border-zinc-200 bg-white p-4 shadow-sm transition hover:border-[var(--color-primary)]/40 hover:shadow-md dark:border-zinc-700 dark:bg-zinc-800/60 dark:hover:border-[var(--color-primary)]/40"
+                        class="cursor-pointer rounded-xl border border-zinc-200 bg-white p-3.5 shadow-sm transition hover:border-[var(--color-primary)]/40 hover:shadow-md dark:border-zinc-700 dark:bg-zinc-800/60 dark:hover:border-[var(--color-primary)]/40"
                         @click="openSubscription(s.id)"
                         @keydown.enter.prevent="openSubscription(s.id)"
                     >
@@ -183,45 +228,10 @@ function statusBadgeLabel(status) {
                             </span>
                         </div>
 
-                        <div class="mt-4 rounded-lg bg-zinc-50/60 p-3 dark:bg-zinc-900/30">
-                            <div class="space-y-3">
-                                <div class="grid grid-cols-2 gap-x-4 gap-y-1">
-                                    <p class="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                                        {{ t('sidebar.products', 'Produto') }}
-                                    </p>
-                                    <p class="text-[11px] text-right font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                                        {{ t('subscriptions.plan', 'Plano') }}
-                                    </p>
-                                    <p class="break-words text-sm font-medium leading-snug text-zinc-900 dark:text-white">
-                                        {{ s.product?.name || '—' }}
-                                    </p>
-                                    <p class="break-words text-right text-sm font-medium leading-snug text-zinc-900 dark:text-white">
-                                        {{ s.plan?.name || '—' }}
-                                    </p>
-                                    <p class="col-span-2 break-words text-xs text-zinc-500 dark:text-zinc-400">
-                                        {{ s.plan?.interval_label || s.plan?.interval || '—' }}
-                                    </p>
-                                </div>
-
-                                <div class="flex items-end justify-between gap-3">
-                                    <p class="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                                        Compra
-                                    </p>
-                                    <p class="text-sm font-semibold tabular-nums text-zinc-900 dark:text-white">
-                                        {{ formatDate(s.purchased_at) }}
-                                    </p>
-                                </div>
-                                <div class="flex items-end justify-between gap-3">
-                                    <p class="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-                                        Próxima cobrança
-                                    </p>
-                                    <p class="text-right text-sm font-semibold tabular-nums text-zinc-900 dark:text-white">
-                                        <template v-if="s.next_charge_at">{{ formatDate(s.next_charge_at) }} · {{ formatBRL(s.next_charge_amount) }}</template>
-                                        <template v-else>—</template>
-                                    </p>
-                                </div>
-                                <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ s.payment_method_label }}</p>
-                            </div>
+                        <p class="mt-2 truncate text-xs text-zinc-600 dark:text-zinc-300">{{ s.product?.name || '—' }} · {{ s.plan?.name || '—' }} ({{ s.plan?.interval_label || s.plan?.interval || '—' }})</p>
+                        <div class="mt-2 flex items-end justify-between gap-3 border-t border-zinc-100 pt-2 dark:border-zinc-700/60">
+                            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">Próxima cobrança<br /><span class="text-xs font-medium text-zinc-800 dark:text-zinc-100">{{ s.next_charge_at ? formatDate(s.next_charge_at) : '—' }}</span></p>
+                            <p class="text-right text-sm font-semibold tabular-nums text-zinc-900 dark:text-white">{{ s.next_charge_at ? formatBRL(s.next_charge_amount) : '' }}<span class="block text-[11px] font-normal text-zinc-500 dark:text-zinc-400">{{ s.payment_method_label }}</span></p>
                         </div>
                     </div>
                 </div>
@@ -306,7 +316,9 @@ function statusBadgeLabel(status) {
             </nav>
             <div v-else-if="assinaturasList.length === 0" class="p-8 text-center">
                 <Repeat class="mx-auto h-14 w-14 text-zinc-300 dark:text-zinc-600" />
-                <p class="mt-3 font-medium text-zinc-600 dark:text-zinc-400">{{ t('subscriptions.empty', 'Nenhuma assinatura ainda') }}</p>
+                <p class="mt-3 font-medium text-zinc-600 dark:text-zinc-400">
+                    {{ email_filter ? 'Nenhuma assinatura com esse e-mail' : t('subscriptions.empty', 'Nenhuma assinatura ainda') }}
+                </p>
                 <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-500">
                     {{ t('subscriptions.empty_hint', 'Os produtos configurados como "Assinatura" com planos aparecerão aqui quando houver assinantes ativos.') }}
                 </p>

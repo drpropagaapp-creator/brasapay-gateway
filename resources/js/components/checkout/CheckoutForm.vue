@@ -20,6 +20,7 @@ import {
     resetPagarmeTokenizeScriptState,
 } from '@/composables/usePagarmeTokenizecard.js';
 import { requestCieloPaymentToken, formatCieloSopHolderName } from '@/composables/useCieloSilentOrderPost.js';
+import { encryptPagBankCard } from '@/composables/usePagBankEncryptCard.js';
 import { loadCajuPaySdk } from '@/composables/useCajuPaySdk';
 import { initCaktoAntifraud, requestCaktoPaymentToken } from '@/composables/useCaktoSdk.js';
 import { isValidCpf } from '@/utils/brazilianDocuments.js';
@@ -359,6 +360,21 @@ function emitPurchaseConfirmed(orderId, triggerType = 'approved') {
 
 const checkoutConversionPixelsRef = inject('checkoutConversionPixelsRef', null);
 
+function buildThankYouUrl(orderId, extra = {}) {
+    const params = new URLSearchParams();
+    params.set('order_id', String(orderId));
+    Object.entries(extra || {}).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && String(value) !== '') {
+            params.set(key, String(value));
+        }
+    });
+    const token = String(props.checkoutSessionToken || '').trim();
+    if (token) {
+        params.set('checkout_session_token', token);
+    }
+    return `/checkout/obrigado?${params.toString()}`;
+}
+
 async function completeApprovedPurchase(orderId, redirectUrl, triggerType = 'approved') {
     const url = redirectUrl;
     if (!url) return;
@@ -444,6 +460,137 @@ async function settleCardPaymentByPolling(data) {
     return outcome;
 }
 
+/*
+ * InfinitePay: a página dela não pode ser exibida dentro de outro site (X-Frame-Options), então o
+ * pagamento abre numa janela do navegador POR CIMA do checkout (aba nova no celular). O checkout
+ * fica aberto com a tela de espera e acompanha o pedido; o retorno da InfinitePay fecha a janela.
+ */
+const INFINITEPAY_POPUP_NAME = 'brasapay_infinitepay';
+const INFINITEPAY_MAX_WAIT_MS = 30 * 60 * 1000;
+const infinitepayWaiting = ref(false);
+const infinitepayPopupClosed = ref(false);
+const infinitepayLinkUrl = ref('');
+let infinitepayPopup = null;
+let infinitepayPollToken = 0;
+let infinitepayWakeUp = null;
+
+function openInfinitepayPopup() {
+    const w = Math.min(480, window.screen?.availWidth || 480);
+    const h = Math.min(760, window.screen?.availHeight || 760);
+    const left = Math.max(0, Math.round((window.screenX || 0) + ((window.outerWidth || w) - w) / 2));
+    const top = Math.max(0, Math.round((window.screenY || 0) + ((window.outerHeight || h) - h) / 2));
+    let popup = null;
+    try {
+        popup = window.open('', INFINITEPAY_POPUP_NAME, `popup=yes,width=${w},height=${h},left=${left},top=${top}`);
+    } catch (_) {
+        popup = null;
+    }
+    if (!popup) return null;
+    try {
+        popup.document.title = 'Pagamento seguro';
+        popup.document.body.innerHTML = '<p style="font-family:system-ui,sans-serif;text-align:center;margin-top:40vh;color:#444">Carregando pagamento seguro…</p>';
+    } catch (_) {
+        /* janela já em outra origem */
+    }
+    return popup;
+}
+
+function closeInfinitepayPopup() {
+    try {
+        if (infinitepayPopup && !infinitepayPopup.closed) infinitepayPopup.close();
+    } catch (_) {
+        /* ignore */
+    }
+    infinitepayPopup = null;
+}
+
+function stopInfinitepayWaiting() {
+    infinitepayPollToken += 1;
+    infinitepayWaiting.value = false;
+    infinitepayPopupClosed.value = false;
+    if (infinitepayWakeUp) infinitepayWakeUp();
+}
+
+function onInfinitepayMessage(event) {
+    if (event.origin !== window.location.origin) return;
+    if (event.data?.type === 'brasapay:infinitepay-return' && infinitepayWakeUp) infinitepayWakeUp();
+}
+
+function reopenInfinitepayPopup() {
+    if (!infinitepayLinkUrl.value) return;
+    const popup = openInfinitepayPopup();
+    if (!popup) {
+        window.location.assign(infinitepayLinkUrl.value);
+        return;
+    }
+    infinitepayPopup = popup;
+    infinitepayPopup.location.href = infinitepayLinkUrl.value;
+    infinitepayPopupClosed.value = false;
+}
+
+function cancelInfinitepayWaiting() {
+    closeInfinitepayPopup();
+    stopInfinitepayWaiting();
+}
+
+/** Abre o link na janela (ou na página, se o navegador bloqueou a janela) e espera o pedido ser pago. */
+async function startInfinitepayPopupFlow(data) {
+    infinitepayLinkUrl.value = data.redirect_url;
+    if (!infinitepayPopup || infinitepayPopup.closed || !data.status_token) {
+        closeInfinitepayPopup();
+        window.location.assign(data.redirect_url);
+        return;
+    }
+    infinitepayPopup.location.href = data.redirect_url;
+    infinitepayWaiting.value = true;
+    infinitepayPopupClosed.value = false;
+    const myToken = ++infinitepayPollToken;
+    const started = Date.now();
+    window.addEventListener('message', onInfinitepayMessage);
+    try {
+        while (myToken === infinitepayPollToken && Date.now() - started < INFINITEPAY_MAX_WAIT_MS) {
+            await new Promise((resolve) => {
+                const timer = setTimeout(resolve, 4000);
+                infinitepayWakeUp = () => { clearTimeout(timer); resolve(); };
+            });
+            infinitepayWakeUp = null;
+            if (myToken !== infinitepayPollToken) return;
+            if (!infinitepayPopup || infinitepayPopup.closed) infinitepayPopupClosed.value = true;
+            try {
+                const res = await axios.get('/checkout/order-status', {
+                    params: { token: data.status_token },
+                    headers: { Accept: 'application/json' },
+                    withCredentials: true,
+                });
+                const st = res?.data || {};
+                if (myToken !== infinitepayPollToken) return;
+                if (st.status === 'completed' && st.redirect_url) {
+                    closeInfinitepayPopup();
+                    infinitepayWaiting.value = false;
+                    await completeApprovedPurchase(st.order_id || data.order_id, st.redirect_url, 'approved');
+                    return;
+                }
+                if (['rejected', 'cancelled', 'failed'].includes(String(st.status || ''))) {
+                    closeInfinitepayPopup();
+                    stopInfinitepayWaiting();
+                    cardRefusedMessage.value = 'O pagamento não foi concluído. Tente novamente ou escolha outra forma de pagamento.';
+                    showCardRefusedModal.value = true;
+                    return;
+                }
+            } catch (_) {
+                /* segue tentando */
+            }
+        }
+        if (myToken === infinitepayPollToken) {
+            stopInfinitepayWaiting();
+            cardRefusedMessage.value = 'Não recebemos a confirmação do pagamento. Se você pagou, a confirmação chega por e-mail.';
+            showCardRefusedModal.value = true;
+        }
+    } finally {
+        window.removeEventListener('message', onInfinitepayMessage);
+    }
+}
+
 const customerFields = computed(() => props.config?.customer_fields ?? { name: true, cpf: true, phone: true, coupon: false });
 const showName = computed(() => customerFields.value.name !== false);
 const pixUsesStripe = computed(() => {
@@ -454,9 +601,12 @@ const showCpf = computed(() => {
     if (form.payment_method === 'open_finance' || pixUsesStripe.value || isLinaOpenxPixAuto.value) {
         return true;
     }
+    if (currentMethodGatewaySlug.value === 'pagbank' && ['pix', 'card', 'boleto'].includes(form.payment_method)) {
+        return props.displayCurrency === 'BRL';
+    }
     return customerFields.value.cpf === true && props.displayCurrency === 'BRL';
 });
-const showPhone = computed(() => customerFields.value.phone === true);
+const showPhone = computed(() => customerFields.value.phone === true || currentMethodGatewaySlug.value === 'pagbank');
 const showCouponByConfig = computed(() => customerFields.value.coupon === true);
 const showCouponField = computed(() => showCouponByConfig.value || Boolean(props.prefillCoupon));
 const orderBumpColor = computed(() => PN_PRIMARY);
@@ -487,9 +637,12 @@ const isCardGatewayEfi = computed(() => isCardMethodSelected.value && currentMet
 const isCardGatewayMercadopago = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'mercadopago');
 const isCardGatewayAsaas = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'asaas');
 const isCardGatewayPagarme = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'pagarme');
+const isCardGatewayPagbank = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'pagbank');
 const isCardGatewayCielo = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'cielo');
 const isCardGatewayCajupay = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'cajupay');
 const isCardGatewayCakto = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'cakto');
+/** InfinitePay: o cartão é digitado na página hospedada dela; aqui não há campos nem token. */
+const isCardGatewayInfinitepay = computed(() => isCardMethodSelected.value && currentMethodGatewaySlug.value === 'infinitepay');
 /** client_id público da Cakto (o SDK tokeniza o cartão só com ele). */
 const caktoClientId = computed(() => {
     const k = props.cardGatewayKeys?.cakto;
@@ -579,6 +732,10 @@ const cardPagarmePublicKey = computed(() => {
     const k = props.cardGatewayKeys?.pagarme;
     return (k && typeof k.public_key === 'string' ? k.public_key : '').trim();
 });
+const cardPagbankPublicKey = computed(() => {
+    const k = props.cardGatewayKeys?.pagbank;
+    return (k && typeof k.public_key === 'string' ? k.public_key : '').trim();
+});
 /** Base da API v5 para POST /tokens (alinhada a config/services.pagarme.base_url no backend). */
 const cardPagarmeApiBaseUrl = computed(() => {
     const k = props.cardGatewayKeys?.pagarme;
@@ -592,7 +749,7 @@ const showDeliveryAddressBlock = computed(() => props.requiresShipping);
 const showBillingAddressBlock = computed(
     () =>
         !props.requiresShipping &&
-        (form.payment_method === 'boleto' || isCardGatewayPagarme.value)
+        (form.payment_method === 'boleto' || isCardGatewayPagarme.value || isCardGatewayPagbank.value)
 );
 
 const pagarmeTokenizeFormId = CHECKOUT_PAGARME_TOKENIZE_FORM_ID;
@@ -1022,7 +1179,7 @@ watch(
     (count) => {
         if (count > 0 && (form.payment_method === 'pix' || form.payment_method === 'pix_auto' || form.payment_method === 'boleto'
             || form.payment_method === 'open_finance' || isPaypalMethodSelected.value
-            || isCardGatewayPagarme.value)) {
+            || isCardGatewayPagarme.value || isCardGatewayPagbank.value)) {
             showEditForm.value = true;
         }
     }
@@ -1274,6 +1431,7 @@ const showInstallmentsSelect = computed(() => (
     && !isCardGatewayMercadopago.value
     && !isCardGatewayAsaas.value
     && !isCajuPaySdkFlow.value
+    && !isCardGatewayInfinitepay.value
 ));
 function currentInstallments() {
     return Math.min(effectiveCardMaxInstallments.value, Math.max(1, selectedInstallments.value));
@@ -1322,7 +1480,7 @@ const cardBrandImage = computed(() => {
 
 const cardNumberComplete = computed(() => {
     const d = cardNumberDigits.value;
-    if (isCardGatewayPagarme.value) {
+    if (isCardGatewayPagarme.value || isCardGatewayPagbank.value) {
         return pagarmePanLengthComplete(d);
     }
 
@@ -1335,13 +1493,13 @@ const cardNumberMasked = computed(() => {
 });
 
 function onCardNumberInput(e) {
-    const maxPan = isCardGatewayPagarme.value ? 19 : 16;
+    const maxPan = isCardGatewayPagarme.value || isCardGatewayPagbank.value ? 19 : 16;
     const v = (e.target.value || '').replace(/\D/g, '').slice(0, maxPan);
     cardNumberDigits.value = v;
     const parts = [];
     for (let i = 0; i < v.length; i += 4) parts.push(v.slice(i, i + 4));
     cardNumberDisplay.value = parts.join(' ');
-    const panComplete = isCardGatewayPagarme.value ? pagarmePanLengthComplete(v) : v.length === 16;
+    const panComplete = isCardGatewayPagarme.value || isCardGatewayPagbank.value ? pagarmePanLengthComplete(v) : v.length === 16;
     if (panComplete) {
         showFullCardNumber.value = false;
         nextTick(() => {
@@ -1357,7 +1515,7 @@ function reopenCardNumberEdit() {
 }
 function onCardNumberBlur() {
     const d = cardNumberDigits.value;
-    if (isCardGatewayPagarme.value) {
+    if (isCardGatewayPagarme.value || isCardGatewayPagbank.value) {
         if (pagarmePanLengthComplete(d)) showFullCardNumber.value = false;
     } else if (d.length === 16) {
         showFullCardNumber.value = false;
@@ -1387,7 +1545,7 @@ function onCardExpInput(e, part) {
     }
 }
 function onCardCvvInput(e) {
-    const max = isCardGatewayPagarme.value ? 4 : 3;
+    const max = isCardGatewayPagarme.value || isCardGatewayPagbank.value ? 4 : 3;
     cardCvv.value = (e.target.value || '').replace(/\D/g, '').slice(0, max);
 }
 
@@ -1918,6 +2076,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    stopInfinitepayWaiting();
+    window.removeEventListener('message', onInfinitepayMessage);
     stopCajuPayPolling();
     if (cajupaySessionDebounce) clearTimeout(cajupaySessionDebounce);
     destroyMercadopagoBrick();
@@ -2049,7 +2209,7 @@ async function submitStripeWalletPayment(paymentMethodId) {
         return;
     }
     if (data?.success && isCardPaymentApprovedStatus(data.status)) {
-        const url = data.redirect_url || (data.order_id ? `/checkout/obrigado?order_id=${data.order_id}` : null);
+        const url = data.redirect_url || (data.order_id ? buildThankYouUrl(data.order_id) : null);
         if (url) {
             await completeApprovedPurchase(data.order_id, url, 'approved');
         }
@@ -2256,7 +2416,7 @@ async function initMercadopagoBrick() {
                             if (isJson && payload.success && approved) {
                                 const url = payload.redirect_url
                                     || (payload.order_id
-                                        ? `/checkout/obrigado?order_id=${encodeURIComponent(String(payload.order_id))}&next=login`
+                                        ? buildThankYouUrl(payload.order_id, { next: 'login' })
                                         : null);
                                 if (url) {
                                     await completeApprovedPurchase(payload.order_id, url, 'approved');
@@ -2512,6 +2672,27 @@ async function getPagarmePaymentToken() {
     }
 }
 
+async function getPagBankPaymentToken() {
+    const pk = cardPagbankPublicKey.value;
+    if (!pk) {
+        throw new Error('Chave pública da PagBank não configurada.');
+    }
+    const encrypted = await encryptPagBankCard({
+        publicKey: pk,
+        holder: (cardHolderName.value || form.name || '').trim(),
+        number: cardNumberDigits.value,
+        expMonth: cardExpMonth.value,
+        expYear: cardExpYear.value,
+        securityCode: cardCvv.value,
+    });
+    const installments = currentInstallments();
+    const last4 = cardNumberDigits.value.length >= 4 ? cardNumberDigits.value.slice(-4) : '';
+    return {
+        payment_token: JSON.stringify({ encrypted_card: encrypted, installments }),
+        card_mask: last4 ? `****${last4}` : '',
+    };
+}
+
 async function getCieloPaymentToken() {
     await nextTick();
     return requestCieloPaymentToken({
@@ -2687,8 +2868,9 @@ function submit() {
                 cardFormError.value = 'Aguarde o formulário do cartão carregar.';
                 return;
             }
-        } else if (isCardGatewayPagarme.value) {
-            if (!cardPagarmePublicKey.value) {
+        } else if (isCardGatewayPagarme.value || isCardGatewayPagbank.value) {
+            const publicKeyOk = isCardGatewayPagbank.value ? cardPagbankPublicKey.value : cardPagarmePublicKey.value;
+            if (!publicKeyOk) {
                 cardFormError.value = props.t('checkout.card_not_configured') || 'Pagamento por cartão não está configurado.';
                 return;
             }
@@ -2711,6 +2893,8 @@ function submit() {
                 cardFormError.value = 'Preencha o endereço de cobrança completo (CEP, rua, número, bairro, cidade e UF).';
                 return;
             }
+        } else if (isCardGatewayInfinitepay.value) {
+            // Nada a validar: os dados do cartão são pedidos na página da InfinitePay.
         } else if (isCardGatewayCielo.value || isCardGatewayCakto.value) {
             if (isCardGatewayCakto.value && !caktoClientId.value) {
                 cardFormError.value = props.t('checkout.card_not_configured') || 'Pagamento por cartão não está configurado.';
@@ -2742,14 +2926,24 @@ function submit() {
         }
         cardTokenizing.value = true;
         cardFormError.value = '';
-        const getTokenPromise = isCardGatewayStripe.value
+        // A janela precisa abrir ainda dentro do clique, senão o navegador bloqueia como pop-up.
+        const usesInfinitepayPopup = isCardGatewayInfinitepay.value;
+        if (usesInfinitepayPopup) {
+            closeInfinitepayPopup();
+            infinitepayPopup = openInfinitepayPopup();
+        }
+        const getTokenPromise = isCardGatewayInfinitepay.value
+            ? Promise.resolve({ payment_token: undefined, card_mask: undefined })
+            : isCardGatewayStripe.value
             ? getStripePaymentMethod()
             : isCardGatewayPagarme.value
                 ? getPagarmePaymentToken()
-                : isCardGatewayCielo.value
-                    ? getCieloPaymentToken()
-                    : isCardGatewayCakto.value
-                        ? getCaktoPaymentToken()
+                : isCardGatewayPagbank.value
+                    ? getPagBankPaymentToken()
+                    : isCardGatewayCielo.value
+                        ? getCieloPaymentToken()
+                        : isCardGatewayCakto.value
+                            ? getCaktoPaymentToken()
                         : getEfiPaymentToken();
         getTokenPromise
             .then(({ payment_token, card_mask }) => {
@@ -2765,7 +2959,7 @@ function submit() {
                     card_mask: card_mask || undefined,
                     installments: currentInstallments(),
                 };
-                if (isCardGatewayPagarme.value) {
+                if (isCardGatewayPagarme.value || isCardGatewayPagbank.value) {
                     payload.address_zipcode = (form.address_zipcode || '').replace(/\D/g, '').slice(0, 8);
                     payload.address_street = (form.address_street || '').trim();
                     payload.address_number = (form.address_number || '').trim();
@@ -2805,16 +2999,21 @@ function submit() {
                         await settleCardPaymentByPolling(data);
                         return;
                     }
-                    const url = data.redirect_url || (data.order_id ? `/checkout/obrigado?order_id=${data.order_id}` : null);
+                    const url = data.redirect_url || (data.order_id ? buildThankYouUrl(data.order_id) : null);
                     if (url && !url.replace(/\/$/, '').endsWith(window.location.origin + '/checkout')) {
                         await completeApprovedPurchase(data.order_id, url, 'approved');
                         return;
                     }
                 }
                 if (isJson && data.requires_action && typeof data.redirect_url === 'string' && data.redirect_url && !data.client_secret) {
+                    if (usesInfinitepayPopup) {
+                        void startInfinitepayPopupFlow(data);
+                        return;
+                    }
                     window.location.assign(data.redirect_url);
                     return;
                 }
+                if (usesInfinitepayPopup && !infinitepayWaiting.value) closeInfinitepayPopup();
                 if (isJson && data.status_token && !isCardPaymentApprovedStatus(data.status) && CARD_STATUS_PENDING.includes(String(data.status || '').toLowerCase())) {
                     await settleCardPaymentByPolling(data);
                     return;
@@ -2840,7 +3039,7 @@ function submit() {
                         return;
                     }
                     if (data.order_id && isCardPaymentApprovedStatus(data.status)) {
-                        const fallback = `/checkout/obrigado?order_id=${encodeURIComponent(String(data.order_id))}&next=login`;
+                        const fallback = buildThankYouUrl(data.order_id, { next: 'login' });
                         await completeApprovedPurchase(data.order_id, fallback, 'approved');
                         return;
                     }
@@ -2864,6 +3063,7 @@ function submit() {
                 cardTokenizing.value = false;
             })
             .catch((err) => {
+                if (usesInfinitepayPopup) closeInfinitepayPopup();
                 let msg = formatCheckoutCardError(err);
                 if (isCardGatewayPagarme.value && typeof msg === 'string') {
                     if (/verification failed|cart[aã]o verific/i.test(msg)) {
@@ -3796,8 +3996,20 @@ function submit() {
                         Aguardando confirmação do pagamento…
                     </p>
                 </div>
-                <!-- Efí / Cielo / Cakto: campos manuais (Cielo via Silent Order Post e Cakto via SDK tokenizam sem PAN no backend) -->
-                <div v-else-if="isCardGatewayEfi || isCardGatewayCielo || isCardGatewayCakto" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <!-- InfinitePay: pagamento na página hospedada (cartão até 12x, Apple Pay, Google Pay) -->
+                <div
+                    v-else-if="isCardGatewayInfinitepay"
+                    class="rounded-xl border-2 border-gray-200 bg-gray-50/80 px-4 py-3 text-sm text-gray-700"
+                    data-checkout="infinitepay-notice"
+                >
+                    Ao finalizar, você vai para o ambiente seguro da InfinitePay para informar o cartão e escolher as parcelas (até 12x). Depois do pagamento, você volta automaticamente para cá.
+                </div>
+                <!-- Efí / Cielo / Cakto / PagBank: campos manuais (Cielo via Silent Order Post, Cakto via SDK e PagBank pela chave pública tokenizam sem PAN no backend) -->
+                <div v-else-if="isCardGatewayEfi || isCardGatewayCielo || isCardGatewayCakto || isCardGatewayPagbank" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <p v-if="isCardGatewayPagbank && !cardPagbankPublicKey" class="sm:col-span-2 rounded-xl border-2 border-amber-200 bg-amber-50/80 px-4 py-3 text-sm font-medium text-amber-800">
+                        Configure a chave pública do cartão nas credenciais da PagBank.
+                    </p>
+                    <template v-else>
                     <template v-if="isCardGatewayCielo">
                         <input type="hidden" class="bp-sop-cardholdername" :value="formatCieloSopHolderName(cardHolderName || form.name)" />
                         <input type="hidden" class="bp-sop-cardnumber" :value="cardNumberDigits" />
@@ -3888,7 +4100,7 @@ function submit() {
                                         type="text"
                                         inputmode="numeric"
                                         autocomplete="cc-csc"
-                                        maxlength="3"
+                                        :maxlength="isCardGatewayPagbank ? 4 : 3"
                                         class="w-11 border-0 bg-transparent py-3.5 px-0 text-center text-base font-medium text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-0"
                                         placeholder="CVV"
                                         @input="onCardCvvInput"
@@ -3904,6 +4116,7 @@ function submit() {
                     >
                         {{ caktoBuyerFeeNote }}
                     </p>
+                    </template>
                 </div>
                 <!-- Parcelas (Pagar.me, Efí e Cielo; Stripe/MP/Asaas/CajuPay têm UI própria) -->
                 <div
@@ -4128,6 +4341,49 @@ function submit() {
                 :secure-purchase-text="t('checkout.secure_purchase')"
             />
         </footer>
+
+        <!-- InfinitePay: espera enquanto o comprador paga na janela por cima do checkout -->
+        <Teleport to="body">
+            <div
+                v-if="infinitepayWaiting"
+                data-checkout="infinitepay-waiting"
+                class="fixed inset-0 z-[10000] flex items-center justify-center p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="infinitepay-waiting-title"
+            >
+                <div class="absolute inset-0 bg-black/50" aria-hidden="true" />
+                <div class="relative z-10 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-xl">
+                    <div class="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-gray-200" :style="{ borderTopColor: primaryColor }" />
+                    <h2 id="infinitepay-waiting-title" class="mt-4 text-lg font-semibold text-gray-900">Aguardando pagamento</h2>
+                    <p class="mt-2 text-sm text-gray-600">
+                        <template v-if="!infinitepayPopupClosed">
+                            Finalize o pagamento na janela segura da InfinitePay. Assim que for aprovado, esta tela avança sozinha.
+                        </template>
+                        <template v-else>
+                            A janela de pagamento foi fechada. Se você já pagou, aguarde a confirmação aqui; se não, abra a janela de novo.
+                        </template>
+                    </p>
+                    <div class="mt-6 flex flex-col gap-3">
+                        <button
+                            type="button"
+                            class="rounded-xl px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90"
+                            :style="{ backgroundColor: primaryColor }"
+                            @click.prevent="reopenInfinitepayPopup"
+                        >
+                            {{ infinitepayPopupClosed ? 'Abrir janela de pagamento' : 'Não vê a janela? Abrir de novo' }}
+                        </button>
+                        <button
+                            type="button"
+                            class="rounded-xl border-2 border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+                            @click.prevent="cancelInfinitepayWaiting"
+                        >
+                            Cancelar e escolher outra forma
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
 
         <!-- Modal pagamento recusado (cartão) -->
         <Teleport to="body">

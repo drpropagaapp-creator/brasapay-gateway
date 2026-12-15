@@ -378,11 +378,18 @@ class PaymentService
                     (string) $order->id,
                     $notificationUrl
                 );
-                $order->update([
+                $boletoPatch = [
                     'gateway' => $gatewaySlug,
                     'gateway_id' => $result['transaction_id'] ?? null,
                     'cajupay_account_id' => $gatewaySlug === 'cajupay' ? ($resolved['cajupay_account_id'] ?? null) : $order->cajupay_account_id,
-                ]);
+                ];
+                if (isset($result['metadata']) && is_array($result['metadata']) && $result['metadata'] !== []) {
+                    $boletoPatch['metadata'] = array_merge(
+                        is_array($order->metadata) ? $order->metadata : [],
+                        $result['metadata']
+                    );
+                }
+                $order->update($boletoPatch);
                 AcquirerAttemptRecorder::record($gatewaySlug, 'boleto', $tenantId, $order->id, AcquirerAttemptRecorder::SUCCESS, $startedAt, $position, $strategy);
 
                 return [
@@ -576,7 +583,10 @@ class PaymentService
             ? [$base, 'override']
             : app(SmartRoutingService::class)->reorder($base, $method, $tenantId);
 
-        return app(AcquirerPolicyService::class)->filter($tenantId, $method, $routed, $platformDisabled);
+        $filtered = app(AcquirerPolicyService::class)->filter($tenantId, $method, $routed, $platformDisabled);
+
+        // InfinitePay não tem split: só entra para os tenants liberados (o contrato exige venda própria).
+        return \App\Support\InfinitePayTenantGuard::filter($tenantId, $filtered);
     }
 
     /**

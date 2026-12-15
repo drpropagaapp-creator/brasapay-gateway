@@ -422,16 +422,19 @@ class VendasController extends Controller
         $commission = $o->relationLoaded('affiliateCommission')
             ? $o->affiliateCommission
             : $o->affiliateCommission()->first();
+        if (! $o->relationLoaded('affiliateCommission')) {
+            $o->setRelation('affiliateCommission', $commission);
+        }
+
+        $affiliateContact = $o->resolvedAffiliateContact();
+        $arr['affiliate_name'] = $affiliateContact['name'];
+        $arr['affiliate_email'] = $affiliateContact['email'];
 
         if ($commission) {
-            $arr['affiliate_name'] = $commission->metadata['affiliate_name'] ?? $commission->affiliate?->name;
             $arr['affiliate_commission_gross'] = (float) $commission->commission_gross;
             $arr['affiliate_commission_percent'] = (float) $commission->commission_percent;
             $arr['affiliate_commission_net'] = (float) $commission->commission_net;
         } elseif ($o->isAffiliateSale()) {
-            $affiliateUserId = (int) ($o->affiliate_user_id ?? ($o->metadata['affiliate_user_id'] ?? 0));
-            $affiliate = $affiliateUserId > 0 ? User::query()->find($affiliateUserId) : null;
-            $arr['affiliate_name'] = $affiliate?->name;
             $product = $o->relationLoaded('product') ? $o->product : $o->product()->first();
             // Eager load parcial pode omitir affiliate_commission_percent → vinha como 0% na UI.
             $pct = 0.0;
@@ -447,7 +450,6 @@ class VendasController extends Controller
             $arr['affiliate_commission_gross'] = round($gross * $pct / 100, 2);
             $arr['affiliate_commission_net'] = null;
         } else {
-            $arr['affiliate_name'] = null;
             $arr['affiliate_commission_gross'] = null;
             $arr['affiliate_commission_percent'] = null;
             $arr['affiliate_commission_net'] = null;
@@ -489,7 +491,7 @@ class VendasController extends Controller
     }
 
     /**
-     * @return array{vendas_encontradas: int, valor_liquido: float, vendas_pix: int, vendas_cartao: int, vendas_boleto: int}
+     * @return array{vendas_encontradas: int, valor_liquido: float, vendas_pix: int, vendas_cartao: int, vendas_boleto: int, by_status: array<string, array{count: int, total: float}>}
      */
     private function computeVendasStats(Request $request, int $tenantId): array
     {
@@ -559,12 +561,34 @@ class VendasController extends Controller
             })
             ->count();
 
+        // Resumo por status (cartões no topo da tela de Vendas): quantidade e valor bruto dos pedidos.
+        // Se der qualquer erro aqui, a tela abre normal (só sem esses números).
+        $byStatus = [];
+        try {
+            $statusRows = (clone $statsQuery)->toBase()
+                ->cloneWithout(['columns', 'orders'])
+                ->cloneWithoutBindings(['select', 'order'])
+                ->selectRaw('status, COUNT(*) as qty, COALESCE(SUM(amount), 0) as total')
+                ->groupBy('status')
+                ->get();
+            foreach ($statusRows as $row) {
+                $byStatus[(string) $row->status] = [
+                    'count' => (int) $row->qty,
+                    'total' => round((float) $row->total, 2),
+                ];
+            }
+        } catch (\Throwable $e) {
+            report($e);
+            $byStatus = [];
+        }
+
         return [
             'vendas_encontradas' => $vendasEncontradas,
             'valor_liquido' => round($valorLiquido, 2),
             'vendas_pix' => $vendasPix,
             'vendas_cartao' => $vendasCartao,
             'vendas_boleto' => $vendasBoleto,
+            'by_status' => $byStatus,
         ];
     }
 
@@ -610,6 +634,7 @@ class VendasController extends Controller
                 ->with([
                     'product:id,name,slug,checkout_slug,type,affiliate_commission_percent,affiliate_enabled,affiliate_hide_customer_data',
                     'user:id,name,email,phone',
+                    'affiliate:id,name,email',
                     'productOffer:id,name,checkout_slug',
                     'subscriptionPlan:id,name,checkout_slug',
                     'orderItems:id,order_id,product_id,product_offer_id,subscription_plan_id,amount,position',
@@ -795,6 +820,7 @@ class VendasController extends Controller
             $affiliateRequest,
             false,
         );
+        $query->whereDoesntHave('order', fn ($order) => $order->where('status', 'pending'));
 
         if ($statusFilter === 'aprovadas') {
             $query->where('affiliate_commissions.status', AffiliateCommission::STATUS_APPROVED);
@@ -889,6 +915,7 @@ class VendasController extends Controller
                 ->with([
                     'product:id,name,slug,checkout_slug,type,affiliate_commission_percent,affiliate_enabled,affiliate_hide_customer_data',
                     'user:id,name,email,phone',
+                    'affiliate:id,name,email',
                     'productOffer:id,name,checkout_slug',
                     'subscriptionPlan:id,name,checkout_slug',
                     'orderItems:id,order_id,product_id,product_offer_id,subscription_plan_id,amount,position',
@@ -910,6 +937,7 @@ class VendasController extends Controller
                     'order.user:id,name,email',
                     'product:id,name,image,type,tenant_id,affiliate_hide_customer_data',
                     'producer:id,name,email',
+                    'affiliate:id,name,email',
                 ])
                 ->get()
                 ->keyBy('id');
@@ -1077,6 +1105,7 @@ class VendasController extends Controller
             ->with([
                 'product:id,name,checkout_slug',
                 'user:id,name,email,phone',
+                'affiliate:id,name,email',
                 'productOffer:id,name,checkout_slug',
                 'subscriptionPlan:id,name,checkout_slug',
                 'orderItems:id,order_id,product_id,amount,position',
