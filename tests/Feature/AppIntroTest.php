@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureInstalled;
+use App\Models\User;
 use Tests\TestCase;
 
 /**
@@ -21,6 +22,8 @@ class AppIntroTest extends TestCase
     {
         parent::setUp();
         $this->withoutMiddleware([EnsureInstalled::class]);
+        // Sem nenhum usuário o /login manda criar o primeiro admin.
+        User::factory()->create();
     }
 
     public function test_login_inside_android_app_has_the_intro(): void
