@@ -1,0 +1,159 @@
+name: App iPhone (TestFlight)
+
+# Compila, assina e envia o app de iPhone da BrasaPay (pasta mobile/) ao TestFlight. Mesmo modelo do app EVIA.
+# Só roda quando alguém cria uma marca `app-ios-*` de propósito: nenhum envio à Apple acontece por acidente.
+# A assinatura é a gerenciada pela Apple (o certificado de distribuição fica na nuvem dela), pedida com a chave da
+# App Store Connect guardada nos segredos do repositório (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY).
+on:
+  push:
+    tags: ["app-ios-*"]
+  workflow_dispatch:
+
+concurrency:
+  group: app-ios-testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TEAM_ID: 5BGK7Q9KNJ
+  BUNDLE_ID: br.com.brasapay.app
+
+jobs:
+  # O app declara o domínio brasapay.com.br (Associated Domains) e o push. O identificador do app na Apple precisa ter
+  # essas capacidades ligadas, senão a assinatura é recusada. Roda em Linux e antes do Mac: se falhar aqui, nenhum
+  # minuto de Mac é gasto.
+  capacidades:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Capacidades (domínio e push) no identificador do app
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: node mobile/scripts/ios-capacidade.mjs
+
+  testflight:
+    needs: capacidades
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Dependências
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Sincronizar a casca
+        run: npx cap sync ios
+
+      - name: Versão e número do envio
+        run: |
+          echo "APP_VERSION=$(node -p "require('./version.json').version")" >> "$GITHUB_ENV"
+          echo "APP_BUILD=${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Chave da App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          test -n "$ASC_KEY_ID" || { echo "Falta o segredo ASC_KEY_ID"; exit 1; }
+          test -n "$ASC_PRIVATE_KEY" || { echo "Falta o segredo ASC_PRIVATE_KEY"; exit 1; }
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          grep -q "BEGIN PRIVATE KEY" "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" || { echo "ASC_PRIVATE_KEY não parece o arquivo .p8 inteiro (falta a linha BEGIN PRIVATE KEY)"; exit 1; }
+
+      # O arquivo é montado sem assinatura; quem assina é a exportação, com o certificado de distribuição da nuvem da
+      # Apple. Assim nenhum certificado novo é criado a cada compilação.
+      - name: Compilar
+        run: |
+          set -o pipefail
+          xcodebuild archive -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="$APP_BUILD" DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 \
+            | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)|^\*\* " || true
+          test -d "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+
+      # Sem assinatura não há onde guardar os direitos do app (domínio dos links e push). Aqui o arquivo recebe uma
+      # assinatura local, que só carrega os direitos: a exportação lê esses direitos e assina de verdade com o
+      # certificado da nuvem da Apple. As bibliotecas de dentro vão primeiro (o codesign exige).
+      - name: Direitos do app (domínio dos links e push)
+        run: |
+          APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          if [ -d "$APP/Frameworks" ]; then
+            find "$APP/Frameworks" -mindepth 1 -maxdepth 1 \( -name "*.framework" -o -name "*.dylib" \) -print0 | xargs -0 -n 1 codesign --force --sign -
+          fi
+          codesign --force --sign - --entitlements ios/App/App/App.entitlements "$APP"
+          codesign -d --entitlements - "$APP" 2>/dev/null > direitos-locais.txt || true
+          grep -q "applinks:brasapay.com.br" direitos-locais.txt
+          grep -q "aps-environment" direitos-locais.txt
+
+      - name: Assinar e exportar
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist ios/ExportOptions.plist -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 \
+            | tee export.log | grep -E "error:|EXPORT (SUCCEEDED|FAILED)|^\*\* " || true
+          ls "$RUNNER_TEMP/export"
+          test -f "$RUNNER_TEMP/export/App.ipa"
+
+      # Nada vai para a Apple sem o domínio dos links e sem o push: um envio sem eles seria um build que não recebe
+      # os avisos de venda.
+      - name: Conferir os direitos do app exportado
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa"
+          unzip -q "$RUNNER_TEMP/export/App.ipa" -d "$RUNNER_TEMP/ipa"
+          codesign -d --entitlements - "$RUNNER_TEMP/ipa/Payload/App.app" > entitlements.txt 2>/dev/null || true
+          grep -q "applinks:brasapay.com.br" entitlements.txt || { echo "O app exportado saiu sem o domínio dos links (Associated Domains). Nada foi enviado."; exit 1; }
+          grep -A2 "aps-environment" entitlements.txt | grep -q "production" || { echo "O app exportado saiu sem o push de produção (aps-environment). Nada foi enviado."; exit 1; }
+          echo "Domínio dos links e push de produção presentes no app exportado."
+
+      - name: Enviar ao TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/export/App.ipa" \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee upload.log
+          grep -qiE "no errors uploading|upload succeeded|UPLOAD SUCCEEDED" upload.log
+
+      - name: Apagar a chave da máquina
+        if: always()
+        run: rm -rf "$HOME/.appstoreconnect"
+
+      - name: Guardar os registros
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-ios-registros
+          path: |
+            mobile/archive.log
+            mobile/export.log
+            mobile/upload.log
+            mobile/entitlements.txt
+          retention-days: 7
+          if-no-files-found: ignore
