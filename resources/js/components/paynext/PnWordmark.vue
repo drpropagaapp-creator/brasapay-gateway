@@ -23,7 +23,8 @@ const logo = computed(() => pick('app_logo'));
 const logoDark = computed(() => pick('app_logo_dark'));
 /* Sem ícone no Branding, a BrasaPay usa o símbolo oficial em vez da letra "B" (barra de baixo do app/PWA, menu recolhido). */
 const BRASAPAY_SYMBOL = '/images/brasapay/simbolo.png';
-const icon = computed(() => pick('app_logo_icon') || (/^brasa/i.test(name.value) ? BRASAPAY_SYMBOL : null));
+const isBrasa = computed(() => /^brasa/i.test(name.value));
+const icon = computed(() => pick('app_logo_icon') || (isBrasa.value ? BRASAPAY_SYMBOL : null));
 const iconDark = computed(() => pick('app_logo_icon_dark'));
 
 const parts = computed(() => {
@@ -38,8 +39,8 @@ const fontSize = computed(() => (props.size === 'lg' ? '28px' : props.size === '
 <template>
     <span v-if="variant === 'icon'" class="inline-flex items-center justify-center">
         <template v-if="icon || iconDark">
-            <span v-if="icon" class="items-center" :class="iconDark ? 'flex dark:hidden' : 'flex'"><PnLogoImage :src="icon" :alt="name" :height="30" :max-width="52" :max-aspect="1.8"><span class="pn-avatar pn-avatar--ink" style="width: 44px; height: 44px; font-size: 18px">{{ initial }}</span></PnLogoImage></span>
-            <span v-if="iconDark" class="hidden items-center dark:flex"><PnLogoImage :src="iconDark" :alt="name" :height="30" :max-width="52" :max-aspect="1.8"><span class="pn-avatar pn-avatar--ink" style="width: 44px; height: 44px; font-size: 18px">{{ initial }}</span></PnLogoImage></span>
+            <span v-if="icon" class="items-center" :class="iconDark ? 'flex dark:hidden' : 'flex'"><PnLogoImage :src="icon" :alt="name" :height="30" :max-width="52" :max-aspect="1.8"><img v-if="isBrasa" :src="BRASAPAY_SYMBOL" :alt="name" width="30" height="30" class="h-[30px] w-[30px] object-contain" /><span v-else class="pn-avatar pn-avatar--ink" style="width: 44px; height: 44px; font-size: 18px">{{ initial }}</span></PnLogoImage></span>
+            <span v-if="iconDark" class="hidden items-center dark:flex"><PnLogoImage :src="iconDark" :alt="name" :height="30" :max-width="52" :max-aspect="1.8"><img v-if="isBrasa" :src="BRASAPAY_SYMBOL" :alt="name" width="30" height="30" class="h-[30px] w-[30px] object-contain" /><span v-else class="pn-avatar pn-avatar--ink" style="width: 44px; height: 44px; font-size: 18px">{{ initial }}</span></PnLogoImage></span>
         </template>
         <span v-else class="pn-avatar pn-avatar--ink" style="width: 44px; height: 44px; font-size: 18px">{{ initial }}</span>
     </span>

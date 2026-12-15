@@ -1,5 +1,6 @@
 <script setup>
 import PnWordmark from '@/components/paynext/PnWordmark.vue';
+import PnLogoImage from '@/components/paynext/PnLogoImage.vue';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { LayoutDashboard, CircleDollarSign, Package, Cable } from 'lucide-vue-next';
@@ -24,6 +25,10 @@ const logoDark = computed(() => {
     const s = appSettings.value;
     return s.pwa_nav_logo_dark || s.app_logo_icon_dark || logoLight.value;
 });
+
+/** Ícone próprio da barra (Branding → "Logo da barra do app"). Sem ele, o símbolo da marca. */
+const navIcon = computed(() => appSettings.value.pwa_nav_logo || null);
+const navIconDark = computed(() => appSettings.value.pwa_nav_logo_dark || null);
 
 const showDualLogo = computed(() => {
     const s = appSettings.value;
@@ -112,7 +117,15 @@ onUnmounted(() => {
                 class="absolute bottom-1 left-1/2 z-10 flex -translate-x-1/2 cursor-pointer touch-manipulation items-center justify-center border-0 bg-transparent p-0 no-underline"
             >
                 <span class="pn-glass pn-glass--strong flex h-14 w-14 shrink-0 items-center justify-center !rounded-full" style="box-shadow: var(--shadow-md)">
-                    <PnWordmark variant="icon" />
+                    <template v-if="navIcon || navIconDark">
+                        <span v-if="navIcon" class="items-center" :class="navIconDark ? 'flex dark:hidden' : 'flex'">
+                            <PnLogoImage :src="navIcon" alt="Home" :height="30" :max-width="36" :max-aspect="1.8"><PnWordmark variant="icon" /></PnLogoImage>
+                        </span>
+                        <span v-if="navIconDark" class="hidden items-center dark:flex">
+                            <PnLogoImage :src="navIconDark" alt="Home" :height="30" :max-width="36" :max-aspect="1.8"><PnWordmark variant="icon" /></PnLogoImage>
+                        </span>
+                    </template>
+                    <PnWordmark v-else variant="icon" />
                 </span>
             </Link>
         </div>
