@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { Moon, Sun } from 'lucide-vue-next';
-import { panelNavPrefetch } from '@/composables/useAppSidebarNav';
+import { panelNavPrefetch, useAppSidebarNav } from '@/composables/useAppSidebarNav';
 import { usePanelColorScheme } from '@/composables/usePanelColorScheme';
 
 const page = usePage();
@@ -10,6 +10,9 @@ const dropdownOpen = ref(false);
 const dropdownRef = ref(null);
 
 const { theme, showToggler, setTheme } = usePanelColorScheme();
+/** Equipe, Marca e domínio, Indique e Ganhe: saíram do menu lateral e moram aqui. */
+const { accountItems } = useAppSidebarNav();
+const showAccountItems = computed(() => !isPlatformAdmin.value && !customerPanel.value && !(page.url || '').startsWith('/plataforma'));
 
 const user = computed(() => page.props.auth?.user ?? null);
 const isPlatformAdmin = computed(() => !!page.props.auth?.is_platform_admin);
@@ -178,6 +181,19 @@ function cycleTheme() {
             >
                 Meu perfil
             </Link>
+            <template v-if="showAccountItems">
+                <Link
+                    v-for="acc in accountItems"
+                    :key="acc.href"
+                    :href="acc.href"
+                    :prefetch="panelNavPrefetch"
+                    class="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    @click="closeDropdown"
+                >
+                    <component :is="acc.icon" class="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+                    {{ acc.name }}
+                </Link>
+            </template>
             <Link
                 v-if="isPlatformAdmin"
                 href="/plataforma/meu-perfil"

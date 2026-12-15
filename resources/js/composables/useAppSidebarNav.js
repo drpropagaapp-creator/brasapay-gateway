@@ -91,81 +91,87 @@ export function useAppSidebarNav() {
     };
 
     /**
-     * Menu em grupos: no topo só o uso diário; o resto em grupos com título, recolhíveis.
+     * Menu no estilo "poucos itens": cada item é uma página; alguns abrem uma lista logo abaixo.
      * Cada item continua respeitando as permissões da equipe e os itens escondidos pelo white-label.
      */
-    const navGroups = computed(() => {
+    const menuItems = computed(() => {
         if (page.props.customer_panel) {
-            return [{ id: 'cliente', label: null, items: [
+            return [
                 { name: t('customer.sidebar.purchases', 'Minhas compras'), href: '/painel-cliente', icon: Package },
                 { name: t('customer.sidebar.marketplace', 'Marketplace'), href: '/painel-cliente/marketplace', icon: Store },
                 { name: t('customer.sidebar.subscriptions', 'Minhas assinaturas'), href: '/painel-cliente/assinaturas', icon: Repeat },
-            ] }];
+            ];
         }
         const role = page.props.auth?.user?.role;
         const owner = role === 'admin' || role === 'infoprodutor';
         const api = canView('api_pagamentos.view') && page.props.api_pix_enabled_effective;
         const item = (name, href, icon, extra = {}) => ({ name, href, icon, ...extra });
+        const hidden = Array.isArray(page.props.enterprise?.hidden_nav) ? page.props.enterprise.hidden_nav : [];
+        const keep = (i) => i && (!i.href || !hidden.includes(i.href));
 
-        const groups = [
-            { id: 'principal', label: null, items: [
-                canView('dashboard.view') && item(t('sidebar.dashboard', 'Dashboard'), '/dashboard', LayoutDashboard),
-                canView('vendas.view') && item(t('sidebar.sales', 'Vendas'), '/vendas', CircleDollarSign),
-                canView('vendas.view') && item(t('sales.tab_subscriptions', 'Assinaturas'), '/vendas/assinaturas', Repeat),
-                canView('vendas.view') && item(t('sidebar.crm', 'Clientes'), '/crm', Contact),
-                canView('financeiro.view') && item(t('sidebar.finance', 'Financeiro'), '/financeiro', Wallet),
-            ] },
-            { id: 'produtos', label: t('sidebar.group_products', 'Produtos'), items: canView('produtos.view') ? [
-                item(t('sidebar.products', 'Meus produtos'), '/produtos', Package),
+        /** Item com lista embaixo. Se a página do próprio item não pode ser vista, ele leva para o primeiro da lista. */
+        const parent = (key, name, href, icon, children) => {
+            const kids = children.filter(keep);
+            const own = href && !hidden.includes(href) ? href : null;
+            if (!own && !kids.length) return null;
+            return { key, name, icon, href: own || kids[0].href, children: own ? kids : kids.slice(1) };
+        };
+
+        const items = [
+            canView('dashboard.view') && item(t('sidebar.dashboard', 'Dashboard'), '/dashboard', LayoutDashboard),
+            parent('produtos', t('sidebar.products_short', 'Produtos'), canView('produtos.view') ? '/produtos' : null, Package, canView('produtos.view') ? [
                 item(t('sidebar.member_areas', 'Áreas de membros'), '/areas-de-membros', MonitorPlay),
                 item(t('sidebar.students', 'Alunos'), '/produtos/alunos', GraduationCap),
-                page.props.telegram_subscribers_menu_visible && item(t('sidebar.telegram_subscribers', 'Assinantes Telegram'), '/produtos/telegram/assinantes', Send),
                 item(t('sidebar.coupons', 'Cupons'), '/produtos/cupons', TicketPercent),
-                item(t('sidebar.affiliate_showcase', 'Vitrine'), '/produtos/vitrine-afiliacao', Store),
+                item(t('sidebar.library', 'Biblioteca de templates'), '/biblioteca', LibraryBig),
                 page.props.physical_products_enabled_effective && item(t('sidebar.shipping', 'Taxas e frete'), '/frete', Truck),
+                page.props.telegram_subscribers_menu_visible && item(t('sidebar.telegram_subscribers', 'Assinantes Telegram'), '/produtos/telegram/assinantes', Send),
                 page.props.pixgo_enabled_effective && canView('pixgo.view') && item(page.props.pixgo_sidebar_label || 'PixGO', '/pixgo', Zap),
-            ] : [] },
-            { id: 'marketing', label: t('sidebar.group_marketing', 'Vender mais'), items: [
+            ] : []),
+            canView('produtos.view') && item(t('sidebar.affiliate_showcase', 'Vitrine'), '/produtos/vitrine-afiliacao', Store),
+            parent('vendas', t('sidebar.my_sales', 'Minhas vendas'), canView('vendas.view') ? '/vendas' : null, CircleDollarSign, [
+                canView('vendas.view') && item(t('sidebar.crm', 'Clientes'), '/crm', Contact),
                 canView('integracoes.view') && item(t('sidebar.recovery', 'Recuperação de vendas'), '/recuperacao', MailCheck),
-                canView('produtos.view') && item(t('sidebar.experiments', 'Testes A/B'), '/experimentos', FlaskConical),
-                canView('produtos.view') && item(t('sidebar.affiliates_menu', 'Afiliados'), '/afiliados', UserPlus),
-                canView('produtos.view') && item(t('sidebar.coproduction', 'Co-produção'), '/coproducao', Handshake),
-                canView('produtos.view') && item(t('sidebar.library', 'Biblioteca de templates'), '/biblioteca', LibraryBig),
-                page.props.referral_program?.enabled && item(t('sidebar.referral', 'Indique e Ganhe'), '/indique-e-ganhe', Gift),
-            ] },
-            { id: 'analises', label: t('sidebar.group_insights', 'Análises'), items: [
                 canView('relatorios.view') && item(t('sidebar.reports', 'Relatórios'), '/relatorios', BarChart3),
-                canView('relatorios.view') && item(t('sidebar.intelligence', 'Inteligência'), '/inteligencia', Lightbulb),
+            ]),
+            canView('vendas.view') && item(t('sales.tab_subscriptions', 'Assinaturas'), '/vendas/assinaturas', Repeat),
+            parent('afiliados', t('sidebar.affiliates_menu', 'Afiliados'), canView('produtos.view') ? '/afiliados' : null, UserPlus, [
+                canView('produtos.view') && item(t('sidebar.coproduction', 'Co-produção'), '/coproducao', Handshake),
+            ]),
+            canView('financeiro.view') && item(t('sidebar.finance', 'Financeiro'), '/financeiro', Wallet),
+            parent('metricas', t('sidebar.metrics_short', 'Métricas'), null, Activity, [
                 canView('metrics.view') && item(t('sidebar.metrics', 'Métricas e Tracking'), '/metricas', Activity),
+                canView('relatorios.view') && item(t('sidebar.intelligence', 'Inteligência'), '/inteligencia', Lightbulb),
                 canView('relatorios.view') && item(t('sidebar.assistant', 'Assistente'), '/assistente', Sparkles),
-            ] },
-            { id: 'integracoes', label: t('sidebar.group_integrations', 'Integrações e API'), items: [
-                canView('integracoes.view') && page.props.seller_integrations_any_visible !== false && item(t('sidebar.integrations', 'Integrações'), '/integracoes', Cable),
+                canView('produtos.view') && item(t('sidebar.experiments', 'Testes A/B'), '/experimentos', FlaskConical),
+            ]),
+            parent('integracoes', t('sidebar.integrations', 'Integrações'), null, Cable, [
+                canView('integracoes.view') && page.props.seller_integrations_any_visible !== false && item(t('sidebar.apps', 'Apps'), '/integracoes', Cable),
                 ...(owner ? pluginNavItems.value : []),
                 api && item('API PIX', '/aplicacoes-api', CodeXml, { badge: 'pix-in-out' }),
                 api && item(t('sidebar.developers', 'Desenvolvedores'), '/desenvolvedores', Terminal),
                 canView('vendas.view') && page.props.api_pix_enabled_effective && item(t('sidebar.api_transactions', 'Transações API'), '/transacoes-api', Code2),
-            ] },
-            { id: 'conta', label: t('sidebar.group_account', 'Conta'), items: [
-                (role === 'infoprodutor' || canView('equipe.manage')) && item(t('sidebar.team', 'Equipe'), '/usuarios/equipe', Users),
-                page.props.enterprise?.active && item(t('sidebar.enterprise', 'Marca e domínio'), '/marca-e-dominio', Globe),
-            ] },
+            ]),
         ];
 
-        // Brasa Enterprise: o admin pode esconder módulos do menu desta conta.
-        const hidden = Array.isArray(page.props.enterprise?.hidden_nav) ? page.props.enterprise.hidden_nav : [];
-        return groups
-            .map((g) => ({ ...g, items: g.items.filter((i) => i && (!i.href || !hidden.includes(i.href))) }))
-            .filter((g) => g.items.length);
+        return items.filter(keep);
     });
 
-    /** Lista plana (menu recolhido em ícones): grupos separados por linha + instalar app no mobile. */
+    /** Itens da conta: ficam no menu da foto (canto de cima), não no menu lateral. */
+    const accountItems = computed(() => {
+        if (page.props.customer_panel) return [];
+        const role = page.props.auth?.user?.role;
+        const hidden = Array.isArray(page.props.enterprise?.hidden_nav) ? page.props.enterprise.hidden_nav : [];
+        return [
+            (role === 'infoprodutor' || canView('equipe.manage')) && { name: t('sidebar.team', 'Equipe'), href: '/usuarios/equipe', icon: Users },
+            page.props.enterprise?.active && { name: t('sidebar.enterprise', 'Marca e domínio'), href: '/marca-e-dominio', icon: Globe },
+            page.props.referral_program?.enabled && { name: t('sidebar.referral', 'Indique e Ganhe'), href: '/indique-e-ganhe', icon: Gift },
+        ].filter((i) => i && !hidden.includes(i.href));
+    });
+
+    /** Menu recolhido em ícones: só os itens principais + instalar app no mobile. */
     const navItems = computed(() => {
-        const items = [];
-        navGroups.value.forEach((g, i) => {
-            if (i > 0) items.push({ separator: true });
-            items.push(...g.items);
-        });
+        const items = menuItems.value.map(({ children, ...rest }) => rest);
         if (!page.props.customer_panel) {
             items.push({ separator: true }, { pwaInstall: true });
         }
@@ -239,7 +245,8 @@ export function useAppSidebarNav() {
         hasLogoFull,
         hasLogoIcon,
         navItems,
-        navGroups,
+        menuItems,
+        accountItems,
         isActive,
     };
 }

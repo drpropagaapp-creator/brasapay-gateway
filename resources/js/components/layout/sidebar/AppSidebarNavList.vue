@@ -1,5 +1,19 @@
+<script>
+import { ref as vueRef } from 'vue';
+import { router } from '@inertiajs/vue3';
+
+/** Lista aberta à mão (setinha). Ao trocar de página volta a abrir só a do item da página atual. */
+const sharedOpenKey = vueRef(null);
+if (typeof window !== 'undefined') {
+    router.on('navigate', () => {
+        sharedOpenKey.value = null;
+    });
+}
+</script>
+
 <script setup>
 import { Link } from '@inertiajs/vue3';
+import { ChevronDown } from 'lucide-vue-next';
 import { navPrefetch } from '@/composables/useAppSidebarNav';
 import { useSidebar } from '@/composables/useSidebar';
 import PwaInstallButton from '@/components/layout/PwaInstallButton.vue';
@@ -14,6 +28,27 @@ const props = defineProps({
 
 const emit = defineEmits(['item-mouseenter', 'item-mousemove', 'item-mouseleave']);
 const { closeMobileSidebarIfOpen } = useSidebar();
+
+/** Só uma lista aberta por vez. null = abre sozinha a do item da página atual. */
+const openKey = sharedOpenKey;
+
+function hasActiveChild(item) {
+    return !!item.children?.some((c) => props.isActive(c.href));
+}
+
+function isOpen(item) {
+    if (!item.children?.length) return false;
+    if (openKey.value === null) return props.isActive(item.href) || hasActiveChild(item);
+    return openKey.value === item.key;
+}
+
+function toggle(item) {
+    openKey.value = isOpen(item) ? '' : item.key;
+}
+
+function onTopClick() {
+    closeMobileSidebarIfOpen();
+}
 
 function linkClasses(href, isChild = false) {
     return [
@@ -33,13 +68,13 @@ function linkClasses(href, isChild = false) {
             <li v-else-if="item.pwaInstall && isMobile && showText" class="pt-1.5 lg:hidden">
                 <PwaInstallButton variant="banner" />
             </li>
-            <li v-else-if="!item.pwaInstall" class="overflow-visible">
+            <li v-else-if="!item.pwaInstall" class="relative overflow-visible">
                 <Link
                     :href="item.href"
                     :prefetch="navPrefetch(isMobile)"
                     :title="showText ? '' : item.name"
-                    :class="[linkClasses(item.href), showText ? '' : 'pn-nav--rail-lg']"
-                    @click="closeMobileSidebarIfOpen"
+                    :class="[linkClasses(item.href), showText ? '' : 'pn-nav--rail-lg', item.children?.length ? 'pr-11' : '']"
+                    @click="onTopClick"
                     @mouseenter="(e) => emit('item-mouseenter', e, item.name)"
                     @mousemove="(e) => emit('item-mousemove', e)"
                     @mouseleave="emit('item-mouseleave')"
@@ -58,7 +93,18 @@ function linkClasses(href, isChild = false) {
                         </span>
                     </span>
                 </Link>
-                <ul v-if="showText && item.children?.length" class="mt-1 flex flex-col gap-0.5 pl-4">
+                <button
+                    v-if="showText && item.children?.length"
+                    type="button"
+                    :class="['pn-nav-chevron', isActive(item.href) ? 'pn-nav-chevron--on-active' : '']"
+                    :aria-expanded="isOpen(item)"
+                    :aria-controls="`nav-sub-${item.key}`"
+                    :aria-label="isOpen(item) ? `Fechar ${item.name}` : `Abrir ${item.name}`"
+                    @click.stop="toggle(item)"
+                >
+                    <ChevronDown class="h-4 w-4 transition-transform duration-200" :class="isOpen(item) ? 'rotate-180' : ''" aria-hidden="true" />
+                </button>
+                <ul v-if="showText && item.children?.length" v-show="isOpen(item)" :id="`nav-sub-${item.key}`" class="mt-1 flex flex-col gap-0.5 pl-4">
                     <li v-for="child in item.children" :key="child.href">
                         <Link
                             :href="child.href"
@@ -87,6 +133,28 @@ function linkClasses(href, isChild = false) {
 <style scoped>
 .pn-nav--child {
     height: 40px;
+}
+.pn-nav-chevron {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 12px;
+    color: var(--text-tertiary);
+    transition: background var(--dur-fast) ease;
+}
+.pn-nav-chevron:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+.pn-nav-chevron--on-active,
+.pn-nav-chevron--on-active:hover {
+    color: var(--ink-900);
+    background: rgba(0, 0, 0, 0.06);
 }
 @media (min-width: 1024px) {
     .pn-nav--rail-lg {
