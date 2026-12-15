@@ -8,6 +8,8 @@
     $bpPanel = ! $isMemberArea && ! $isCheckout && ! str_starts_with($path, 'pagar')
         && ! preg_match('#^(Checkout|MemberAreaApp|ApiCheckout)/#', $bpComponent);
     $skipPanelPwa = $isMemberArea || $isCheckout;
+    // Abertura animada: só no painel aberto dentro do app das lojas (marca no user agent, ver resources/js/lib/nativeApp.js).
+    $bpAppIntro = $bpPanel && preg_match('#\\bBrasaPay-App/(ios|android)\\b#', (string) request()->userAgent()) === 1;
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}"@if($bpPanel) class="bp-panel"@endif>
@@ -67,6 +69,9 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="antialiased">
+    @if($bpAppIntro)
+        @include('partials.app-intro')
+    @endif
     @php
         $page = $page ?? [];
         $page['props'] = array_merge(
