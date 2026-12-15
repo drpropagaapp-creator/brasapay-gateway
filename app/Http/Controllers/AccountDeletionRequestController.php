@@ -78,8 +78,35 @@ class AccountDeletionRequestController extends Controller
         return Inertia::render('Legal/AccountDeletion', [
             'title' => 'Excluir sua conta',
             'app_name' => (string) config('getfy.app_name', 'BrasaPay'),
-            'support_email' => (string) (config('mobile_app.support_email') ?: config('mail.from.address') ?: ''),
+            'support_email' => $this->supportEmail(),
         ]);
+    }
+
+    /**
+     * E-mail publicado em /ajuda e /excluir-conta.
+     *
+     * Ordem: BRASAPAY_SUPPORT_EMAIL (se o ambiente do container tiver), depois o e-mail de contato de privacidade
+     * salvo no painel (Configurações → LGPD e documentos legais), e por último o remetente padrão.
+     * O container monta o próprio .env a partir do .env.example: o .env do servidor não chega até aqui.
+     */
+    private function supportEmail(): string
+    {
+        $fromEnv = trim((string) config('mobile_app.support_email'));
+        if ($fromEnv !== '') {
+            return $fromEnv;
+        }
+
+        try {
+            $privacy = app(\App\Services\LegalDocumentsService::class)->privacyContactEmail();
+            if (filter_var($privacy, FILTER_VALIDATE_EMAIL)
+                && $privacy !== \App\Support\LegalDocumentDefaults::defaultPrivacyContactPlaceholder()) {
+                return $privacy;
+            }
+        } catch (\Throwable) {
+            //
+        }
+
+        return (string) (config('mail.from.address') ?: '');
     }
 
     /** Página pública de ajuda (URL de suporte exigida pela App Store). */
@@ -88,7 +115,7 @@ class AccountDeletionRequestController extends Controller
         return Inertia::render('Legal/Help', [
             'title' => 'Ajuda',
             'app_name' => (string) config('getfy.app_name', 'BrasaPay'),
-            'support_email' => (string) (config('mobile_app.support_email') ?: config('mail.from.address') ?: ''),
+            'support_email' => $this->supportEmail(),
         ]);
     }
 }
