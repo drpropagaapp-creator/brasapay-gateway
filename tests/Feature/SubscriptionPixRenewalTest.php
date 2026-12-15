@@ -400,8 +400,9 @@ class SubscriptionPixRenewalTest extends TestCase
                     'token' => $token,
                     'payment_method' => $method,
                 ])
-                ->assertRedirect(route('renewal.show', $token))
-                ->assertSessionHas('error');
+                ->assertRedirect(route('renewal.show', $token));
+            // BrasaPay recusa já na validação (só PIX, cartão e boleto); a Stacker, com mensagem de erro.
+            $this->assertTrue(session()->has('error') || session()->has('errors'), "{$method} deveria ser recusado");
         }
 
         $this->assertSame(Subscription::STATUS_PAST_DUE, $subscription->fresh()->status);
