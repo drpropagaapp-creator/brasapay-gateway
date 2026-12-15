@@ -68,6 +68,7 @@ class PushCampaignsPageTest extends TestCase
             'tenant_id' => $user->tenant_id,
             'provider' => PanelPushSubscription::PROVIDER_APP,
             'platform' => $platform,
+            'endpoint' => 'app:'.$platform.':'.hash('sha256', $token),
             'fcm_token' => $token,
         ]);
     }
