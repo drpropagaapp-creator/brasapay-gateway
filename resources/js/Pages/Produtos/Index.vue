@@ -5,7 +5,6 @@ import LayoutInfoprodutor from '@/Layouts/LayoutInfoprodutor.vue';
 import Button from '@/components/ui/Button.vue';
 import ProdutosTabs from '@/components/produtos/ProdutosTabs.vue';
 import ProdutoCreateSidebar from '@/components/produtos/ProdutoCreateSidebar.vue';
-import AuroraPageHeader from '@/components/aurora/AuroraPageHeader.vue';
 import AuroraPageSection from '@/components/aurora/AuroraPageSection.vue';
 import { useI18n } from '@/composables/useI18n';
 import { usePanelThemeClasses } from '@/composables/usePanelThemeClasses';
@@ -21,6 +20,7 @@ import {
     Link2,
     Check,
     FolderPlus,
+    Plus,
 } from 'lucide-vue-next';
 import ProductExportModal from '@/components/produtos/ProductExportModal.vue';
 import { htmlToText } from '@/lib/sanitizeHtml';
@@ -71,9 +71,7 @@ function listingParams({ category, folder } = {}) {
 
 const categorySelectClass = computed(() => {
     const base = 'h-9 max-w-full rounded-xl border px-3 text-sm font-medium shadow-sm';
-    if (isAurora.value) return `${base} border-[var(--aurora-border)] bg-[var(--aurora-panel)] text-zinc-800`;
-    if (isKawaii.value) return `${base} border-[var(--kawaii-border)] bg-[var(--kawaii-panel)] text-zinc-800`;
-    if (isNoir.value) return `${base} border-[var(--noir-border)] bg-[var(--noir-panel)] text-zinc-100`;
+    // Os temas antigos (Aurora/Kawaii/Noir) não existem mais: usar sempre o estilo padrão.
     return `${base} border-zinc-200 bg-white text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200`;
 });
 
@@ -344,10 +342,21 @@ function pluginActions(productId) {
 
 <template>
     <div :class="pageClass">
-        <AuroraPageHeader
-            :title="t('sidebar.products', 'Produtos')"
-            :subtitle="t('products.subtitle', 'Gerencie seus produtos, ofertas e acessos de checkout.')"
-        />
+        <div class="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6 dark:border-zinc-700 dark:bg-zinc-900/60">
+            <div class="min-w-0">
+                <h1 class="text-lg font-semibold text-zinc-900 sm:text-xl dark:text-white">{{ t('sidebar.products', 'Produtos') }}</h1>
+                <p class="mt-1 hidden text-sm text-zinc-600 sm:block dark:text-zinc-400">{{ t('products.subtitle', 'Gerencie seus produtos, ofertas e acessos de checkout.') }}</p>
+            </div>
+            <div class="flex shrink-0 items-center gap-2">
+                <Link href="/produtos/importar" class="hidden items-center gap-2 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 sm:inline-flex dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800">
+                    <Upload class="h-4 w-4" /> Importar
+                </Link>
+                <Button @click="openSidebar">
+                    <Plus class="h-4 w-4" aria-hidden="true" />
+                    Novo produto
+                </Button>
+            </div>
+        </div>
 
         <ProdutosTabs />
 
@@ -448,30 +457,34 @@ function pluginActions(productId) {
                         <FolderPlus class="h-4 w-4" aria-hidden="true" />
                         Criar pasta
                     </Button>
-                    <Link href="/produtos/importar" class="inline-flex items-center gap-2 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800">
-                        <Upload class="h-4 w-4" /> Importar produto
+                    <Link href="/produtos/importar" class="inline-flex items-center gap-2 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 sm:hidden dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800">
+                        <Upload class="h-4 w-4" /> Importar
                     </Link>
-                    <Button @click="openSidebar">
-                        Novo produto
-                    </Button>
                 </div>
             </div>
 
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <!-- Computador: cabeçalho das colunas -->
+            <div v-if="produtosList.length" class="hidden grid-cols-[1fr_8rem_9rem_2.5rem] gap-4 px-4 pl-[5.5rem] text-[11px] font-medium uppercase tracking-wide text-zinc-500 lg:grid dark:text-zinc-400">
+                <span>Produto</span>
+                <span class="text-right">Preço</span>
+                <span>Checkout</span>
+                <span />
+            </div>
+            <div class="grid gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-1 lg:gap-2" data-products="list">
             <div
                 v-for="p in produtosList"
                 :key="p.id"
                 :class="[
-                    'group relative flex flex-row gap-3 p-3 pr-2 transition',
+                    'group relative flex flex-row gap-3 p-3 pr-2 transition lg:items-center lg:px-4 lg:py-2.5',
                     mobileCardClass,
                 ]"
             >
                 <!-- Coluna da imagem: clicável → edição -->
                 <Link
                     :href="`/produtos/${p.id}/edit`"
-                    class="flex w-20 shrink-0 items-center justify-center self-stretch"
+                    class="flex w-16 shrink-0 items-center justify-center self-stretch sm:w-20 lg:w-12"
                 >
-                    <div class="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-600">
+                    <div class="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-zinc-200 sm:h-20 sm:w-20 lg:h-12 lg:w-12 dark:border-zinc-600">
                         <img
                             v-if="p.image_url"
                             :src="p.image_url"
@@ -487,9 +500,9 @@ function pluginActions(productId) {
                     </div>
                 </Link>
                 <!-- Conteúdo à direita (só padding horizontal para não somar com o do card no topo/baixo) -->
-                <div class="flex min-w-0 flex-1 flex-col px-2">
-                    <div class="flex items-start justify-between gap-1.5">
-                        <div class="min-w-0 flex-1">
+                <div class="flex min-w-0 flex-1 flex-col px-2 lg:grid lg:grid-cols-[1fr_8rem_9rem_2.5rem] lg:items-center lg:gap-4 lg:px-0">
+                    <div class="flex items-start justify-between gap-1.5 lg:contents">
+                        <div class="min-w-0 flex-1 lg:order-1">
                             <Link
                                 :href="`/produtos/${p.id}/edit`"
                                 class="font-medium text-zinc-900 dark:text-white line-clamp-2 block text-sm leading-tight hover:underline"
@@ -554,7 +567,7 @@ function pluginActions(productId) {
                                 <p class="mt-0.5 opacity-90">Motivo: {{ p.approval.reason || 'Consulte o painel de edição.' }}</p>
                             </div>
                         </div>
-                        <div class="relative shrink-0" :data-product-menu="p.id">
+                        <div class="relative shrink-0 lg:order-4 lg:justify-self-end" :data-product-menu="p.id">
                             <button
                                 type="button"
                                 class="flex h-9 w-9 items-center sm:h-7 sm:w-7 justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
@@ -640,7 +653,7 @@ function pluginActions(productId) {
                             </div>
                         </div>
                     </div>
-                    <p class="mt-0.5 text-sm font-semibold text-[var(--color-primary)]">
+                    <p class="mt-0.5 text-sm font-semibold text-[var(--color-primary)] lg:order-2 lg:mt-0 lg:text-right lg:tabular-nums">
                         {{ formatBRL(p.price_brl ?? p.price) }}
                     </p>
                     <a
@@ -648,17 +661,18 @@ function pluginActions(productId) {
                         :href="`/c/${p.checkout_slug}`"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="mt-0.5 text-xs text-zinc-500 hover:text-[var(--color-primary)] dark:text-zinc-400 dark:hover:text-[var(--color-primary)]"
+                        class="mt-0.5 text-xs text-zinc-500 hover:text-[var(--color-primary)] lg:order-3 lg:mt-0 dark:text-zinc-400 dark:hover:text-[var(--color-primary)]"
                     >
                         Ver checkout →
                     </a>
                     <span
                         v-else-if="p.checkout_slug && !p.available_for_purchase"
-                        class="mt-0.5 text-xs text-zinc-400 dark:text-zinc-500"
+                        class="mt-0.5 text-xs text-zinc-400 lg:order-3 lg:mt-0 dark:text-zinc-500"
                         :title="p.approval?.description || 'Checkout offline'"
                     >
                         Checkout offline
                     </span>
+                    <span v-if="!p.checkout_slug" class="hidden text-xs text-zinc-400 lg:order-3 lg:block">—</span>
                 </div>
             </div>
         </div>
