@@ -387,14 +387,21 @@ Route::get('/conquistas/{slug}/share', [\App\Http\Controllers\ConquistasControll
     ->name('conquistas.share')
     ->where('slug', '[a-z0-9-]+');
 
-Route::get('/email/verificar/{id}/{hash}', [\App\Http\Controllers\EmailVerificationController::class, 'verify'])
+// Link de confirmação do e-mail. Fica embaixo de /dashboard porque o app das lojas já abre esse caminho
+// (App Links no Android e Universal Links no iPhone): com o app instalado, o link volta para o app.
+Route::get('/dashboard/confirmar-email/{id}/{hash}', [\App\Http\Controllers\EmailVerificationController::class, 'verify'])
     ->middleware(['signed', 'throttle:6,1'])
     ->name('verification.verify');
+// Endereço antigo: links já enviados continuam valendo.
+Route::get('/email/verificar/{id}/{hash}', [\App\Http\Controllers\EmailVerificationController::class, 'verify'])
+    ->middleware(['signed', 'throttle:6,1'])
+    ->name('verification.verify.legacy');
 
 Route::post('/cadastro', [\App\Http\Controllers\InfoprodutorRegistrationController::class, 'store'])->middleware('throttle:registration-store');
 Route::post('/cadastro/validar-email', [\App\Http\Controllers\InfoprodutorRegistrationController::class, 'validateEmail'])->middleware('throttle:registration-validate');
 Route::post('/cadastro/validar-documento', [\App\Http\Controllers\InfoprodutorRegistrationController::class, 'validateDocument'])->middleware('throttle:registration-validate');
-Route::post('/cadastro/consultar-cnpj', [\App\Http\Controllers\InfoprodutorRegistrationController::class, 'lookupCnpj'])->middleware('throttle:registration-validate');
+Route::post('/cadastro/consultar-cep', [\App\Http\Controllers\InfoprodutorRegistrationController::class, 'lookupCep'])->middleware('throttle:30,1');
+Route::post('/cadastro/consultar-cnpj',[\App\Http\Controllers\InfoprodutorRegistrationController::class, 'lookupCnpj'])->middleware('throttle:registration-validate');
 
 Route::middleware('throttle:10,1')->group(function () {
     Route::post('/demo/login/admin', [\App\Http\Controllers\DemoLoginController::class, 'loginAdmin'])->name('demo.login.admin');

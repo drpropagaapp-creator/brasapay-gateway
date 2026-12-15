@@ -21,7 +21,9 @@ const name = computed(() => String(pick('app_name') || 'Paynext').trim());
 
 const logo = computed(() => pick('app_logo'));
 const logoDark = computed(() => pick('app_logo_dark'));
-const icon = computed(() => pick('app_logo_icon'));
+/* Sem ícone no Branding, a BrasaPay usa o símbolo oficial em vez da letra "B" (barra de baixo do app/PWA, menu recolhido). */
+const BRASAPAY_SYMBOL = '/images/brasapay/simbolo.png';
+const icon = computed(() => pick('app_logo_icon') || (/^brasa/i.test(name.value) ? BRASAPAY_SYMBOL : null));
 const iconDark = computed(() => pick('app_logo_icon_dark'));
 
 const parts = computed(() => {

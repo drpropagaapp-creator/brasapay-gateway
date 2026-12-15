@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\VerifyEmailMail;
+use App\Mail\WelcomeInfoprodutorMail;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\RegistrationEmailVerificationSettings;
@@ -61,6 +62,7 @@ class RegistrationEmailVerificationTest extends TestCase
         $this->assertNotNull($user->email_verified_at);
 
         Mail::assertNotSent(VerifyEmailMail::class);
+        Mail::assertSent(WelcomeInfoprodutorMail::class);
     }
 
     public function test_registration_with_setting_sends_verification_and_redirects_to_notice(): void
@@ -79,6 +81,8 @@ class RegistrationEmailVerificationTest extends TestCase
         Mail::assertSent(VerifyEmailMail::class, function (VerifyEmailMail $mail) use ($user) {
             return $mail->user->is($user) && $mail->verificationUrl !== '';
         });
+        // Boas-vindas só depois de confirmar o e-mail.
+        Mail::assertNotSent(WelcomeInfoprodutorMail::class);
     }
 
     public function test_unverified_seller_is_redirected_from_dashboard_when_setting_enabled(): void
@@ -121,7 +125,7 @@ class RegistrationEmailVerificationTest extends TestCase
             'hash' => sha1($seller->getEmailForVerification()),
         ]);
 
-        $this->get($url)->assertRedirect('/financeiro?tab=seus-dados');
+        $this->actingAs($seller)->get($url)->assertRedirect('/financeiro?tab=seus-dados');
 
         $this->assertNotNull($seller->fresh()->email_verified_at);
     }

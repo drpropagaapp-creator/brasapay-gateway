@@ -38,7 +38,7 @@ class EmailVerificationController extends Controller
         ]);
     }
 
-    public function verify(Request $request, int $id, string $hash): RedirectResponse
+    public function verify(Request $request, int $id, string $hash): RedirectResponse|Response
     {
         $user = User::query()->findOrFail($id);
 
@@ -59,6 +59,15 @@ class EmailVerificationController extends Controller
         if ($user->email_verified_at === null) {
             $user->forceFill(['email_verified_at' => now()])->save();
             event(new Verified($user));
+
+            // O cadastro não manda boas-vindas enquanto o e-mail não é confirmado: manda agora.
+            if ($user->canAccessSellerPanel()) {
+                try {
+                    $this->platformEmailNotifications->welcomeInfoprodutor($user->fresh());
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
         }
 
         $selfService = \App\Support\KycEnforcement::grantSelfServiceBasicApproval($user)
@@ -72,6 +81,15 @@ class EmailVerificationController extends Controller
         if (Auth::id() === $user->id) {
             return redirect('/financeiro?tab=seus-dados')
                 ->with('success', 'E-mail confirmado! Agora envie seus documentos de verificação (KYC).');
+        }
+
+        // Fora do app e sem a sessão de quem se cadastrou (ex.: cadastro feito no app e o leitor de e-mail abriu
+        // o link no navegador, ou o app não está instalado): mostra "E-mail confirmado" com os links das lojas.
+        if (! self::inStoreApp($request)) {
+            return Inertia::render('Auth/EmailConfirmed', [
+                'app_store_url' => (string) config('mobile_app.app_store_url', ''),
+                'play_store_url' => (string) config('mobile_app.play_store_url', ''),
+            ]);
         }
 
         return redirect()->route('login')
@@ -104,6 +122,12 @@ class EmailVerificationController extends Controller
         EmailVerificationResendGuard::markResent($user);
 
         return back()->with('success', 'Enviamos um novo e-mail de confirmação.');
+    }
+
+    /** Pedido feito de dentro do app das lojas (marca no user agent, ver resources/js/lib/nativeApp.js). */
+    private static function inStoreApp(Request $request): bool
+    {
+        return preg_match('#\\bBrasaPay-App/(ios|android)\\b#', (string) $request->userAgent()) === 1;
     }
 
     public static function signedVerificationUrl(User $user): string

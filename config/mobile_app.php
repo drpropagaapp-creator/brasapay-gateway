@@ -25,5 +25,9 @@ return [
     ))))),
 
     // Caminhos do painel que abrem o app. Checkout e área de membros ficam no navegador.
+    // Páginas das lojas (tela "E-mail confirmado" de quem abre o link sem o app).
+    'app_store_url' => env('BRASAPAY_APP_STORE_URL', 'https://apps.apple.com/br/app/id6847475037'),
+    'play_store_url' => env('BRASAPAY_PLAY_STORE_URL', 'https://play.google.com/store/apps/details?id=br.com.brasapay.app'),
+
     'link_paths' => ['/abrir-app', '/dashboard', '/dashboard/*', '/vendas', '/vendas/*', '/financeiro', '/financeiro/*'],
 ];
