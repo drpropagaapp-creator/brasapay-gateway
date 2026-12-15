@@ -14,10 +14,18 @@ class PanelPushSubscription extends Model
 
     public const PROVIDER_FCM = 'fcm';
 
+    /** Aparelho do app das lojas (Android ou iPhone). Recebe push nativo, qualquer que seja o provedor do PWA. */
+    public const PROVIDER_APP = 'app';
+
+    public const PLATFORM_ANDROID = 'android';
+
+    public const PLATFORM_IOS = 'ios';
+
     protected $fillable = [
         'user_id',
         'tenant_id',
         'provider',
+        'platform',
         'vapid_public_key',
         'endpoint',
         'fcm_token',
@@ -40,6 +48,24 @@ class PanelPushSubscription extends Model
         return $this->provider === self::PROVIDER_FCM;
     }
 
+    public function isApp(): bool
+    {
+        return $this->provider === self::PROVIDER_APP;
+    }
+
+    /** Chave do aparelho para não entregar duas vezes no mesmo aparelho. */
+    public function deliveryKey(): string
+    {
+        if ($this->isApp()) {
+            return 'app:'.trim((string) $this->fcm_token);
+        }
+        if ($this->isFcm()) {
+            return 'fcm:'.trim((string) $this->fcm_token);
+        }
+
+        return 'vapid:'.(string) $this->endpoint;
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
@@ -47,6 +73,11 @@ class PanelPushSubscription extends Model
 
     public function matchesActiveProvider(): bool
     {
+        // O app das lojas não depende do provedor escolhido para o PWA.
+        if ($this->isApp()) {
+            return true;
+        }
+
         $active = PanelPushSettings::activeProvider();
 
         return $this->isFcm()
@@ -56,7 +87,7 @@ class PanelPushSubscription extends Model
 
     public function matchesCurrentVapidKey(): bool
     {
-        if ($this->isFcm()) {
+        if ($this->isFcm() || $this->isApp()) {
             return true;
         }
 
@@ -74,6 +105,11 @@ class PanelPushSubscription extends Model
     {
         if (! $this->matchesActiveProvider()) {
             return false;
+        }
+
+        if ($this->isApp()) {
+            return is_string($this->fcm_token) && trim($this->fcm_token) !== ''
+                && in_array($this->platform, [self::PLATFORM_ANDROID, self::PLATFORM_IOS], true);
         }
 
         if ($this->isFcm()) {
@@ -113,7 +149,7 @@ class PanelPushSubscription extends Model
             if (! $sub->matchesActiveProvider()) {
                 return true;
             }
-            if ($sub->isFcm()) {
+            if ($sub->isFcm() || $sub->isApp()) {
                 return ! (is_string($sub->fcm_token) && trim($sub->fcm_token) !== '');
             }
 

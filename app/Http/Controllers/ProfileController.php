@@ -58,7 +58,23 @@ class ProfileController extends Controller
             'totp_enabled' => PlatformTotpService::isEnabledFor($user),
             'totp_pending' => PlatformTotpService::hasPendingEnrollment($user),
             'push_preferences' => \App\Support\UserPushPreferences::forUserId((int) $user->id),
+            'account_deletion' => $this->pendingAccountDeletion((int) $user->id),
         ]);
+    }
+
+    /**
+     * Pedido de encerramento da conta em andamento (Meu perfil → Encerrar minha conta).
+     *
+     * @return array{requested_at: ?string}|null
+     */
+    private function pendingAccountDeletion(int $userId): ?array
+    {
+        if (! Schema::hasTable('account_deletion_requests')) {
+            return null;
+        }
+        $pending = \App\Models\AccountDeletionRequest::pendingFor($userId);
+
+        return $pending ? ['requested_at' => $pending->requested_at?->toIso8601String()] : null;
     }
 
     public function updatePushPreferences(Request $request): RedirectResponse

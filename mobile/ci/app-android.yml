@@ -1,0 +1,114 @@
+name: App Android
+
+# Compila o app Android da BrasaPay (pasta mobile/).
+# - Sempre: um APK de teste (instala direto no celular, sem passar pela loja).
+# - Com a chave de envio nos segredos: o pacote AAB assinado, que vai para o Google Play Console.
+# Roda à mão (Actions → App Android → Run workflow) ou com uma marca `app-android-*`.
+#
+# Segredos usados (Settings → Secrets and variables → Actions):
+#   GOOGLE_SERVICES_JSON          conteúdo do google-services.json do Firebase (sem ele o app sai sem push)
+#   ANDROID_KEYSTORE_BASE64       a chave de envio (.jks) em base64
+#   ANDROID_KEYSTORE_PASSWORD     senha da chave
+#   ANDROID_KEY_ALIAS             apelido da chave
+#   ANDROID_KEY_PASSWORD          senha do apelido
+on:
+  push:
+    tags: ["app-android-*"]
+  workflow_dispatch:
+
+concurrency:
+  group: app-android
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Dependências
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Firebase (push)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "google-services.json presente: o app sai com push."
+          else
+            echo "::warning::Sem GOOGLE_SERVICES_JSON: o app compila, mas sem os avisos de venda no celular."
+          fi
+
+      - name: Sincronizar a casca
+        run: npx cap sync android
+
+      - name: APK de teste
+        env:
+          BRASAPAY_APP_BUILD: ${{ github.run_number }}
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Chave de envio do Google Play
+        id: chave
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/envio.jks"
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Sem ANDROID_KEYSTORE_BASE64: só o APK de teste é gerado."
+          fi
+
+      - name: Pacote do Google Play (AAB assinado)
+        if: steps.chave.outputs.ok == '1'
+        env:
+          BRASAPAY_APP_BUILD: ${{ github.run_number }}
+          BRASAPAY_KEYSTORE_FILE: ${{ runner.temp }}/envio.jks
+          BRASAPAY_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          BRASAPAY_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          BRASAPAY_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          ./gradlew --no-daemon bundleRelease
+
+      - name: Apagar a chave da máquina
+        if: always()
+        working-directory: .
+        run: rm -f "$RUNNER_TEMP/envio.jks" mobile/android/app/google-services.json
+
+      - name: Guardar o APK de teste
+        uses: actions/upload-artifact@v4
+        with:
+          name: brasapay-android-teste-${{ github.run_number }}
+          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Guardar o pacote do Google Play
+        if: steps.chave.outputs.ok == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: brasapay-android-play-${{ github.run_number }}
+          path: mobile/android/app/build/outputs/bundle/release/*.aab
+          retention-days: 30

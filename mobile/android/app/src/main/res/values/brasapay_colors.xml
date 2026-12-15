@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cor de destaque das notificações (a mesma do tema do PWA). -->
+    <color name="brasapay_notificacao">#0D8D95</color>
+    <color name="brasapay_fundo">#18181B</color>
+</resources>

@@ -37,6 +37,10 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createPinia } from 'pinia';
 import { resolveLoginPathForExpiredSession } from './lib/sessionExpired';
 import PlatformGa4Tracker from './components/analytics/PlatformGa4Tracker.vue';
+import { startNativeApp } from './lib/nativeApp';
+
+// App da BrasaPay nas lojas (mobile/): abertura, botão voltar e links para fora do painel. Fora do app não faz nada.
+startNativeApp();
 
 // Envia o CSRF da meta em toda visita Inertia (evita 419 após sessão longa ou abas antigas)
 router.on('before', (event) => {

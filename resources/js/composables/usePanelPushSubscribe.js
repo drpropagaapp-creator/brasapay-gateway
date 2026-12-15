@@ -1,6 +1,7 @@
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import axios from 'axios';
 import { usePage } from '@inertiajs/vue3';
+import { inApp, registerAppPush } from '@/lib/nativeApp';
 
 const VAPID_STORAGE_KEY = 'panel_vapid_public';
 
@@ -17,6 +18,7 @@ let permissionCheckInterval = null;
 let swLifecycleRegistered = false;
 let mountCount = 0;
 let fcmForegroundAttached = false;
+let appPushStarted = false;
 
 function showForegroundPush(payload) {
     const data = payload?.data || {};
@@ -471,7 +473,22 @@ export function usePanelPushSubscribe() {
         }
     }
 
+    /** App das lojas: push nativo do aparelho (não há Web Push dentro do app). */
+    async function registerAppDevice(ask) {
+        if (pushSubscribing.value) return pushRegistered.value;
+        pushSubscribing.value = true;
+        try {
+            const ok = await registerAppPush(ask);
+            pushRegistered.value = ok;
+            lastPushError.value = ok ? null : 'app_push_unavailable';
+            return ok;
+        } finally {
+            pushSubscribing.value = false;
+        }
+    }
+
     async function registerAndSubscribe() {
+        if (inApp()) return registerAppDevice(true);
         if (pushSubscribing.value) return pushRegistered.value;
 
         const wasRegistered = pushRegistered.value;
@@ -521,6 +538,7 @@ export function usePanelPushSubscribe() {
     }
 
     async function checkExistingSubscription() {
+        if (inApp()) return registerAppDevice(false);
         if (pushSubscribing.value) {
             return pushRegistered.value;
         }
@@ -612,6 +630,17 @@ export function usePanelPushSubscribe() {
 
     onMounted(() => {
         mountCount += 1;
+
+        // App das lojas: pede a permissão do aparelho na primeira vez que o seller entra e, depois, só renova o
+        // registro a cada abertura (a permissão do sistema só aparece uma vez). Sem service worker nem Web Push.
+        if (inApp()) {
+            if (!appPushStarted) {
+                appPushStarted = true;
+                registerAppDevice(true);
+            }
+            return;
+        }
+
         registerSwLifecycleOnce(checkExistingSubscription);
 
         if (!pushEnabled.value) {

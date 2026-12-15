@@ -101,6 +101,53 @@ class PanelPwaController extends Controller
         }
     }
 
+    /** Sessão: aparelho do app registrado neste login. Sair da conta desliga esse aparelho (DisableAppPushDeviceOnLogout). */
+    public const APP_DEVICE_SESSION_KEY = 'app_push_subscription_id';
+
+    /**
+     * Registra o aparelho do app das lojas (Android ou iPhone) para receber os avisos do painel.
+     *
+     * Independe do provedor do PWA: o app recebe pelo push nativo. O mesmo token registrado por outra conta muda de
+     * dono (o aparelho trocou de pessoa).
+     */
+    public function appDeviceSubscribe(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user->canAccessPanel()) {
+            return response()->json(['message' => 'Acesso negado.'], 403);
+        }
+
+        $validated = $request->validate([
+            'platform' => ['required', 'string', Rule::in([PanelPushSubscription::PLATFORM_ANDROID, PanelPushSubscription::PLATFORM_IOS])],
+            'token' => ['required', 'string', 'min:20', 'max:512'],
+            'device_label' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $subscription = PanelPushSubscription::updateOrCreate(
+            ['fcm_token' => $validated['token']],
+            [
+                'user_id' => $user->id,
+                'tenant_id' => $user->tenant_id,
+                'provider' => PanelPushSubscription::PROVIDER_APP,
+                'platform' => $validated['platform'],
+                'endpoint' => 'app:'.$validated['platform'].':'.hash('sha256', $validated['token']),
+                'keys' => null,
+                'vapid_public_key' => null,
+                'user_agent' => $request->userAgent(),
+                'device_label' => $validated['device_label'] ?? null,
+            ]
+        );
+
+        $request->session()->put(self::APP_DEVICE_SESSION_KEY, $subscription->id);
+
+        return response()->json([
+            'success' => true,
+            'subscribed' => true,
+            'provider' => PanelPushSubscription::PROVIDER_APP,
+            'subscription_id' => $subscription->id,
+        ]);
+    }
+
     public function pushSubscribe(Request $request): JsonResponse
     {
         $user = $request->user();

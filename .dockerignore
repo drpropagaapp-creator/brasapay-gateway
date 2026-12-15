@@ -15,3 +15,7 @@
 .git
 # Symlink storage:link — no Windows o BuildKit falha com "invalid file request public/storage"
 /public/storage
+
+# App das lojas (Capacitor): não entra na imagem do servidor
+/mobile
+/.github

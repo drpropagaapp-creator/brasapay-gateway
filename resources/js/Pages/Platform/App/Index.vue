@@ -129,6 +129,7 @@ async function loadPush() {
         pushStats.push_enabled = !!push.push_enabled;
         pushStats.pwa_vapid_private_configured = !!push.pwa_vapid_private_configured;
         pushStats.firebase_service_account_configured = !!push.firebase_service_account_configured;
+        applyNativeApp(res.data?.native_app);
         const ds = res.data?.daily_sales ?? {};
         dailySales.daily_sales_push_enabled = ds.daily_sales_push_enabled ?? '0';
         dailySales.daily_sales_push_time = ds.daily_sales_push_time ?? '20:00';
@@ -350,6 +351,60 @@ async function onServiceAccountChange(event) {
         error.value = e?.response?.data?.message || 'Erro no upload da service account.';
     } finally {
         uploadingSa.value = false;
+    }
+}
+
+/* App nas lojas (Android/iPhone): push nativo, à parte do provedor do PWA. */
+const nativeApp = reactive({
+    devices_android: 0,
+    devices_ios: 0,
+    android_ready: false,
+    ios_ready: false,
+    apns_private_key_configured: false,
+});
+const nativeAppForm = reactive({ apns_key_id: '', apns_team_id: '', apns_bundle_id: '', file: null });
+const savingNativeApp = ref(false);
+
+function applyNativeApp(data) {
+    if (!data) return;
+    Object.assign(nativeApp, {
+        devices_android: data.devices_android ?? nativeApp.devices_android,
+        devices_ios: data.devices_ios ?? nativeApp.devices_ios,
+        android_ready: !!data.android_ready,
+        ios_ready: !!data.ios_ready,
+        apns_private_key_configured: !!data.apns_private_key_configured,
+    });
+    nativeAppForm.apns_key_id = data.apns_key_id || '';
+    nativeAppForm.apns_team_id = data.apns_team_id || '';
+    nativeAppForm.apns_bundle_id = data.apns_bundle_id || '';
+}
+
+async function onNativeServiceAccountChange(event) {
+    await onServiceAccountChange(event);
+    try {
+        const res = await window.axios.get('/plataforma/app/push/data');
+        applyNativeApp(res.data?.native_app);
+    } catch (_) {}
+}
+
+async function saveNativeApp() {
+    savingNativeApp.value = true;
+    error.value = '';
+    const fd = new FormData();
+    fd.append('apns_key_id', (nativeAppForm.apns_key_id || '').trim().toUpperCase());
+    fd.append('apns_team_id', (nativeAppForm.apns_team_id || '').trim().toUpperCase());
+    fd.append('apns_bundle_id', (nativeAppForm.apns_bundle_id || '').trim());
+    if (nativeAppForm.file) fd.append('apns_private_key_file', nativeAppForm.file);
+    try {
+        const res = await window.axios.post('/plataforma/app/push/native-app', fd, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        nativeAppForm.file = null;
+        applyNativeApp(res.data?.native_app);
+    } catch (e) {
+        error.value = e?.response?.data?.message || 'Erro ao salvar a chave da Apple.';
+    } finally {
+        savingNativeApp.value = false;
     }
 }
 
@@ -637,6 +692,63 @@ onMounted(load);
                     <div class="flex flex-wrap gap-2">
                         <Button type="button" :disabled="savingPush" @click="savePushSettings">{{ savingPush ? 'Salvando...' : 'Salvar provedor' }}</Button>
                         <Button type="button" variant="outline" :disabled="testingPush" @click="testPush">{{ testingPush ? 'Testando...' : 'Testar neste dispositivo' }}</Button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700 dark:bg-zinc-800/50">
+                <h2 class="text-base font-semibold text-zinc-900 dark:text-white">App nas lojas (Android e iPhone)</h2>
+                <p class="mt-1 text-xs text-zinc-500">
+                    Avisos de venda no app da BrasaPay instalado pelo Google Play ou pela App Store. Funciona à parte do
+                    provedor do navegador acima.
+                </p>
+                <div v-if="!pushLoading" class="mt-4 space-y-4">
+                    <div class="flex flex-wrap gap-4 text-sm">
+                        <span>Aparelhos Android: <strong>{{ nativeApp.devices_android }}</strong></span>
+                        <span>Aparelhos iPhone: <strong>{{ nativeApp.devices_ios }}</strong></span>
+                    </div>
+
+                    <div class="space-y-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-600">
+                        <p class="text-sm font-medium">
+                            Android
+                            <span :class="nativeApp.android_ready ? 'text-green-600' : 'text-red-600'">
+                                — {{ nativeApp.android_ready ? 'pronto' : 'falta a service account do Firebase' }}
+                            </span>
+                        </p>
+                        <p class="text-xs text-zinc-500">
+                            Usa a mesma service account JSON do Firebase (o mesmo projeto do arquivo google-services.json do app).
+                        </p>
+                        <label class="flex cursor-pointer items-center gap-2 text-sm text-[var(--color-primary)]">
+                            <Upload class="h-4 w-4" />
+                            {{ pushStats.firebase_service_account_configured ? 'Substituir service account JSON' : 'Enviar service account JSON' }}
+                            <input type="file" accept=".json" class="hidden" @change="onNativeServiceAccountChange" />
+                        </label>
+                        <p v-if="uploadingSa" class="text-xs text-zinc-500">Enviando...</p>
+                    </div>
+
+                    <div class="space-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-600">
+                        <p class="text-sm font-medium">
+                            iPhone
+                            <span :class="nativeApp.ios_ready ? 'text-green-600' : 'text-red-600'">
+                                — {{ nativeApp.ios_ready ? 'pronto' : 'falta a chave de push da Apple' }}
+                            </span>
+                        </p>
+                        <p class="text-xs text-zinc-500">
+                            Na conta Apple Developer: Certificates, IDs &amp; Profiles → Keys → nova chave com "Apple Push
+                            Notifications service (APNs)". Baixe o arquivo .p8 (só dá para baixar uma vez).
+                        </p>
+                        <div class="grid gap-3 sm:grid-cols-3">
+                            <input v-model="nativeAppForm.apns_key_id" placeholder="Key ID (10 caracteres)" class="rounded-xl border px-3 py-2 text-sm uppercase dark:border-zinc-600 dark:bg-zinc-900" />
+                            <input v-model="nativeAppForm.apns_team_id" placeholder="Team ID (10 caracteres)" class="rounded-xl border px-3 py-2 text-sm uppercase dark:border-zinc-600 dark:bg-zinc-900" />
+                            <input v-model="nativeAppForm.apns_bundle_id" placeholder="br.com.brasapay.app" class="rounded-xl border px-3 py-2 font-mono text-xs dark:border-zinc-600 dark:bg-zinc-900" />
+                        </div>
+                        <label class="flex cursor-pointer items-center gap-2 text-sm text-[var(--color-primary)]">
+                            <Upload class="h-4 w-4" />
+                            {{ nativeAppForm.file ? nativeAppForm.file.name : (nativeApp.apns_private_key_configured ? 'Substituir a chave .p8' : 'Escolher a chave .p8') }}
+                            <input type="file" accept=".p8" class="hidden" @change="(e) => { nativeAppForm.file = e.target?.files?.[0] ?? null; e.target.value = ''; }" />
+                        </label>
+                        <p v-if="nativeApp.apns_private_key_configured && !nativeAppForm.file" class="text-xs text-green-600">Chave .p8 guardada.</p>
+                        <Button type="button" :disabled="savingNativeApp" @click="saveNativeApp">{{ savingNativeApp ? 'Salvando...' : 'Salvar iPhone' }}</Button>
                     </div>
                 </div>
             </section>
