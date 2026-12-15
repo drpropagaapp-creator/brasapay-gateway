@@ -51,6 +51,8 @@ class EnsureSellerPanel
                 ->with('info', 'Confirme seu e-mail para continuar.');
         }
 
+        \App\Support\KycEnforcement::grantSelfServiceBasicApproval($user);
+
         if ($user->mustStayOnKycOnboardingRoutes() && ! $this->isKycOnboardingRoute($request)) {
             return redirect('/financeiro?tab=seus-dados')
                 ->with('info', $user->sellerPanelRestrictedMessage());

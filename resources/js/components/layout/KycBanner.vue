@@ -14,16 +14,16 @@ const show = computed(() => Boolean(page.props.auth?.user?.needs_kyc_attention))
 
 const message = computed(() => {
     if (kycOnboardingState.value === 'pending_basic_approval') {
-        return 'Sua conta aguarda aprovação da plataforma para começar a vender. O KYC será pedido no saque.';
+        return 'Confirme seu e-mail para começar a vender.';
     }
     if (kycOnboardingState.value === 'kyc_for_withdrawal') {
         if (kycStatus.value === 'pending_review') {
-            return 'Documentos em análise. Você já pode vender; o saque libera depois da aprovação.';
+            return 'Seus documentos estão em análise. Assim que forem aprovados, os saques são liberados.';
         }
         if (kycStatus.value === 'rejected') {
-            return 'O KYC foi recusado. Reenvie os documentos para liberar o saque. Vender continua permitido.';
+            return 'A verificação dos seus documentos não passou. Envie de novo para liberar os saques.';
         }
-        return 'Você já pode criar e vender. O saque só libera depois do envio e da aprovação do KYC.';
+        return 'Você precisa enviar seus documentos para liberar os saques. É rápido: foto do documento e uma selfie.';
     }
     if (kycOnboardingState.value === 'awaiting_review' || kycStatus.value === 'pending_review') {
         return 'Seus documentos estão em análise. O painel completo, vendas e saques serão liberados após aprovação da plataforma.';

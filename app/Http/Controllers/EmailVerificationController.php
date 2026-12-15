@@ -61,6 +61,14 @@ class EmailVerificationController extends Controller
             event(new Verified($user));
         }
 
+        $selfService = \App\Support\KycEnforcement::grantSelfServiceBasicApproval($user)
+            || ! \App\Support\KycEnforcement::requiresKycBeforeSelling();
+
+        if (Auth::id() === $user->id && $selfService) {
+            return redirect('/dashboard')
+                ->with('success', 'E-mail confirmado! Sua conta está pronta: já pode criar produtos e vender.');
+        }
+
         if (Auth::id() === $user->id) {
             return redirect('/financeiro?tab=seus-dados')
                 ->with('success', 'E-mail confirmado! Agora envie seus documentos de verificação (KYC).');
