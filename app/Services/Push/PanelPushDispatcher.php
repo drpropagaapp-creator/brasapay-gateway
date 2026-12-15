@@ -21,13 +21,13 @@ class PanelPushDispatcher
      * @param  Collection<int, PanelPushSubscription>  $subscriptions
      * @return array{sent:int,failed:int,invalid:int,expired:int,total:int}
      */
-    public function send(Collection $subscriptions, string $title, string $body, ?string $url = null, ?string $tag = null): array
+    public function send(Collection $subscriptions, string $title, string $body, ?string $url = null, ?string $tag = null, ?string $image = null): array
     {
         $result = ['sent' => 0, 'failed' => 0, 'invalid' => 0, 'expired' => 0, 'total' => 0];
 
         $appSubs = $subscriptions->filter(fn (PanelPushSubscription $s) => $s->isApp());
         if ($appSubs->isNotEmpty() && NativeAppPushSettings::isConfigured()) {
-            $result = $this->sum($result, $this->app->send($appSubs, $title, $body, $url, $tag));
+            $result = $this->sum($result, $this->app->send($appSubs, $title, $body, $url, $tag, $image));
         }
 
         $provider = PanelPushSettings::activeProvider();
@@ -48,7 +48,7 @@ class PanelPushDispatcher
 
         $channel = $provider === PanelPushSettings::PROVIDER_FCM ? $this->fcm : $this->vapid;
 
-        return $this->sum($result, $channel->send($web, $title, $body, $url, $tag));
+        return $this->sum($result, $channel->send($web, $title, $body, $url, $tag, $image));
     }
 
     /**

@@ -68,6 +68,7 @@ self.addEventListener('push', function (event) {
       icon: data.icon ?? null,
       badge: data.badge ?? null,
       tag: data.tag ?? null,
+      image: data.image ?? null,
     };
   } catch (_) {
     try {
@@ -90,6 +91,10 @@ self.addEventListener('push', function (event) {
       const android = /Android/i.test((self.navigator && self.navigator.userAgent) || '');
       if (!android && icon) {
         options.icon = icon;
+      }
+      // Imagem grande das campanhas (Chrome no Windows e no Android mostram; outros ignoram).
+      if (payload.image) {
+        options.image = payload.image;
       }
       await self.registration.showNotification(payload.title, options);
       // Som personalizado: SW não tem Audio; avisa as janelas abertas do painel para tocarem.

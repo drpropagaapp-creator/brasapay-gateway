@@ -87,7 +87,7 @@ class PanelPushCampaignService
         $campaign = PanelPushCampaign::query()->create([
             'title' => $title,
             'body' => $body,
-            'image_url' => null,
+            'image_url' => self::normalizeImageUrl($data['image_url'] ?? null),
             'target_url' => $targetUrl,
             'audience' => $audience,
             'audience_filters' => $filters,
@@ -159,6 +159,9 @@ class PanelPushCampaignService
         $campaign->fill([
             'title' => $title,
             'body' => $body,
+            'image_url' => array_key_exists('image_url', $data)
+                ? self::normalizeImageUrl($data['image_url'])
+                : $campaign->image_url,
             'target_url' => $targetUrl,
             'audience' => $audience,
             'audience_filters' => is_array($data['audience_filters'] ?? null)
@@ -177,6 +180,22 @@ class PanelPushCampaignService
         ], $request);
 
         return $campaign->fresh();
+    }
+
+    /**
+     * Imagem grande da campanha: só endereço https (o aparelho baixa a imagem direto de lá).
+     */
+    public static function normalizeImageUrl(mixed $value): ?string
+    {
+        $url = trim((string) ($value ?? ''));
+        if ($url === '') {
+            return null;
+        }
+        if (mb_strlen($url) > 2048 || ! str_starts_with(strtolower($url), 'https://') || filter_var($url, FILTER_VALIDATE_URL) === false) {
+            throw new InvalidArgumentException('A imagem precisa ser um endereço https válido.');
+        }
+
+        return $url;
     }
 
     public function cancel(PanelPushCampaign $campaign, ?Request $request = null): PanelPushCampaign
@@ -334,7 +353,8 @@ class PanelPushCampaignService
                 $claimed->title,
                 $claimed->body,
                 $claimed->target_url,
-                'campaign_'.$claimed->id
+                'campaign_'.$claimed->id,
+                $claimed->image_url ?: null
             );
 
             $sent = (int) ($result['sent'] ?? 0);

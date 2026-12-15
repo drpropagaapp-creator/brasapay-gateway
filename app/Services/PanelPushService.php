@@ -144,7 +144,7 @@ class PanelPushService
      * @param  Collection<int, PanelPushSubscription>  $subscriptions
      * @return array{sent:int,failed:int,invalid:int,expired:int,total:int}
      */
-    public function sendToSubscriptions(Collection $subscriptions, string $title, string $body, ?string $url = null, ?string $tag = null): array
+    public function sendToSubscriptions(Collection $subscriptions, string $title, string $body, ?string $url = null, ?string $tag = null, ?string $image = null): array
     {
         try {
             \App\Support\PanelPushSettings::applyToConfig();
@@ -161,7 +161,9 @@ class PanelPushService
         }
 
         $deliverable = $this->subscriptionsForDelivery($subscriptions);
-        $result = $this->dispatcher->send($deliverable, $title, $body, $url, $tag);
+        $result = $image !== null && $image !== ''
+            ? $this->dispatcher->send($deliverable, $title, $body, $url, $tag, $image)
+            : $this->dispatcher->send($deliverable, $title, $body, $url, $tag);
 
         if (($result['sent'] ?? 0) > 0) {
             Log::info('PanelPushService: push enviado', $result);

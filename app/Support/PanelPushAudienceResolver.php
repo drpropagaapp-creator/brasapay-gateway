@@ -35,6 +35,34 @@ final class PanelPushAudienceResolver
     }
 
     /**
+     * Quantas pessoas e aparelhos uma campanha alcançaria agora (mesmas regras do envio: um aviso por aparelho e
+     * respeitando quem desligou "Comunicados" nas preferências).
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{people:int, devices:int, app_android:int, app_ios:int, browser:int, merchants:int|null}
+     */
+    public static function reach(string $audience, array $filters): array
+    {
+        $draft = new PanelPushCampaign(['audience' => $audience, 'audience_filters' => $filters]);
+        $subs = app(\App\Services\PanelPushService::class)
+            ->filterSubscriptionsForDelivery(self::subscriptionsForCampaign($draft))
+            ->filter(fn (PanelPushSubscription $s) => UserPushPreferences::allowsEvent((int) $s->user_id, 'system'))
+            ->values();
+
+        $tenantIds = self::tenantIdsForAudience($audience, $filters);
+
+        return [
+            'people' => $subs->pluck('user_id')->unique()->count(),
+            'devices' => $subs->count(),
+            'app_android' => $subs->filter(fn (PanelPushSubscription $s) => $s->isApp() && $s->platform === PanelPushSubscription::PLATFORM_ANDROID)->count(),
+            'app_ios' => $subs->filter(fn (PanelPushSubscription $s) => $s->isApp() && $s->platform === PanelPushSubscription::PLATFORM_IOS)->count(),
+            'browser' => $subs->reject(fn (PanelPushSubscription $s) => $s->isApp())->count(),
+            // null = público "todos os inscritos" (não é uma lista de infoprodutores).
+            'merchants' => $tenantIds === null ? null : count($tenantIds),
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>  $filters
      * @return list<int>|null null = sem filtro de tenant (todos inscritos)
      */

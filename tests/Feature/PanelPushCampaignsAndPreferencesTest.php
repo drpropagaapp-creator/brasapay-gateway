@@ -447,7 +447,7 @@ class PanelPushCampaignsAndPreferencesTest extends TestCase
                 'body' => 'Mensagem',
                 'audience' => PanelPushCampaign::AUDIENCE_ALL_SUBSCRIBERS,
                 'send_mode' => 'scheduled',
-                'scheduled_local' => '2026-08-01T15:40',
+                'scheduled_local' => '2030-08-01T15:40',
                 'timezone' => 'America/Sao_Paulo',
                 'confirm_global' => true,
             ])
@@ -457,9 +457,9 @@ class PanelPushCampaignsAndPreferencesTest extends TestCase
         $this->assertNotNull($campaign);
         $this->assertSame('UTC', $campaign->scheduled_at?->timezoneName);
         // 15:40 America/Sao_Paulo = 18:40 UTC
-        $this->assertSame('2026-08-01 18:40:00', $campaign->scheduled_at?->utc()->format('Y-m-d H:i:s'));
+        $this->assertSame('2030-08-01 18:40:00', $campaign->scheduled_at?->utc()->format('Y-m-d H:i:s'));
         $raw = \Illuminate\Support\Facades\DB::table('panel_push_campaigns')->where('id', $campaign->id)->value('scheduled_at');
-        $this->assertStringStartsWith('2026-08-01 18:40:00', (string) $raw);
+        $this->assertStringStartsWith('2030-08-01 18:40:00', (string) $raw);
     }
 
     public function test_seller_cannot_access_admin_push_campaigns(): void

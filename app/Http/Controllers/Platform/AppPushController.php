@@ -344,6 +344,7 @@ class AppPushController extends Controller
             'title' => ['required', 'string', 'max:120'],
             'body' => ['required', 'string', 'max:500'],
             'url' => ['nullable', 'string', 'max:2048'],
+            'image_url' => ['nullable', 'string', 'max:2048'],
             'audience' => ['nullable', 'string', 'max:64'],
             'audience_filters' => ['nullable', 'array'],
             'send_mode' => ['nullable', 'string', Rule::in(['now', 'scheduled'])],
@@ -372,6 +373,7 @@ class AppPushController extends Controller
                 'title' => $validated['title'],
                 'body' => $validated['body'],
                 'target_url' => $validated['url'] ?? null,
+                'image_url' => $validated['image_url'] ?? null,
                 'audience' => $audience,
                 'audience_filters' => $validated['audience_filters'] ?? [],
                 'send_mode' => $validated['send_mode'] ?? 'now',
@@ -445,6 +447,7 @@ class AppPushController extends Controller
             'title' => ['sometimes', 'string', 'max:120'],
             'body' => ['sometimes', 'string', 'max:500'],
             'url' => ['nullable', 'string', 'max:2048'],
+            'image_url' => ['nullable', 'string', 'max:2048'],
             'audience' => ['nullable', 'string', 'max:64'],
             'audience_filters' => ['nullable', 'array'],
             'scheduled_local' => ['nullable', 'string', 'max:64'],
@@ -453,7 +456,7 @@ class AppPushController extends Controller
         ]);
 
         try {
-            $updated = $campaigns->update($campaign, [
+            $changes = [
                 'title' => $validated['title'] ?? $campaign->title,
                 'body' => $validated['body'] ?? $campaign->body,
                 'target_url' => $validated['url'] ?? $campaign->target_url,
@@ -462,7 +465,12 @@ class AppPushController extends Controller
                 'scheduled_local' => $validated['scheduled_local'] ?? null,
                 'timezone' => $validated['timezone'] ?? $campaign->timezone,
                 'silent' => $validated['silent'] ?? $campaign->silent,
-            ], $request);
+            ];
+            // Só mexe na imagem quando o campo vem no pedido (vazio = tirar a imagem).
+            if ($request->exists('image_url')) {
+                $changes['image_url'] = $validated['image_url'] ?? null;
+            }
+            $updated = $campaigns->update($campaign, $changes, $request);
         } catch (InvalidArgumentException $e) {
             return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
         }
@@ -584,6 +592,7 @@ class AppPushController extends Controller
             'title' => $campaign->title,
             'body' => $campaign->body,
             'target_url' => $campaign->target_url,
+            'image_url' => $campaign->image_url,
             'audience' => $campaign->audience,
             'audience_label' => PanelPushCampaign::audienceLabels()[$campaign->audience] ?? $campaign->audience,
             'audience_filters' => $campaign->audience_filters,
