@@ -12,6 +12,7 @@ if (typeof window !== 'undefined') {
 </script>
 
 <script setup>
+import { ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { ChevronDown } from 'lucide-vue-next';
 import { navPrefetch } from '@/composables/useAppSidebarNav';
@@ -70,6 +71,7 @@ function linkClasses(href, isChild = false) {
             </li>
             <li v-else-if="!item.pwaInstall" class="relative overflow-visible">
                 <Link
+                    v-else
                     :href="item.href"
                     :prefetch="navPrefetch(isMobile)"
                     :title="showText ? '' : item.name"

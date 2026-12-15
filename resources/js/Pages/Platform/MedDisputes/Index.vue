@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import LayoutPlatform from '@/Layouts/LayoutPlatform.vue';
+import SectionTabs from './SectionTabs.vue';
 
 defineOptions({ layout: LayoutPlatform });
 
@@ -43,6 +44,7 @@ function partyLabel(party) {
 function statusLabel(status) {
     const map = {
         open: 'Aberta',
+        defense_received: 'Defesa recebida',
         defense_submitted: 'Defesa enviada',
         resolved_won: 'Ganha',
         resolved_lost: 'Perdida',
@@ -53,6 +55,7 @@ function statusLabel(status) {
 
 function statusBadgeClass(status) {
     if (status === 'open') return 'bg-orange-100 text-orange-900 dark:bg-orange-900/30 dark:text-orange-100';
+    if (status === 'defense_received') return 'bg-sky-100 text-sky-900 dark:bg-sky-900/30 dark:text-sky-100';
     if (status === 'defense_submitted') return 'bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100';
     if (status === 'resolved_won') return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200';
     if (status === 'resolved_lost' || status === 'cancelled') return 'bg-zinc-200 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-200';
@@ -72,10 +75,6 @@ function setStatus(status) {
     applyFilters();
 }
 
-function setParty(party) {
-    filterParty.value = party;
-    applyFilters();
-}
 </script>
 
 <template>
@@ -84,21 +83,7 @@ function setParty(party) {
             Gestão de disputas MED: checkout e MED Zero (plataforma) vs API PIX REST (infoprodutor).
         </p>
 
-        <div class="flex flex-wrap gap-2">
-            <button
-                v-for="tab in [
-                    { value: 'platform', label: 'Plataforma' },
-                    { value: 'tenant', label: 'API PIX' },
-                ]"
-                :key="tab.value"
-                type="button"
-                class="rounded-full px-3 py-1.5 text-sm font-medium"
-                :class="filterParty === tab.value ? 'bg-[var(--color-primary)] text-white' : 'bg-zinc-100 dark:bg-zinc-800'"
-                @click="setParty(tab.value)"
-            >
-                {{ tab.label }}
-            </button>
-        </div>
+        <SectionTabs :active="filterParty" :status="filterStatus" />
 
         <div class="flex flex-wrap gap-2">
             <button
@@ -165,6 +150,14 @@ function setParty(party) {
                     </div>
                     <div class="min-w-0">
                         <dt class="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                            Fonte
+                        </dt>
+                        <dd class="mt-0.5 break-words text-sm text-zinc-800 dark:text-zinc-200">
+                            {{ d.acquirer_name ?? '—' }}
+                        </dd>
+                    </div>
+                    <div class="min-w-0">
+                        <dt class="text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                             Infoprodutor
                         </dt>
                         <dd class="mt-0.5 break-words text-sm font-medium text-zinc-900 dark:text-white">
@@ -197,6 +190,7 @@ function setParty(party) {
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Responsável</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Infoprodutor</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Pedido</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Fonte</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Origem</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Valor</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold uppercase">Status</th>
@@ -209,6 +203,7 @@ function setParty(party) {
                         <td class="px-4 py-3 text-sm">{{ partyLabel(d.responsible_party) }}</td>
                         <td class="px-4 py-3 text-sm">{{ d.tenant?.name ?? '—' }}</td>
                         <td class="px-4 py-3 text-sm">#{{ d.order?.id }}</td>
+                        <td class="px-4 py-3 text-sm">{{ d.acquirer_name ?? '—' }}</td>
                         <td class="px-4 py-3 text-sm">{{ d.order_origin ?? '—' }}</td>
                         <td class="px-4 py-3 text-sm">{{ formatBRL(d.amount_cents) }}</td>
                         <td class="px-4 py-3 text-sm">
@@ -223,7 +218,7 @@ function setParty(party) {
                         </td>
                     </tr>
                     <tr v-if="rows().length === 0">
-                        <td colspan="8" class="px-4 py-8 text-center text-sm text-zinc-500">Nenhuma disputa encontrada.</td>
+                        <td colspan="9" class="px-4 py-8 text-center text-sm text-zinc-500">Nenhuma disputa encontrada.</td>
                     </tr>
                 </tbody>
             </table>

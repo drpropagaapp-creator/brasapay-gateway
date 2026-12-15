@@ -881,12 +881,16 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
             ->middleware('throttle:30,1');
 
         Route::get('/disputas', [\App\Http\Controllers\Platform\MedDisputesController::class, 'index'])->name('disputas.index');
+        Route::get('/disputas/infracoes', [\App\Http\Controllers\Platform\MedDisputesController::class, 'infracoes'])->name('disputas.infracoes');
         Route::get('/disputas/{dispute}', [\App\Http\Controllers\Platform\MedDisputesController::class, 'show'])->name('disputas.show');
         Route::post('/disputas/{dispute}/gerar-dossie', [\App\Http\Controllers\Platform\MedDisputesController::class, 'generateDossier'])
             ->name('disputas.generate-dossier')
             ->middleware('throttle:15,1');
         Route::get('/disputas/{dispute}/dossie', [\App\Http\Controllers\Platform\MedDisputesController::class, 'downloadDossier'])
             ->name('disputas.download-dossier');
+        Route::get('/disputas/{dispute}/anexos/{index}', [\App\Http\Controllers\Platform\MedDisputesController::class, 'downloadAttachment'])
+            ->whereNumber('index')
+            ->name('disputas.defense-attachment');
         Route::post('/disputas/{dispute}/defesa', [\App\Http\Controllers\Platform\MedDisputesController::class, 'submitDefense'])
             ->name('disputas.defense')
             ->middleware('throttle:15,1');
@@ -1132,6 +1136,9 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
             ->name('disputas.generate-dossier');
         Route::get('/vendas/disputas/{dispute}/dossie', [\App\Http\Controllers\SellerMedDisputesController::class, 'downloadDossier'])
             ->name('disputas.download-dossier');
+        Route::get('/vendas/disputas/{dispute}/anexos/{index}', [\App\Http\Controllers\SellerMedDisputesController::class, 'downloadAttachment'])
+            ->whereNumber('index')
+            ->name('disputas.defense-attachment');
         Route::get('/vendas/reembolsos', [\App\Http\Controllers\SellerRefundRequestsController::class, 'index'])
             ->name('reembolsos.index');
         Route::post('/vendas/reembolsos/{refundRequest}/aprovar', [\App\Http\Controllers\SellerRefundRequestsController::class, 'approve'])
@@ -1250,6 +1257,7 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
         Route::post('/produtos/{produto}/offers', [\App\Http\Controllers\ProdutosController::class, 'storeOffer'])->name('produtos.offers.store');
         Route::put('/produtos/{produto}/offers/{offer}', [\App\Http\Controllers\ProdutosController::class, 'updateOffer'])->name('produtos.offers.update');
         Route::delete('/produtos/{produto}/offers/{offer}', [\App\Http\Controllers\ProdutosController::class, 'destroyOffer'])->name('produtos.offers.destroy');
+        Route::post('/produtos/{produto}/order-bumps/reorder', [\App\Http\Controllers\ProdutosController::class, 'reorderOrderBumps'])->name('produtos.order-bumps.reorder');
         Route::post('/produtos/{produto}/order-bumps', [\App\Http\Controllers\ProdutosController::class, 'storeOrderBump'])->name('produtos.order-bumps.store');
         Route::put('/produtos/{produto}/order-bumps/{bump}', [\App\Http\Controllers\ProdutosController::class, 'updateOrderBump'])->name('produtos.order-bumps.update');
         Route::delete('/produtos/{produto}/order-bumps/{bump}', [\App\Http\Controllers\ProdutosController::class, 'destroyOrderBump'])->name('produtos.order-bumps.destroy');
@@ -1380,6 +1388,15 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
     Route::put('/recuperacao', [\App\Http\Controllers\RecoveryController::class, 'update'])
         ->middleware(['team.permission:integracoes.view', 'throttle:30,1'])
         ->name('recovery.update');
+    Route::get('/relatorios/infracoes', [\App\Http\Controllers\RelatoriosController::class, 'infracoes'])
+        ->middleware('team.permission:relatorios.view')
+        ->name('relatorios.infracoes');
+    Route::get('/relatorios/infracoes/export', [\App\Http\Controllers\RelatoriosController::class, 'exportInfracoes'])
+        ->middleware(['throttle:30,1', 'team.permission:relatorios.view'])
+        ->name('relatorios.infracoes.export');
+    Route::get('/relatorios/saude', [\App\Http\Controllers\RelatoriosController::class, 'saude'])
+        ->middleware('team.permission:relatorios.view')
+        ->name('relatorios.saude');
     Route::get('/relatorios/whatsapp', [\App\Http\Controllers\UazapiRecoveryReportController::class, 'index'])
         ->middleware(['team.permission:relatorios.view', 'seller.integration:uazapi,evolution'])
         ->name('relatorios.whatsapp');

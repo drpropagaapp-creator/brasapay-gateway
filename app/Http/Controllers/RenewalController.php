@@ -11,6 +11,7 @@ use App\Models\GatewayCredential;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Subscription;
+use App\Models\SubscriptionPlan;
 use App\Services\EfiPixRecorrenteService;
 use App\Services\MinimumChargeService;
 use App\Services\PaymentService;

@@ -178,14 +178,18 @@ class CajuPaySdkCheckoutService
             return 'pending';
         }
         $s = strtolower(trim($status));
-        if (in_array($s, ['paid', 'completed', 'succeeded', 'success', 'confirmed', 'approved', 'settled'], true)) {
+        // Só liquidação. "confirmed"/"approved"/"success"/"completed" aparecem
+        // na sessão da carteira antes de existir cobrança.
+        if (in_array($s, ['paid', 'succeeded'], true)) {
             return 'paid';
         }
         if (in_array($s, ['failed', 'canceled', 'cancelled', 'rejected', 'declined', 'expired', 'refunded'], true)) {
             return 'cancelled';
         }
-        // "active"/"open" = sessão aberta; liquidação vem em payment_status
-        if (in_array($s, ['pending', 'processing', 'open', 'active', 'requires_action', 'awaiting_payment'], true)) {
+        if (in_array($s, [
+            'pending', 'processing', 'open', 'active', 'requires_action', 'awaiting_payment',
+            'created', 'authorized', 'confirmed', 'approved', 'success', 'completed', 'settled',
+        ], true)) {
             return 'pending';
         }
 

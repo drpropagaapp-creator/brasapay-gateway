@@ -362,6 +362,53 @@ class SubscriptionPixRenewalTest extends TestCase
         });
     }
 
+    public function test_wallet_renewal_does_not_complete_without_a_charge(): void
+    {
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureInstalled::class);
+        $this->withoutVite();
+        Event::fake([OrderCompleted::class, SubscriptionRenewed::class]);
+
+        [, , $product, $plan, $subscription] = $this->pastDueSubscriptionContext();
+
+        $cred = new GatewayCredential([
+            'tenant_id' => null,
+            'gateway_slug' => 'cajupay',
+            'is_connected' => true,
+        ]);
+        $cred->setEncryptedCredentials(['public_key' => 'pk', 'secret_key' => 'sk']);
+        $cred->save();
+
+        $offeredOnCheckout = array_column(
+            app(\App\Services\PaymentService::class)->availablePaymentMethodsForCheckout($product, $plan, $subscription),
+            'id'
+        );
+        $this->assertContains('google_pay', $offeredOnCheckout);
+        $this->assertContains('apple_pay', $offeredOnCheckout);
+
+        $token = (string) $subscription->renewal_token;
+        $this->get(route('renewal.show', $token))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('available_payment_methods', function ($methods) {
+                $ids = collect($methods)->pluck('id');
+
+                return ! $ids->contains('google_pay') && ! $ids->contains('apple_pay');
+            }));
+
+        foreach (['google_pay', 'apple_pay', 'manual'] as $method) {
+            $this->from(route('renewal.show', $token))
+                ->post(route('renewal.process'), [
+                    'token' => $token,
+                    'payment_method' => $method,
+                ])
+                ->assertRedirect(route('renewal.show', $token))
+                ->assertSessionHas('error');
+        }
+
+        $this->assertSame(Subscription::STATUS_PAST_DUE, $subscription->fresh()->status);
+        $this->assertSame(0, Order::query()->where('user_id', $subscription->user_id)->where('status', 'completed')->count());
+        Event::assertNotDispatched(OrderCompleted::class);
+    }
+
     private function mockStripePaid(): void
     {
         $this->mock(StripeDriver::class, function ($mock) {
