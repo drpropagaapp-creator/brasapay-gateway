@@ -29,6 +29,7 @@ import {
     Send,
     Repeat,
     ShieldAlert,
+    HeartPulse,
 } from 'lucide-vue-next';
 import { useI18n } from '@/composables/useI18n';
 
@@ -131,6 +132,11 @@ export function useAppSidebarNav() {
                         name: t('reports.infractions', 'Infrações'),
                         href: '/relatorios/infracoes',
                         icon: ShieldAlert,
+                    },
+                    {
+                        name: t('reports.account_health', 'Saúde da conta'),
+                        href: '/relatorios/saude',
+                        icon: HeartPulse,
                     },
                 ],
             });

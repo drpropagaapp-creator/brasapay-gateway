@@ -7,10 +7,12 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Checkout\CheckoutAbandonmentMetrics;
+use App\Services\Med\SellerAccountHealthService;
 use App\Services\Med\SellerInfractionReportService;
 use App\Services\SellerIntegrationVisibility;
 use App\Support\SqlDialect;
 use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -329,6 +331,20 @@ class RelatoriosController extends Controller
         abort_if($tenantId === null, 403);
 
         return Inertia::render('Relatorios/Infracoes', $report->payload((int) $tenantId, $request));
+    }
+
+    public function saude(Request $request, SellerAccountHealthService $health): Response|RedirectResponse
+    {
+        $tenantId = auth()->user()?->tenant_id;
+        abort_if($tenantId === null, 403);
+
+        if ($request->boolean('refresh')) {
+            $health->forget((int) $tenantId);
+
+            return redirect()->route('relatorios.saude');
+        }
+
+        return Inertia::render('Relatorios/Saude', $health->payload((int) $tenantId));
     }
 
     public function exportInfracoes(Request $request, SellerInfractionReportService $report): StreamedResponse
