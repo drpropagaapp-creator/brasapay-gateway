@@ -207,6 +207,11 @@ class LoginController extends Controller
             return redirect($to);
         }
 
+        // No app das lojas não existe página inicial (landing): quem sai volta para o login.
+        if (preg_match('#\bBrasaPay-App/(ios|android)\b#', (string) $request->userAgent()) === 1) {
+            return redirect('/login');
+        }
+
         return redirect('/');
     }
 
