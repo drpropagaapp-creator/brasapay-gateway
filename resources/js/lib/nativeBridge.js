@@ -31,6 +31,12 @@ export function startBridge() {
             if (backAction(window.location.pathname, canGoBack) === 'voltar') window.history.back();
             else void App.minimizeApp().catch(() => {});
         });
+        // Link da BrasaPay aberto pelo celular (Universal Links no iPhone; no Android o MainActivity já carrega).
+        // Ex.: o link de confirmação do e-mail volta para o app em vez de ficar no navegador.
+        App.addListener('appUrlOpen', ({ url }) => openLinkInApp(url));
+        void App.getLaunchUrl()
+            .then((launch) => openLinkInApp(launch?.url, true))
+            .catch(() => {});
     }
 
     // Toque num aviso: abre a tela dele (só endereço do próprio painel).
@@ -40,6 +46,24 @@ export function startBridge() {
             const url = action?.notification?.data?.url;
             openPanelUrl(url);
         });
+    }
+}
+
+/** Carrega no próprio app um link https do mesmo site (só uma vez por link, para não repetir ao recarregar). */
+function openLinkInApp(url, onlyOnce = false) {
+    if (typeof url !== 'string' || !url) return;
+    try {
+        const target = new URL(url);
+        if (target.protocol !== 'https:' || target.host !== window.location.host) return;
+        if (target.href === window.location.href) return;
+        if (onlyOnce) {
+            const key = 'bp_launch_url_done';
+            if (window.sessionStorage.getItem(key) === target.href) return;
+            window.sessionStorage.setItem(key, target.href);
+        }
+        window.location.assign(target.href);
+    } catch {
+        //
     }
 }
 

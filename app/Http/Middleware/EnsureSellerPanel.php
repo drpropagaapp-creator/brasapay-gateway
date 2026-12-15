@@ -75,6 +75,9 @@ class EnsureSellerPanel
             'profile.update-username',
             'profile.update-password',
             'profile.push-preferences',
+            // A Apple e o Google exigem que qualquer conta consiga pedir a exclusão, mesmo antes do e-mail ou dos documentos.
+            'profile.account-deletion.store',
+            'profile.account-deletion.cancel',
         );
     }
 
@@ -95,6 +98,9 @@ class EnsureSellerPanel
             'profile.update-username',
             'profile.update-password',
             'profile.push-preferences',
+            // A Apple e o Google exigem que qualquer conta consiga pedir a exclusão, mesmo antes do e-mail ou dos documentos.
+            'profile.account-deletion.store',
+            'profile.account-deletion.cancel',
             'profile.pj-conversion.start',
             'profile.pj-conversion.lookup',
             'profile.pj-conversion.cancel',

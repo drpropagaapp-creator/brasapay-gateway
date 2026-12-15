@@ -238,6 +238,33 @@ class InfoprodutorRegistrationController extends Controller
     }
 
     /**
+     * Endereço pelo CEP no cadastro. Passa pelo servidor porque a CSP do painel
+     * não deixa o navegador (nem o app das lojas) chamar o ViaCEP direto.
+     */
+    public function lookupCep(Request $request): \Illuminate\Http\JsonResponse
+    {
+        if ($blocked = $this->denyIfRegistrationClosedJson($request)) {
+            return $blocked;
+        }
+
+        $validated = $request->validate([
+            'cep' => ['required', 'string', 'max:12'],
+        ]);
+
+        $digits = preg_replace('/\D/', '', $validated['cep']) ?? '';
+        if (strlen($digits) !== 8) {
+            return response()->json(['ok' => false, 'status' => 'invalid', 'message' => 'Informe o CEP com 8 dígitos.'], 422);
+        }
+
+        $address = app(\App\Services\Shipping\ViaCepResolver::class)->resolve($digits);
+        if ($address === null) {
+            return response()->json(['ok' => false, 'status' => 'not_found', 'message' => 'CEP não encontrado.']);
+        }
+
+        return response()->json(['ok' => true, 'address' => $address]);
+    }
+
+    /**
      * Consulta CNPJ na BrasilAPI para autocompletar razão social.
      * Nunca bloqueia o cadastro: falha devolve ok=false.
      */
@@ -470,7 +497,10 @@ class InfoprodutorRegistrationController extends Controller
             );
         }
 
-        $this->platformEmailNotifications->welcomeInfoprodutor($user->fresh());
+        // Boas-vindas só depois de confirmar o e-mail (sai em EmailVerificationController::verify).
+        if (! RegistrationEmailVerificationSettings::requiresVerificationFor($user->fresh())) {
+            $this->platformEmailNotifications->welcomeInfoprodutor($user->fresh());
+        }
         SellerRegistered::dispatch($user->fresh());
 
         $verificationEmailSent = null;
@@ -694,7 +724,10 @@ class InfoprodutorRegistrationController extends Controller
             );
         }
 
-        $this->platformEmailNotifications->welcomeInfoprodutor($user->fresh());
+        // Boas-vindas só depois de confirmar o e-mail (sai em EmailVerificationController::verify).
+        if (! $needsEmailVerification) {
+            $this->platformEmailNotifications->welcomeInfoprodutor($user->fresh());
+        }
         SellerRegistered::dispatch($user->fresh());
 
         $verificationEmailSent = null;

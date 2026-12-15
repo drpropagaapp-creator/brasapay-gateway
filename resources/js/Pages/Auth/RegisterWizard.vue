@@ -128,6 +128,49 @@ function isValidCnpjJs(d) {
     return dv2 === parseInt(cnpj[13], 10);
 }
 
+/**
+ * Data de nascimento digitada (DD/MM/AAAA), sem o calendário nativo, que no celular é
+ * difícil de usar para datas antigas. Guarda em form.birth_date como AAAA-MM-DD só quando é uma data real.
+ */
+const birthDateText = ref('');
+
+function maskBirthDate(value) {
+    const d = digitsOnly(value).slice(0, 8);
+    if (d.length <= 2) {
+        return d;
+    }
+    if (d.length <= 4) {
+        return `${d.slice(0, 2)}/${d.slice(2)}`;
+    }
+    return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+}
+
+function birthTextToIso(text) {
+    const d = digitsOnly(text);
+    if (d.length !== 8) {
+        return '';
+    }
+    const day = Number(d.slice(0, 2));
+    const month = Number(d.slice(2, 4));
+    const year = Number(d.slice(4, 8));
+    const now = new Date().getFullYear();
+    if (year < 1900 || year > now || month < 1 || month > 12 || day < 1) {
+        return '';
+    }
+    const check = new Date(year, month - 1, day);
+    if (check.getMonth() !== month - 1 || check.getDate() !== day) {
+        return '';
+    }
+    return `${d.slice(4, 8)}-${d.slice(2, 4)}-${d.slice(0, 2)}`;
+}
+
+function onBirthDateInput(event) {
+    const masked = maskBirthDate(event.target.value);
+    birthDateText.value = masked;
+    event.target.value = masked;
+    form.birth_date = birthTextToIso(masked);
+}
+
 function isAdultBirthDate(dateStr) {
     if (!dateStr) {
         return false;
@@ -168,7 +211,9 @@ async function validateCurrentStep() {
             return false;
         }
         if (!form.birth_date) {
-            wizardStepError.value = 'Informe a data de nascimento.';
+            wizardStepError.value = digitsOnly(birthDateText.value).length === 8
+                ? 'Data de nascimento inválida. Use o formato DD/MM/AAAA.'
+                : 'Informe a data de nascimento (DD/MM/AAAA).';
             return false;
         }
         if (!isAdultBirthDate(form.birth_date)) {
@@ -327,6 +372,11 @@ const form = useForm({
     website: '',
 });
 
+if (/^\d{4}-\d{2}-\d{2}$/.test(String(form.birth_date || ''))) {
+    const [y, m, d] = String(form.birth_date).split('-');
+    birthDateText.value = `${d}/${m}/${y}`;
+}
+
 const flashError = computed(() => String(page.props.flash?.error || '').trim());
 
 const firstFormError = computed(() => firstServerErrorMessage(form.errors));
@@ -469,27 +519,28 @@ async function fetchCep() {
     cepLoading.value = true;
     cepLookupHint.value = '';
     try {
-        const timeout = setTimeout(() => controller.abort(), 8000);
-        const res = await fetch(`https://viacep.com.br/ws/${raw}/json/`, { signal: controller.signal });
-        clearTimeout(timeout);
-        if (!res.ok) {
-            cepLookupHint.value =
-                'Não foi possível consultar o CEP. Verifique o número ou preencha logradouro, bairro, cidade e UF manualmente.';
+        // Pelo nosso servidor: a CSP do painel (e do app das lojas) não deixa chamar o ViaCEP direto.
+        const res = await window.axios.post(
+            '/cadastro/consultar-cep',
+            { cep: raw },
+            { signal: controller.signal, timeout: 15000 }
+        );
+        if (controller !== cepAbortController) {
             return;
         }
-        const d = await res.json().catch(() => null);
-        if (!d || d.erro) {
+        const d = res.data?.ok ? res.data.address : null;
+        if (!d) {
             cepLookupHint.value =
                 'CEP não encontrado na base dos Correios. Confira os dígitos ou preencha o endereço manualmente.';
             return;
         }
-        form.address_street = d.logradouro != null ? String(d.logradouro) : '';
-        form.address_neighborhood = d.bairro != null ? String(d.bairro) : '';
-        form.address_city = d.localidade != null ? String(d.localidade) : '';
+        form.address_street = d.street != null ? String(d.street) : '';
+        form.address_neighborhood = d.neighborhood != null ? String(d.neighborhood) : '';
+        form.address_city = d.city != null ? String(d.city) : '';
         form.address_state = d.uf ? String(d.uf).toUpperCase().slice(0, 2) : '';
-        const hasStreet = !!(d.logradouro && String(d.logradouro).trim());
-        const hasNbhd = !!(d.bairro && String(d.bairro).trim());
-        const hasCity = !!(d.localidade && String(d.localidade).trim());
+        const hasStreet = !!(d.street && String(d.street).trim());
+        const hasNbhd = !!(d.neighborhood && String(d.neighborhood).trim());
+        const hasCity = !!(d.city && String(d.city).trim());
         if (!hasStreet || !hasNbhd || !hasCity) {
             cepLookupHint.value =
                 'Alguns dados não vieram na consulta. Complete logradouro, bairro e cidade manualmente, se necessário.';
@@ -497,7 +548,7 @@ async function fetchCep() {
             cepLookupHint.value = 'Endereço preenchido automaticamente. Ajuste se precisar.';
         }
     } catch (e) {
-        if (e.name === 'AbortError') {
+        if (e.name === 'AbortError' || e.name === 'CanceledError' || controller !== cepAbortController) {
             return;
         }
         cepLookupHint.value =
@@ -758,7 +809,18 @@ function submitRegistration() {
                     </div>
                     <div>
                         <label class="bp-label" for="rw-birth">Data de nascimento</label>
-                        <input id="rw-birth" v-model="form.birth_date" type="date" required class="bp-input" />
+                        <input
+                            id="rw-birth"
+                            :value="birthDateText"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="bday"
+                            maxlength="10"
+                            placeholder="DD/MM/AAAA"
+                            required
+                            class="bp-input"
+                            @input="onBirthDateInput"
+                        />
                         <p v-if="form.errors.birth_date" class="bp-error">{{ form.errors.birth_date }}</p>
                     </div>
                 </div>
