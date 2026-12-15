@@ -255,6 +255,45 @@ class PushinPayDriver implements GatewayDriver
         ];
     }
 
+    /**
+     * Responde uma infração MED. POST /infractions/{id}/med.
+     *
+     * @param  array<string, mixed>  $credentials
+     * @return array<string, mixed>
+     */
+    public function submitInfractionDefense(array $credentials, string $infractionId, string $defense): array
+    {
+        $infractionId = trim($infractionId);
+        $defense = trim($defense);
+        if ($infractionId === '' || $defense === '') {
+            throw new \InvalidArgumentException('Pushin Pay: infração ou texto da defesa ausente.');
+        }
+        $token = $this->getToken($credentials);
+        if ($token === null) {
+            throw new \RuntimeException('Pushin Pay: API Token não configurado.');
+        }
+
+        $response = $this->http($token)->post(
+            $this->getBaseUrl($credentials).'/infractions/'.rawurlencode($infractionId).'/med',
+            [
+                'defense' => $defense,
+                'files' => [],
+            ]
+        );
+
+        $data = $response->json();
+        $raw = is_array($data) ? $data : [];
+        if (! $response->successful()) {
+            $message = $raw['message'] ?? 'Não foi possível enviar a defesa.';
+            if (is_array($message)) {
+                $message = json_encode($message);
+            }
+            throw new \RuntimeException('Pushin Pay: '.trim((string) $message));
+        }
+
+        return $raw;
+    }
+
     private function fetchTransactionStatus(string $transactionId, string $token, string $baseUrl): ?string
     {
         try {

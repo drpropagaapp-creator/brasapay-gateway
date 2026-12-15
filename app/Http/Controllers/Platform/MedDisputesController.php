@@ -10,6 +10,7 @@ use App\Services\Med\MedDefenseDossierService;
 use App\Services\Med\MedPolicyService;
 use App\Services\Med\MedResolutionService;
 use App\Services\Bspay\BspayMedService;
+use App\Services\PushinPay\PushinPayMedService;
 use App\Services\Versell\VersellMedService;
 use App\Services\Woovi\WooviMedService;
 use App\Services\Xflow\XflowMedService;
@@ -25,6 +26,7 @@ class MedDisputesController extends Controller
         protected CajuPayMedService $medService,
         protected VersellMedService $versellMedService,
         protected BspayMedService $bspayMedService,
+        protected PushinPayMedService $pushinPayMedService,
         protected XflowMedService $xflowMedService,
         protected WooviMedService $wooviMedService,
         protected MedResolutionService $resolutionService,
@@ -151,6 +153,11 @@ class MedDisputesController extends Controller
                     $validated['text'],
                     $request->file('attachments', []) ?? []
                 );
+            } elseif (PushinPayMedService::isPushinPayDispute($dispute)) {
+                if (($request->file('attachments', []) ?? []) !== []) {
+                    return back()->with('error', 'A PushinPay recebe o texto da defesa por aqui. Envie os arquivos de prova no painel da PushinPay.');
+                }
+                $this->pushinPayMedService->submitDefense($dispute, $validated['text']);
             } elseif (XflowMedService::isXflowDispute($dispute)) {
                 $this->xflowMedService->submitDefense($dispute, $validated['text']);
 
