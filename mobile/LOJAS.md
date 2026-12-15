@@ -55,7 +55,7 @@ versão nova às lojas. O app não vende nada: checkout e área de membros abrem
    `BRASAPAY_APP_ANDROID_SHA256=AA:BB:...,CC:DD:...` (é o que faz os links do painel abrirem o app).
 
 ### Servidor (`.env`)
-- `BRASAPAY_SUPPORT_EMAIL=` e-mail de suporte publicado em /ajuda e /excluir-conta.
+- E-mail de suporte em /ajuda e /excluir-conta: vem do e-mail de contato de privacidade (Plataforma → Configurações → "LGPD e documentos legais"). O `.env` do servidor não chega ao container.
 - `BRASAPAY_APP_ANDROID_SHA256=` (passo 4 acima).
 
 ### Conta de revisão
