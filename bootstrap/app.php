@@ -220,6 +220,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('telegram:reconcile-deliveries')->everyFiveMinutes()->withoutOverlapping(8);
         $schedule->command('telegram:notify-expiring --days=3')->dailyAt('10:00');
         $schedule->command('coproduction:expire')->hourly();
+        // KYC: traz da Didit decisões cujo aviso automático não chegou
+        $schedule->command('kyc:reconcile-didit')->everyFiveMinutes()->withoutOverlapping(10);
         $schedule->command('currencies:sync-rates')
             ->dailyAt('14:00')
             ->timezone('America/Sao_Paulo')

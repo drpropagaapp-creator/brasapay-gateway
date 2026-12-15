@@ -59,6 +59,30 @@ class DiditSessionClient
     }
 
     /**
+     * Resultado atual da sessão na Didit (GET /v3/session/{id}/decision/).
+     *
+     * @return array<string, mixed>
+     */
+    public function decision(string $sessionId): array
+    {
+        $response = Http::withHeaders([
+            'x-api-key' => DiditKycSettings::apiKey(),
+            'Accept' => 'application/json',
+        ])->timeout(12)->get('https://verification.didit.me/v3/session/'.rawurlencode($sessionId).'/decision/');
+
+        if (! $response->successful()) {
+            throw new RuntimeException('Didit não devolveu o resultado da sessão (HTTP '.$response->status().').');
+        }
+
+        $data = $response->json();
+        if (! is_array($data)) {
+            throw new RuntimeException('Resposta da Didit em formato inesperado.');
+        }
+
+        return $data;
+    }
+
+    /**
      * @return array<string, string>
      */
     private function expectedDetails(User $user): array

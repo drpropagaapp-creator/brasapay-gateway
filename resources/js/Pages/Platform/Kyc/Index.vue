@@ -14,6 +14,7 @@ defineProps({
 
 const filters = [
     { value: 'pending_review', label: 'Pendentes' },
+    { value: 'didit', label: 'Didit' },
     { value: 'approved', label: 'Aprovados' },
     { value: 'needs_document_review', label: 'Revisão de docs' },
     { value: 'all', label: 'Todos' },
@@ -31,6 +32,13 @@ function statusLabel(s) {
         blocked: 'Bloqueado',
     };
     return m[s] || s || '—';
+}
+
+function diditBadgeClass(u) {
+    if (u.didit_mismatch) return 'bg-red-100 text-red-900 dark:bg-red-950/50 dark:text-red-200';
+    if (u.didit_tone === 'ok') return 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200';
+    if (u.didit_tone === 'warning') return 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200';
+    return 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300';
 }
 
 function approvalLabel(mode) {
@@ -78,6 +86,11 @@ function approvalLabel(mode) {
             </Link>
         </div>
 
+        <p v-if="filter === 'didit'" class="text-sm text-zinc-600 dark:text-zinc-400">
+            Vendedores que abriram a verificação na Didit, com a situação real lá. Em vermelho: a Didit decidiu, mas o BrasaPay
+            ainda não acompanhou — abra e use “Trazer resultado da Didit”. O sistema também confere sozinho a cada 15 minutos.
+        </p>
+
         <!-- Mobile: cards clicáveis -->
         <div v-if="users.data?.length" class="space-y-3 md:hidden">
             <Link
@@ -114,6 +127,9 @@ function approvalLabel(mode) {
                     <span class="text-xs text-zinc-500">
                         {{ u.person_type === 'pj' ? 'Pessoa jurídica' : 'Pessoa física' }}
                         <span v-if="u.approval_mode" class="mt-1 block">{{ approvalLabel(u.approval_mode) }}</span>
+                        <span v-if="u.didit_status_label" class="mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium" :class="diditBadgeClass(u)">
+                            Didit: {{ u.didit_status_label }}{{ u.didit_mismatch ? ' · não acompanhou' : '' }}
+                        </span>
                     </span>
                     <span class="text-sm font-semibold text-[var(--color-primary)]">Abrir verificação →</span>
                 </div>
@@ -131,6 +147,7 @@ function approvalLabel(mode) {
                             <th class="px-4 py-3 text-left text-xs font-semibold uppercase text-zinc-500">Tipo</th>
                             <th class="px-4 py-3 text-left text-xs font-semibold uppercase text-zinc-500">Status KYC</th>
                             <th class="px-4 py-3 text-left text-xs font-semibold uppercase text-zinc-500">Aprovação</th>
+                            <th class="px-4 py-3 text-left text-xs font-semibold uppercase text-zinc-500">Didit</th>
                             <th class="px-4 py-3 text-right text-xs font-semibold uppercase text-zinc-500">Ação</th>
                         </tr>
                     </thead>
@@ -161,6 +178,13 @@ function approvalLabel(mode) {
                                 >
                                     Manual (plataforma)
                                 </span>
+                                <span v-else class="text-zinc-400">—</span>
+                            </td>
+                            <td class="px-4 py-3 text-sm">
+                                <span v-if="u.didit_status_label" class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium" :class="diditBadgeClass(u)">
+                                    {{ u.didit_status_label }}{{ u.didit_mismatch ? ' · BrasaPay não acompanhou' : '' }}
+                                </span>
+                                <span v-else-if="u.didit_session" class="text-xs text-zinc-500">Abriu a verificação</span>
                                 <span v-else class="text-zinc-400">—</span>
                             </td>
                             <td class="px-4 py-3 text-right">

@@ -870,6 +870,9 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
             ->name('kyc.document')
             ->whereUuid('document');
         Route::get('/verificacoes-kyc/usuario/{user}', [\App\Http\Controllers\Platform\KycVerificationsController::class, 'show'])->name('kyc.show');
+        Route::get('/verificacoes-kyc/usuario/{user}/didit', [\App\Http\Controllers\Platform\KycVerificationsController::class, 'diditStatus'])->name('kyc.didit-status')->middleware('throttle:60,1');
+        Route::post('/verificacoes-kyc/usuario/{user}/didit/sincronizar', [\App\Http\Controllers\Platform\KycVerificationsController::class, 'diditSync'])->name('kyc.didit-sync')->middleware('throttle:20,1');
+        Route::post('/verificacoes-kyc/usuario/{user}/liberar-manual', [\App\Http\Controllers\Platform\KycVerificationsController::class, 'manualRelease'])->name('kyc.manual-release')->middleware('throttle:30,1');
         Route::post('/verificacoes-kyc/usuario/{user}/aprovar', [\App\Http\Controllers\Platform\KycVerificationsController::class, 'approve'])->name('kyc.approve')->middleware('throttle:30,1');
         Route::post('/verificacoes-kyc/usuario/{user}/rejeitar', [\App\Http\Controllers\Platform\KycVerificationsController::class, 'reject'])->name('kyc.reject')->middleware('throttle:30,1');
         Route::post('/verificacoes-kyc/usuario/{user}/rejeitar-bloquear', [\App\Http\Controllers\Platform\KycVerificationsController::class, 'rejectAndBlock'])->name('kyc.reject-block')->middleware('throttle:30,1');
