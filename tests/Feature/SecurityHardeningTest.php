@@ -142,6 +142,33 @@ class SecurityHardeningTest extends TestCase
         $this->assertStringNotContainsString('<b>', (string) $config['reviews'][0]['description']);
     }
 
+    public function test_checkout_banner_link_is_sanitized_and_keeps_open_target(): void
+    {
+        $config = CheckoutConfigUrlSanitizer::sanitize([
+            'appearance' => [
+                'banners' => [
+                    'https://cdn.example.com/banner.jpg',
+                    [
+                        'image' => 'https://cdn.example.com/oferta.jpg',
+                        'link' => 'javascript:alert(1)',
+                        'open_in_new_tab' => true,
+                    ],
+                    [
+                        'image' => 'https://cdn.example.com/lado.jpg',
+                        'link' => 'https://loja.example.com/oferta',
+                        'open_in_new_tab' => false,
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->assertSame('https://cdn.example.com/banner.jpg', $config['appearance']['banners'][0]);
+        $this->assertSame('', $config['appearance']['banners'][1]['link']);
+        $this->assertTrue($config['appearance']['banners'][1]['open_in_new_tab']);
+        $this->assertSame('https://loja.example.com/oferta', $config['appearance']['banners'][2]['link']);
+        $this->assertFalse($config['appearance']['banners'][2]['open_in_new_tab']);
+    }
+
     public function test_checkout_config_sanitizer_keeps_https_urls(): void
     {
         $url = 'https://example.com/suporte';

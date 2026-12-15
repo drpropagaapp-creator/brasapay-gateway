@@ -104,4 +104,24 @@ class PushinPayIntegrationTest extends TestCase
                 && str_contains($request->url(), '/transactions/tx-9/refund');
         });
     }
+
+    public function test_med_defense_posts_to_the_infraction_endpoint(): void
+    {
+        Http::fake([
+            'api.pushinpay.com.br/api/infractions/210246/med' => Http::response(['success' => true], 200),
+        ]);
+
+        $raw = (new PushinPayDriver)->submitInfractionDefense(
+            ['api_token' => 'tok'],
+            '210246',
+            'Cliente recebeu o acesso.'
+        );
+
+        $this->assertTrue($raw['success']);
+        Http::assertSent(function ($request) {
+            return $request->method() === 'POST'
+                && str_contains($request->url(), '/infractions/210246/med')
+                && $request['defense'] === 'Cliente recebeu o acesso.';
+        });
+    }
 }

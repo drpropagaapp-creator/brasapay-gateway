@@ -41,6 +41,7 @@ use App\Support\HtmlSanitizer;
 use App\Support\MarketplaceSettings;
 use App\Support\SellerProductListing;
 use App\Support\WhatsappPhoneNormalizer;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
 use App\Support\MoneyDecimal;
 use Illuminate\Database\QueryException;
@@ -1500,6 +1501,47 @@ class ProdutosController extends Controller
         ]);
 
         return back()->with('success', 'Order bump adicionado.');
+    }
+
+    public function reorderOrderBumps(Request $request, Product $produto): JsonResponse
+    {
+        $this->authorizeProduct($produto);
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer'],
+        ]);
+
+        $orderedIds = array_values(array_map(static fn ($id) => (int) $id, $validated['ids']));
+        $existing = $produto->orderBumps()
+            ->pluck('id')
+            ->map(static fn ($id) => (int) $id)
+            ->all();
+
+        if (count($orderedIds) !== count(array_unique($orderedIds))) {
+            throw ValidationException::withMessages([
+                'ids' => ['A lista de order bumps tem itens repetidos.'],
+            ]);
+        }
+        $expected = $existing;
+        $received = $orderedIds;
+        sort($expected);
+        sort($received);
+        if ($expected !== $received) {
+            throw ValidationException::withMessages([
+                'ids' => ['A lista não corresponde aos order bumps deste produto.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($produto, $orderedIds): void {
+            foreach ($orderedIds as $index => $id) {
+                ProductOrderBump::query()
+                    ->where('product_id', $produto->id)
+                    ->whereKey($id)
+                    ->update(['position' => $index + 1]);
+            }
+        });
+
+        return response()->json(['ok' => true]);
     }
 
     public function updateOrderBump(Request $request, Product $produto, ProductOrderBump $bump)

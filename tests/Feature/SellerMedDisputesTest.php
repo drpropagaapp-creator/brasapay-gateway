@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnsureInstalled;
 use App\Models\ApiApplication;
 use App\Models\MedDispute;
 use App\Models\Order;
@@ -12,7 +13,14 @@ class SellerMedDisputesTest extends TestCase
 {
     public function test_seller_sees_product_and_api_pix_disputes_but_not_med_zero(): void
     {
-        $seller = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $this->withoutMiddleware(EnsureInstalled::class);
+        $this->withoutVite();
+
+        $seller = User::factory()->create([
+            'role' => User::ROLE_INFOPRODUTOR,
+            'kyc_status' => User::KYC_APPROVED,
+            'account_status' => 'approved',
+        ]);
         $seller->forceFill(['tenant_id' => $seller->id])->save();
         $tenantId = (int) $seller->id;
 
@@ -99,6 +107,7 @@ class SellerMedDisputesTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('dispute.managed_by_platform', true)
+                ->where('dispute.can_submit_defense', true)
                 ->where('dispute.balance_held', true)
                 ->where('dispute.origin_label', 'Infoproduto')
             );
@@ -112,8 +121,23 @@ class SellerMedDisputesTest extends TestCase
             ->assertNotFound();
 
         $this->actingAs($seller)
-            ->post(route('disputas.defense', $productDispute), ['text' => 'Defesa que a plataforma conduz.'])
-            ->assertRedirect()
-            ->assertSessionHas('error');
+            ->post(route('disputas.defense', $productDispute), [
+                'text' => 'O cliente recebeu o acesso ao produto no mesmo dia.',
+            ])
+            ->assertRedirect(route('disputas.show', $productDispute))
+            ->assertSessionHas('success');
+
+        $productDispute->refresh();
+        $this->assertSame(MedDispute::STATUS_DEFENSE_RECEIVED, $productDispute->status);
+        $this->assertSame('O cliente recebeu o acesso ao produto no mesmo dia.', $productDispute->defense_text);
+
+        $admin = User::factory()->create(['role' => User::ROLE_PLATFORM_ADMIN]);
+        $this->actingAs($admin)
+            ->get(route('plataforma.disputas.show', $productDispute))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('dispute.status', MedDispute::STATUS_DEFENSE_RECEIVED)
+                ->where('dispute.seller_defense.text', 'O cliente recebeu o acesso ao produto no mesmo dia.')
+            );
     }
 }

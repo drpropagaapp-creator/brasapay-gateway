@@ -820,16 +820,13 @@ function onConversionPixelsReady() {
             <!-- Banners laterais: no mobile aparecem no final da página -->
             <div
                 v-if="sideBannersFiltered.length"
-                class="mt-8 space-y-4 lg:hidden"
+                class="mt-8 lg:hidden"
                 data-checkout="banners-side-mobile"
             >
-                <img
-                    v-for="(url, i) in sideBannersFiltered"
-                    :key="i"
-                    :src="url"
-                    alt="Banner"
-                    class="w-full rounded-2xl object-cover shadow-lg"
-                    @error="(e) => e?.target && (e.target.style.display = 'none')"
+                <CheckoutBanners
+                    :urls="sideBannersFiltered"
+                    placement="side"
+                    class-img="w-full h-auto object-cover rounded-2xl shadow-lg"
                 />
             </div>
 

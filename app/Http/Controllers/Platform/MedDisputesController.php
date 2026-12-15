@@ -2,19 +2,25 @@
 
 namespace App\Http\Controllers\Platform;
 
+use App\Gateways\GatewayRegistry;
 use App\Http\Controllers\Controller;
 use App\Models\MedDispute;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\CajuPay\CajuPayMedService;
 use App\Services\Med\MedDefenseDossierService;
 use App\Services\Med\MedPolicyService;
 use App\Services\Med\MedResolutionService;
+use App\Services\Med\MedSellerDefenseService;
+use App\Services\Med\PlatformInfractionReportService;
 use App\Services\Bspay\BspayMedService;
+use App\Services\PushinPay\PushinPayMedService;
 use App\Services\Versell\VersellMedService;
 use App\Services\Woovi\WooviMedService;
 use App\Services\Xflow\XflowMedService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -25,10 +31,12 @@ class MedDisputesController extends Controller
         protected CajuPayMedService $medService,
         protected VersellMedService $versellMedService,
         protected BspayMedService $bspayMedService,
+        protected PushinPayMedService $pushinPayMedService,
         protected XflowMedService $xflowMedService,
         protected WooviMedService $wooviMedService,
         protected MedResolutionService $resolutionService,
         protected MedDefenseDossierService $dossierService,
+        protected MedSellerDefenseService $sellerDefense,
         protected MedPolicyService $policy,
     ) {}
 
@@ -51,7 +59,7 @@ class MedDisputesController extends Controller
         if ($status === 'open') {
             $q->open();
         } elseif ($status === 'resolved') {
-            $q->whereNotIn('status', [MedDispute::STATUS_OPEN, MedDispute::STATUS_DEFENSE_SUBMITTED]);
+            $q->whereNotIn('status', MedDispute::openStatuses());
         }
 
         if ($tenantId !== null && $tenantId !== '') {
@@ -79,6 +87,14 @@ class MedDisputesController extends Controller
                 'tenant_id' => $tenantId,
             ],
             'pageTitle' => 'Disputas MED',
+        ]);
+    }
+
+    public function infracoes(Request $request, PlatformInfractionReportService $report): Response
+    {
+        return Inertia::render('Platform/MedDisputes/Infracoes', [
+            ...$report->payload($request),
+            'pageTitle' => 'Infrações gerais',
         ]);
     }
 
@@ -138,23 +154,35 @@ class MedDisputesController extends Controller
             'attachments.*' => ['file', 'max:8192', 'mimes:pdf,jpg,jpeg,png,webp'],
         ]);
 
+        $uploaded = $request->file('attachments', []) ?? [];
+        $acceptsFiles = $this->defensePanel($dispute) === null
+            && ! PushinPayMedService::isPushinPayDispute($dispute);
+        $forwardFiles = $acceptsFiles
+            ? $this->sellerDefense->filesForAcquirer($dispute, $uploaded)
+            : $uploaded;
+
         try {
             if (VersellMedService::isVersellDispute($dispute)) {
                 $this->versellMedService->submitDefense(
                     $dispute,
                     $validated['text'],
-                    $request->file('attachments', []) ?? []
+                    $forwardFiles
                 );
             } elseif (BspayMedService::isBspayDispute($dispute)) {
                 $this->bspayMedService->submitDefense(
                     $dispute,
                     $validated['text'],
-                    $request->file('attachments', []) ?? []
+                    $forwardFiles
                 );
             } elseif (\App\Services\AssetPay\AssetPayMedService::isAssetPayDispute($dispute)) {
                 throw new \InvalidArgumentException(
                     'Infrações da AssetPay não aceitam defesa via API: envie a defesa diretamente no painel da AssetPay (Dashboard → Infrações).'
                 );
+            } elseif (PushinPayMedService::isPushinPayDispute($dispute)) {
+                if ($uploaded !== []) {
+                    return back()->with('error', 'A PushinPay recebe o texto da defesa por aqui. Baixe os anexos do infoprodutor e envie os arquivos no painel da PushinPay.');
+                }
+                $this->pushinPayMedService->submitDefense($dispute, $validated['text']);
             } elseif (XflowMedService::isXflowDispute($dispute)) {
                 $this->xflowMedService->submitDefense($dispute, $validated['text']);
 
@@ -167,7 +195,7 @@ class MedDisputesController extends Controller
                 $this->medService->submitDefense(
                     $dispute,
                     $validated['text'],
-                    $request->file('attachments', []) ?? []
+                    $forwardFiles
                 );
             }
         } catch (\Throwable $e) {
@@ -176,7 +204,20 @@ class MedDisputesController extends Controller
             return back()->with('error', $e->getMessage() ?: 'Não foi possível enviar a defesa.');
         }
 
-        return back()->with('success', 'Defesa enviada ao gateway.');
+        $dispute->loadMissing('order');
+        $acquirer = $this->acquirerLabel($dispute->order) ?? 'adquirente';
+
+        return back()->with('success', 'Defesa enviada à '.$acquirer.'.');
+    }
+
+    public function downloadAttachment(MedDispute $dispute, int $index): BinaryFileResponse|RedirectResponse
+    {
+        $path = $this->sellerDefense->absolutePath($dispute, $index);
+        if ($path === null) {
+            return back()->with('error', 'Anexo indisponível.');
+        }
+
+        return response()->download($path, $this->sellerDefense->downloadName($dispute, $index));
     }
 
     public function resolve(Request $request, MedDispute $dispute): RedirectResponse
@@ -224,6 +265,7 @@ class MedDisputesController extends Controller
             'reason' => $dispute->reason,
             'reason_code' => $dispute->reason_code,
             'defense_text' => $dispute->defense_text,
+            'seller_defense' => $this->sellerDefense->publicPayload($dispute),
             'defended_at' => $dispute->defended_at?->toIso8601String(),
             'opened_at' => $dispute->opened_at?->toIso8601String(),
             'resolved_at' => $dispute->resolved_at?->toIso8601String(),
@@ -233,6 +275,7 @@ class MedDisputesController extends Controller
             'defense_panel' => $this->defensePanel($dispute),
             'defense_via_acquirer_panel' => $this->defensePanel($dispute) !== null,
             'order_origin' => $order ? $this->policy->orderOriginLabel($order) : null,
+            'acquirer_name' => $this->acquirerLabel($order),
             'tenant' => $owner ? [
                 'id' => $owner->id,
                 'name' => $owner->name,
@@ -262,6 +305,26 @@ class MedDisputesController extends Controller
         return $data;
     }
 
+    private function acquirerLabel(?Order $order): ?string
+    {
+        if ($order === null) {
+            return null;
+        }
+
+        $slug = strtolower(trim((string) $order->gateway));
+        if ($slug === '') {
+            return null;
+        }
+
+        $def = GatewayRegistry::get($slug);
+        $name = is_array($def) ? trim((string) ($def['name'] ?? '')) : '';
+        if ($name !== '') {
+            return $name;
+        }
+
+        return Str::headline(str_replace(['_', '-'], ' ', $slug));
+    }
+
     private function defensePanel(MedDispute $dispute): ?string
     {
         if (WooviMedService::isWooviDispute($dispute)) {
@@ -269,6 +332,9 @@ class MedDisputesController extends Controller
         }
         if (XflowMedService::isXflowDispute($dispute)) {
             return 'xflow';
+        }
+        if (PushinPayMedService::isPushinPayDispute($dispute)) {
+            return 'pushinpay';
         }
 
         return null;

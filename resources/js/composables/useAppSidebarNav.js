@@ -37,6 +37,8 @@ import {
     Repeat,
     Send,
     FlaskConical,
+    ShieldAlert,
+    HeartPulse,
 } from 'lucide-vue-next';
 import { useI18n } from '@/composables/useI18n';
 
@@ -133,6 +135,8 @@ export function useAppSidebarNav() {
                 canView('vendas.view') && item(t('sidebar.crm', 'Clientes'), '/crm', Contact),
                 canView('integracoes.view') && item(t('sidebar.recovery', 'Recuperação de vendas'), '/recuperacao', MailCheck),
                 canView('relatorios.view') && item(t('sidebar.reports', 'Relatórios'), '/relatorios', BarChart3),
+                canView('relatorios.view') && item(t('reports.infractions', 'Infrações'), '/relatorios/infracoes', ShieldAlert),
+                canView('relatorios.view') && item(t('reports.account_health', 'Saúde da conta'), '/relatorios/saude', HeartPulse),
             ]),
             canView('vendas.view') && item(t('sales.tab_subscriptions', 'Assinaturas'), '/vendas/assinaturas', Repeat),
             parent('afiliados', t('sidebar.affiliates_menu', 'Afiliados'), canView('produtos.view') ? '/afiliados' : null, UserPlus, [
@@ -227,6 +231,9 @@ export function useAppSidebarNav() {
                 return false;
             }
             return url === '/produtos' || url.startsWith('/produtos/');
+        }
+        if (href === '/relatorios') {
+            return url === '/relatorios';
         }
         if (href === '/aplicacoes-api') {
             return url === '/aplicacoes-api' || url.startsWith('/aplicacoes-api/');

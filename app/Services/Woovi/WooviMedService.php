@@ -85,10 +85,7 @@ class WooviMedService
         }
 
         $responsibleParty = $this->policy->responsiblePartyForOrder($order);
-        $status = MedDispute::STATUS_OPEN;
-        if ($existing !== null && $existing->status === MedDispute::STATUS_DEFENSE_SUBMITTED) {
-            $status = MedDispute::STATUS_DEFENSE_SUBMITTED;
-        }
+        $status = $existing?->keepDefenseStatus(MedDispute::STATUS_OPEN) ?? MedDispute::STATUS_OPEN;
 
         $created = $existing === null;
         $reason = trim((string) ($dispute['disputeReason'] ?? $dispute['reason'] ?? ''));
@@ -108,12 +105,12 @@ class WooviMedService
                 'reason' => $reason !== '' ? $reason : null,
                 'reason_code' => 'MED',
                 'opened_at' => $existing?->opened_at ?? now(),
-                'metadata' => [
+                'metadata' => MedDispute::withSellerDefense($existing, [
                     'provider' => 'woovi',
                     'woovi_end_to_end_id' => $endToEndId,
                     'woovi_status' => (string) ($dispute['status'] ?? 'OPEN'),
                     'webhook' => $raw !== [] ? $raw : $dispute,
-                ],
+                ]),
             ]
         );
 

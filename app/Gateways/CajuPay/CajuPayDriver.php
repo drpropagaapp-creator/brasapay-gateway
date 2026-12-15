@@ -602,7 +602,7 @@ class CajuPayDriver implements GatewayDriver
             if (! is_array($obj)) {
                 continue;
             }
-            foreach (['status', 'state', 'payment_status'] as $key) {
+            foreach (['payment_status', 'status', 'state'] as $key) {
                 if (! array_key_exists($key, $obj)) {
                     continue;
                 }
@@ -802,11 +802,14 @@ class CajuPayDriver implements GatewayDriver
             return null;
         }
         $s = strtolower(trim($status));
-        if (in_array($s, ['paid', 'completed', 'settled', 'approved', 'confirmed', 'succeeded', 'success'], true)) {
+        if (in_array($s, ['paid', 'succeeded'], true)) {
             return 'paid';
         }
-        // status de sessão aberta — não confundir com liquidação do pagamento
-        if (in_array($s, ['pending', 'processing', 'waiting', 'active', 'open', 'requires_action', 'awaiting_payment'], true)) {
+        // Sessão aberta ou aceite da carteira ainda não é cobrança liquidada.
+        if (in_array($s, [
+            'pending', 'processing', 'waiting', 'active', 'open', 'requires_action', 'awaiting_payment',
+            'created', 'authorized', 'confirmed', 'approved', 'success', 'completed', 'settled',
+        ], true)) {
             return 'pending';
         }
         if (in_array($s, ['cancelled', 'canceled', 'expired', 'failed', 'refunded', 'rejected', 'declined'], true)) {

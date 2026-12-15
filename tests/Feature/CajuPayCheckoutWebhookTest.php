@@ -211,6 +211,133 @@ class CajuPayCheckoutWebhookTest extends TestCase
         Event::assertDispatched(OrderCompleted::class);
     }
 
+    public function test_order_status_poll_does_not_complete_when_session_is_only_confirmed(): void
+    {
+        Event::fake([OrderCompleted::class]);
+
+        config(['services.cajupay.base_url' => 'https://api.cajupay.com.br']);
+        Http::fake([
+            'https://api.cajupay.com.br/api/sdk/public/checkout/sessions/*' => Http::response([
+                'status' => 'active',
+                'payment_status' => 'confirmed',
+            ], 200),
+            'https://api.cajupay.com.br/*' => Http::response(['status' => 'confirmed'], 200),
+        ]);
+
+        $cred = new GatewayCredential([
+            'tenant_id' => null,
+            'gateway_slug' => 'cajupay',
+            'is_connected' => true,
+        ]);
+        $cred->setEncryptedCredentials(['public_key' => 'pk', 'secret_key' => 'sk']);
+        $cred->save();
+
+        $user = User::factory()->create(['tenant_id' => 1]);
+        $product = $this->createTestProduct();
+        $order = Order::create([
+            'tenant_id' => 1,
+            'user_id' => $user->id,
+            'product_id' => $product->id,
+            'status' => 'pending',
+            'amount' => 50,
+            'email' => 'wallet@example.com',
+            'payment_method' => 'google_pay',
+            'gateway' => 'cajupay',
+            'gateway_id' => null,
+            'metadata' => [
+                'cajupay_checkout_session_id' => 'sess-wallet-1',
+                'cajupay_session_token' => 'tok-wallet-public',
+            ],
+        ]);
+
+        $token = 'poll-token-'.str_repeat('b', 24);
+        session()->put('cajupay_display.'.$token, [
+            'order_id' => $order->id,
+            'session_token' => 'tok-wallet-public',
+            'checkout_session_id' => 'sess-wallet-1',
+            'payment_method' => 'google_pay',
+            'amount' => 50,
+            'product_name' => $product->name,
+            'created_at' => time(),
+        ]);
+
+        $this->getJson('/checkout/order-status?token='.$token)
+            ->assertOk()
+            ->assertJsonPath('status', 'pending');
+
+        $this->assertSame('pending', $order->fresh()->status);
+        Event::assertNotDispatched(OrderCompleted::class);
+    }
+
+    public function test_signed_paid_webhook_completes_even_if_session_read_is_not_paid_yet(): void
+    {
+        Event::fake([OrderCompleted::class]);
+
+        config(['services.cajupay.base_url' => 'https://api.cajupay.com.br']);
+        Http::fake([
+            'https://api.cajupay.com.br/api/sdk/public/checkout/sessions/*' => Http::response([
+                'status' => 'active',
+                'payment_status' => 'confirmed',
+            ], 200),
+            'https://api.cajupay.com.br/*' => Http::response(['status' => 'confirmed'], 200),
+        ]);
+
+        $signingSecret = 'cwhsec_test_secret_value_32chars_x';
+        $cred = new GatewayCredential([
+            'tenant_id' => null,
+            'gateway_slug' => 'cajupay',
+            'is_connected' => true,
+        ]);
+        $cred->setEncryptedCredentials([
+            'public_key' => 'pk_test',
+            'secret_key' => 'sk_test',
+            'checkout_webhook_signing_secret' => $signingSecret,
+        ]);
+        $cred->save();
+
+        $user = User::factory()->create(['tenant_id' => 1]);
+        $product = $this->createTestProduct(['name' => 'Caju wallet']);
+        $sessionId = '550e8400-e29b-41d4-a716-446655440010';
+        $order = Order::create([
+            'tenant_id' => 1,
+            'user_id' => $user->id,
+            'product_id' => $product->id,
+            'status' => 'pending',
+            'amount' => 25.90,
+            'email' => 'buyer@example.com',
+            'payment_method' => 'google_pay',
+            'gateway' => 'cajupay',
+            'gateway_id' => $sessionId,
+            'metadata' => [
+                'cajupay_checkout_session_id' => $sessionId,
+                'cajupay_session_token' => 'public-token-wallet',
+                'cajupay_sdk_token' => 'public-token-wallet',
+            ],
+        ]);
+
+        $raw = json_encode([
+            'id' => 'evt-paid-lag-1',
+            'type' => 'checkout.payment.paid',
+            'data' => [
+                'object' => [
+                    'cajupay_charge_id' => 'charge-lag',
+                    'checkout_session_id' => $sessionId,
+                ],
+            ],
+        ]);
+        $this->assertIsString($raw);
+        $ts = time();
+        $sig = hash_hmac('sha256', $ts.'.'.$raw, $signingSecret);
+
+        $this->call('POST', route('webhooks.cajupay.checkout'), [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_CAJUPAY_SIGNATURE' => 't='.$ts.',v1='.$sig,
+        ], $raw)->assertOk();
+
+        $this->assertSame('completed', $order->fresh()->status);
+        Event::assertDispatched(OrderCompleted::class);
+    }
+
     public function test_apple_pay_domain_association_file_is_public(): void
     {
         $path = public_path('.well-known/apple-developer-merchantid-domain-association');

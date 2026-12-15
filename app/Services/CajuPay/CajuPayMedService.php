@@ -39,6 +39,7 @@ class CajuPayMedService
         $responsibleParty = $this->policy->responsiblePartyForOrder($order);
         $reason = trim((string) ($object['reason'] ?? $object['reason_description'] ?? $object['description'] ?? ''));
         $reasonCode = trim((string) ($object['reason_code'] ?? ''));
+        $existing = MedDispute::query()->where('cajupay_dispute_id', $disputeId)->first();
 
         $dispute = MedDispute::query()->updateOrCreate(
             ['cajupay_dispute_id' => $disputeId],
@@ -47,7 +48,7 @@ class CajuPayMedService
                 'tenant_id' => (int) $order->tenant_id,
                 'responsible_party' => $responsibleParty,
                 'cajupay_payment_id' => $paymentId !== '' ? $paymentId : CajuPayPaymentId::fromOrder($order),
-                'status' => MedDispute::STATUS_OPEN,
+                'status' => $existing?->keepDefenseStatus(MedDispute::STATUS_OPEN) ?? MedDispute::STATUS_OPEN,
                 'outcome' => null,
                 'amount_cents' => (int) ($object['amount_cents'] ?? 0),
                 'currency' => (string) ($object['currency'] ?? 'BRL'),
@@ -55,7 +56,7 @@ class CajuPayMedService
                 'reason' => $reason !== '' ? $reason : null,
                 'reason_code' => $reasonCode !== '' ? $reasonCode : null,
                 'opened_at' => now(),
-                'metadata' => ['webhook' => $object],
+                'metadata' => MedDispute::withSellerDefense($existing, ['webhook' => $object]),
             ]
         );
 
@@ -83,6 +84,7 @@ class CajuPayMedService
     {
         $disputeId = 'checkout-order-'.$order->id;
         $reason = trim((string) ($context['reason'] ?? $context['gateway_event'] ?? 'checkout.payment.disputed'));
+        $existing = MedDispute::query()->where('cajupay_dispute_id', $disputeId)->first();
 
         $dispute = MedDispute::query()->updateOrCreate(
             ['cajupay_dispute_id' => $disputeId],
@@ -91,13 +93,13 @@ class CajuPayMedService
                 'tenant_id' => (int) $order->tenant_id,
                 'responsible_party' => MedDispute::PARTY_PLATFORM,
                 'cajupay_payment_id' => CajuPayPaymentId::fromOrder($order),
-                'status' => MedDispute::STATUS_OPEN,
+                'status' => $existing?->keepDefenseStatus(MedDispute::STATUS_OPEN) ?? MedDispute::STATUS_OPEN,
                 'outcome' => null,
                 'amount_cents' => (int) round(((float) $order->amount) * 100),
                 'currency' => 'BRL',
                 'reason' => $reason !== '' ? $reason : null,
                 'opened_at' => now(),
-                'metadata' => ['checkout_dispute' => $context],
+                'metadata' => MedDispute::withSellerDefense($existing, ['checkout_dispute' => $context]),
             ]
         );
 
@@ -252,7 +254,7 @@ class CajuPayMedService
         if ($statusFilter === 'open') {
             $q->open();
         } elseif ($statusFilter === 'resolved') {
-            $q->whereNotIn('status', [MedDispute::STATUS_OPEN, MedDispute::STATUS_DEFENSE_SUBMITTED]);
+            $q->whereNotIn('status', MedDispute::openStatuses());
         }
 
         $items = $q->limit(100)->get();

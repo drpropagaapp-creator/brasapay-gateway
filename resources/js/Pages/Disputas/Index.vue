@@ -25,6 +25,7 @@ function formatBRL(cents) {
 function statusLabel(s) {
     const map = {
         open: 'Aberta',
+        defense_received: 'Defesa recebida',
         defense_submitted: 'Defesa enviada',
         resolved_won: 'Ganha',
         resolved_lost: 'Perdida',
@@ -43,7 +44,7 @@ function setFilter(status) {
         <div>
             <h1 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Vendas</h1>
             <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                Contestações PIX (MED) e defesas junto ao banco.
+                Contestações PIX (MED). A defesa é enviada para a plataforma.
             </p>
         </div>
 

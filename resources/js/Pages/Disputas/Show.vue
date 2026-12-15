@@ -39,6 +39,7 @@ function generateDossier() {
 function statusLabel(status) {
     const map = {
         open: 'Aberta',
+        defense_received: 'Defesa recebida',
         defense_submitted: 'Defesa enviada',
         resolved_won: 'Ganha',
         resolved_lost: 'Perdida',
@@ -100,12 +101,22 @@ function statusLabel(status) {
             >
                 O saldo desta venda está retido até a solução. Se a disputa for ganha, o valor volta para a carteira. Se for perdida, o valor sai da carteira.
             </p>
-            <p v-if="dispute.managed_by_platform" class="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
-                A plataforma conduz a defesa. Você acompanha o resultado nesta tela.
+            <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+                A defesa vai para a {{ dispute.platform_name || 'plataforma' }}. Ela protocola na adquirente e você acompanha o resultado nesta tela.
             </p>
-            <p v-if="dispute.defense_text" class="mt-4 rounded-lg bg-zinc-50 p-3 text-sm dark:bg-zinc-800">
-                {{ dispute.defense_text }}
+            <p v-if="dispute.seller_defense?.text" class="mt-4 rounded-lg bg-zinc-50 p-3 text-sm dark:bg-zinc-800">
+                {{ dispute.seller_defense.text }}
             </p>
+            <ul v-if="dispute.seller_defense?.attachments?.length" class="mt-3 space-y-1 text-sm">
+                <li v-for="file in dispute.seller_defense.attachments" :key="file.index">
+                    <a
+                        :href="`/vendas/disputas/${dispute.id}/anexos/${file.index}`"
+                        class="text-[var(--color-primary)] hover:underline"
+                    >
+                        {{ file.name }}
+                    </a>
+                </li>
+            </ul>
             <div class="mt-4 flex flex-wrap gap-2">
                 <Button type="button" variant="outline" @click="generateDossier">
                     Gerar prova de entrega (PDF)
@@ -121,24 +132,26 @@ function statusLabel(status) {
         </div>
 
         <form
-            v-if="dispute.is_open && !dispute.managed_by_platform"
+            v-if="dispute.can_submit_defense"
             class="space-y-4 rounded-2xl border border-orange-200 bg-orange-50/50 p-6 dark:border-orange-900/50 dark:bg-orange-950/20"
             @submit.prevent="submitDefense"
         >
-            <h2 class="font-medium text-zinc-900 dark:text-white">
-                {{ dispute.defense_panel === 'woovi' ? 'Registrar defesa (Woovi)' : dispute.defense_panel === 'xflow' ? 'Registrar defesa (Xflow)' : 'Enviar defesa à CajuPay' }}
-            </h2>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <h2 class="font-medium text-zinc-900 dark:text-white">
+                    Enviar defesa para a {{ dispute.platform_name || 'plataforma' }}
+                </h2>
+                <a
+                    href="/vendas/disputas/como-defender"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                >
+                    Como montar uma boa defesa
+                </a>
+            </div>
             <p class="text-xs text-zinc-600 dark:text-zinc-400">
-                <template v-if="dispute.defense_panel === 'woovi'">
-                    Registre o texto aqui e envie as evidências no painel da Woovi, dentro do prazo. Use o dossiê PDF como anexo.
-                </template>
-                <template v-else-if="dispute.defense_panel === 'xflow'">
-                    A Xflow não recebe defesa por API. Registre o texto aqui e envie a contestação no painel da Xflow
-                    (Disputas), dentro do prazo. Use o dossiê PDF como anexo.
-                </template>
-                <template v-else>
-                    Descreva a entrega do produto/serviço. Até 10 anexos (PDF, JPG, PNG), 8 MiB cada.
-                </template>
+                Descreva a entrega do produto ou serviço. Até 10 anexos (PDF, JPG, PNG), 8 MiB cada.
+                A {{ dispute.platform_name || 'plataforma' }} junta este material ao dossiê e envia à adquirente.
             </p>
             <textarea
                 v-model="form.text"
@@ -150,9 +163,14 @@ function statusLabel(status) {
             <p v-if="form.errors.text" class="text-xs text-red-600">{{ form.errors.text }}</p>
             <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" class="text-sm" @change="onFiles" />
             <p v-if="form.errors.attachments" class="text-xs text-red-600">{{ form.errors.attachments }}</p>
-            <Button type="submit" :disabled="form.processing">Enviar defesa</Button>
+            <Button type="submit" :disabled="form.processing">
+                {{ dispute.status === 'defense_received' ? 'Atualizar defesa' : 'Enviar defesa' }}
+            </Button>
         </form>
 
+        <p v-else-if="dispute.status === 'defense_submitted'" class="text-sm text-zinc-600 dark:text-zinc-400">
+            A {{ dispute.platform_name || 'plataforma' }} já enviou a defesa à adquirente.
+        </p>
         <p v-else-if="!dispute.is_open" class="text-sm text-zinc-500">Esta disputa não aceita mais defesa.</p>
     </div>
 </template>
