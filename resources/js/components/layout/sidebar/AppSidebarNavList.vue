@@ -1,5 +1,7 @@
 <script setup>
+import { ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import { ChevronDown } from 'lucide-vue-next';
 import { navPrefetch } from '@/composables/useAppSidebarNav';
 import { useSidebar } from '@/composables/useSidebar';
 import PwaInstallButton from '@/components/layout/PwaInstallButton.vue';
@@ -36,8 +38,33 @@ function linkPrefetch() {
     return navPrefetch(props.isMobile);
 }
 
-function linkClasses(href, isChild = false) {
-    const active = props.isActive(href);
+const openGroups = ref({});
+
+function hasChildren(item) {
+    return Array.isArray(item.children) && item.children.length > 0;
+}
+
+function childIsActive(item) {
+    return hasChildren(item) && item.children.some((child) => props.isActive(child.href));
+}
+
+function isGroupOpen(item) {
+    if (Object.prototype.hasOwnProperty.call(openGroups.value, item.href)) {
+        return openGroups.value[item.href];
+    }
+
+    return childIsActive(item);
+}
+
+function toggleGroup(item) {
+    openGroups.value = {
+        ...openGroups.value,
+        [item.href]: !isGroupOpen(item),
+    };
+}
+
+function linkClasses(href, isChild = false, activeOverride = null) {
+    const active = activeOverride === null ? props.isActive(href) : activeOverride;
     if (props.variant === 'aurora') {
         return [
             'aurora-nav-link flex cursor-pointer touch-manipulation items-center gap-3 rounded-lg text-[13px] font-medium transition-colors',
@@ -67,8 +94,8 @@ function linkClasses(href, isChild = false) {
     ];
 }
 
-function iconClasses(href) {
-    const active = props.isActive(href);
+function iconClasses(href, activeOverride = null) {
+    const active = activeOverride === null ? props.isActive(href) : activeOverride;
     if (props.variant === 'aurora') {
         return ['aurora-nav-icon h-[17px] w-[17px] shrink-0'];
     }
@@ -108,17 +135,41 @@ function iconClasses(href) {
                 <PwaInstallButton variant="banner" :theme="variant" />
             </li>
             <li v-else-if="!item.pwaInstall" class="overflow-visible">
+                <button
+                    v-if="showText && hasChildren(item)"
+                    type="button"
+                    :aria-expanded="isGroupOpen(item)"
+                    :title="item.name"
+                    :class="[linkClasses(item.href, false, childIsActive(item)), 'w-full text-left']"
+                    @mouseenter="(e) => onMouseEnter(e, item.name)"
+                    @mousemove="onMouseMove"
+                    @mouseleave="onMouseLeave"
+                    @click="toggleGroup(item)"
+                >
+                    <span :class="iconClasses(item.href, childIsActive(item))">
+                        <component :is="item.icon" class="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span class="flex min-w-0 flex-1 items-center gap-2 truncate">
+                        <span class="truncate">{{ item.name }}</span>
+                    </span>
+                    <ChevronDown
+                        class="h-4 w-4 shrink-0 opacity-70 transition-transform"
+                        :class="isGroupOpen(item) ? 'rotate-180' : ''"
+                        aria-hidden="true"
+                    />
+                </button>
                 <Link
+                    v-else
                     :href="item.href"
                     :prefetch="linkPrefetch()"
                     :title="showText ? '' : item.name"
-                    :class="linkClasses(item.href)"
+                    :class="linkClasses(item.href, false, hasChildren(item) ? childIsActive(item) : null)"
                     @click="onNavClick"
                     @mouseenter="(e) => onMouseEnter(e, item.name)"
                     @mousemove="onMouseMove"
                     @mouseleave="onMouseLeave"
                 >
-                    <span :class="iconClasses(item.href)">
+                    <span :class="iconClasses(item.href, hasChildren(item) ? childIsActive(item) : null)">
                         <component :is="item.icon" class="h-5 w-5" aria-hidden="true" />
                     </span>
                     <span v-if="showText" class="flex min-w-0 flex-1 items-center gap-2 truncate">
@@ -142,7 +193,7 @@ function iconClasses(href) {
                     <span v-else class="hidden">{{ item.name }}</span>
                 </Link>
                 <ul
-                    v-if="showText && item.children?.length"
+                    v-if="showText && hasChildren(item) && isGroupOpen(item)"
                     class="mt-0.5 flex flex-col gap-0.5"
                 >
                     <li v-for="child in item.children" :key="child.href">

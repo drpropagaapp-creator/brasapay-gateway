@@ -28,6 +28,7 @@ import {
     Code2,
     Send,
     Repeat,
+    ShieldAlert,
 } from 'lucide-vue-next';
 import { useI18n } from '@/composables/useI18n';
 
@@ -116,7 +117,23 @@ export function useAppSidebarNav() {
         }
 
         if (canView('relatorios.view')) {
-            items.push({ name: t('sidebar.reports', 'Relatórios'), href: '/relatorios', icon: BarChart3 });
+            items.push({
+                name: t('sidebar.reports', 'Relatórios'),
+                href: '/relatorios',
+                icon: BarChart3,
+                children: [
+                    {
+                        name: t('reports.general', 'Relatório geral'),
+                        href: '/relatorios',
+                        icon: BarChart3,
+                    },
+                    {
+                        name: t('reports.infractions', 'Infrações'),
+                        href: '/relatorios/infracoes',
+                        icon: ShieldAlert,
+                    },
+                ],
+            });
         }
 
         if (canView('metrics.view')) {
@@ -250,6 +267,9 @@ export function useAppSidebarNav() {
                 return false;
             }
             return url === '/produtos' || url.startsWith('/produtos/');
+        }
+        if (href === '/relatorios') {
+            return url === '/relatorios';
         }
         if (href === '/aplicacoes-api') {
             return url === '/aplicacoes-api' || url.startsWith('/aplicacoes-api/');
