@@ -491,7 +491,7 @@ class VendasController extends Controller
     }
 
     /**
-     * @return array{vendas_encontradas: int, valor_liquido: float, vendas_pix: int, vendas_cartao: int, vendas_boleto: int}
+     * @return array{vendas_encontradas: int, valor_liquido: float, vendas_pix: int, vendas_cartao: int, vendas_boleto: int, by_status: array<string, array{count: int, total: float}>}
      */
     private function computeVendasStats(Request $request, int $tenantId): array
     {
@@ -561,12 +561,34 @@ class VendasController extends Controller
             })
             ->count();
 
+        // Resumo por status (cartões no topo da tela de Vendas): quantidade e valor bruto dos pedidos.
+        // Se der qualquer erro aqui, a tela abre normal (só sem esses números).
+        $byStatus = [];
+        try {
+            $statusRows = (clone $statsQuery)->toBase()
+                ->cloneWithout(['columns', 'orders'])
+                ->cloneWithoutBindings(['select', 'order'])
+                ->selectRaw('status, COUNT(*) as qty, COALESCE(SUM(amount), 0) as total')
+                ->groupBy('status')
+                ->get();
+            foreach ($statusRows as $row) {
+                $byStatus[(string) $row->status] = [
+                    'count' => (int) $row->qty,
+                    'total' => round((float) $row->total, 2),
+                ];
+            }
+        } catch (\Throwable $e) {
+            report($e);
+            $byStatus = [];
+        }
+
         return [
             'vendas_encontradas' => $vendasEncontradas,
             'valor_liquido' => round($valorLiquido, 2),
             'vendas_pix' => $vendasPix,
             'vendas_cartao' => $vendasCartao,
             'vendas_boleto' => $vendasBoleto,
+            'by_status' => $byStatus,
         ];
     }
 
