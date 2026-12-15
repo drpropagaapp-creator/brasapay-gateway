@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\LogsSellerActivity;
 use App\Models\MedDispute;
 use App\Services\Bspay\BspayMedService;
 use App\Services\CajuPay\CajuPayMedService;
+use App\Services\PushinPay\PushinPayMedService;
 use App\Services\Med\MedDefenseDossierService;
 use App\Services\Med\MedPolicyService;
 use App\Services\SellerActivityLogService;
@@ -26,6 +27,7 @@ class SellerMedDisputesController extends Controller
         protected CajuPayMedService $medService,
         protected VersellMedService $versellMedService,
         protected BspayMedService $bspayMedService,
+        protected PushinPayMedService $pushinPayMedService,
         protected XflowMedService $xflowMedService,
         protected WooviMedService $wooviMedService,
         protected MedDefenseDossierService $dossierService,
@@ -90,6 +92,11 @@ class SellerMedDisputesController extends Controller
                     $validated['text'],
                     $request->file('attachments', []) ?? []
                 );
+            } elseif (PushinPayMedService::isPushinPayDispute($dispute)) {
+                if (($request->file('attachments', []) ?? []) !== []) {
+                    return back()->with('error', 'A PushinPay recebe o texto da defesa por aqui. Envie os arquivos de prova no painel da PushinPay.');
+                }
+                $this->pushinPayMedService->submitDefense($dispute, $validated['text']);
             } elseif (XflowMedService::isXflowDispute($dispute)) {
                 $this->xflowMedService->submitDefense($dispute, $validated['text']);
                 $this->logSellerActivity(SellerActivityLogService::DISPUTE_DEFENSE_SUBMITTED, $dispute, [
