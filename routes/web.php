@@ -779,6 +779,7 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
             ->middleware('throttle:30,1');
 
         Route::get('/disputas', [\App\Http\Controllers\Platform\MedDisputesController::class, 'index'])->name('disputas.index');
+        Route::get('/disputas/infracoes', [\App\Http\Controllers\Platform\MedDisputesController::class, 'infracoes'])->name('disputas.infracoes');
         Route::get('/disputas/{dispute}', [\App\Http\Controllers\Platform\MedDisputesController::class, 'show'])->name('disputas.show');
         Route::post('/disputas/{dispute}/gerar-dossie', [\App\Http\Controllers\Platform\MedDisputesController::class, 'generateDossier'])
             ->name('disputas.generate-dossier')

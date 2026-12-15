@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import LayoutPlatform from '@/Layouts/LayoutPlatform.vue';
+import SectionTabs from './SectionTabs.vue';
 
 defineOptions({ layout: LayoutPlatform });
 
@@ -74,10 +75,6 @@ function setStatus(status) {
     applyFilters();
 }
 
-function setParty(party) {
-    filterParty.value = party;
-    applyFilters();
-}
 </script>
 
 <template>
@@ -86,21 +83,7 @@ function setParty(party) {
             Gestão de disputas MED: checkout e MED Zero (plataforma) vs API PIX REST (infoprodutor).
         </p>
 
-        <div class="flex flex-wrap gap-2">
-            <button
-                v-for="tab in [
-                    { value: 'platform', label: 'Plataforma' },
-                    { value: 'tenant', label: 'API PIX' },
-                ]"
-                :key="tab.value"
-                type="button"
-                class="rounded-full px-3 py-1.5 text-sm font-medium"
-                :class="filterParty === tab.value ? 'bg-[var(--color-primary)] text-white' : 'bg-zinc-100 dark:bg-zinc-800'"
-                @click="setParty(tab.value)"
-            >
-                {{ tab.label }}
-            </button>
-        </div>
+        <SectionTabs :active="filterParty" :status="filterStatus" />
 
         <div class="flex flex-wrap gap-2">
             <button
