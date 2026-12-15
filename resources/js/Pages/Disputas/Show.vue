@@ -136,9 +136,19 @@ function statusLabel(status) {
             class="space-y-4 rounded-2xl border border-orange-200 bg-orange-50/50 p-6 dark:border-orange-900/50 dark:bg-orange-950/20"
             @submit.prevent="submitDefense"
         >
-            <h2 class="font-medium text-zinc-900 dark:text-white">
-                Enviar defesa para a {{ dispute.platform_name || 'plataforma' }}
-            </h2>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <h2 class="font-medium text-zinc-900 dark:text-white">
+                    Enviar defesa para a {{ dispute.platform_name || 'plataforma' }}
+                </h2>
+                <a
+                    href="/vendas/disputas/como-defender"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                >
+                    Como montar uma boa defesa
+                </a>
+            </div>
             <p class="text-xs text-zinc-600 dark:text-zinc-400">
                 Descreva a entrega do produto ou serviço. Até 10 anexos (PDF, JPG, PNG), 8 MiB cada.
                 A {{ dispute.platform_name || 'plataforma' }} junta este material ao dossiê e envia à adquirente.
