@@ -1127,6 +1127,7 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
         Route::post('/vendas/{order}/reembolsar', [\App\Http\Controllers\VendasController::class, 'refundManually'])->name('vendas.refund-manually');
         Route::post('/vendas/{order}/approve-manually', [\App\Http\Controllers\VendasController::class, 'approveManually'])->name('vendas.approve-manually');
         Route::get('/vendas/disputas', [\App\Http\Controllers\SellerMedDisputesController::class, 'index'])->name('disputas.index');
+        Route::get('/vendas/disputas/como-defender', [\App\Http\Controllers\SellerMedDisputesController::class, 'defenseGuide'])->name('disputas.defense-guide');
         Route::get('/vendas/disputas/{dispute}', [\App\Http\Controllers\SellerMedDisputesController::class, 'show'])->name('disputas.show');
         Route::post('/vendas/disputas/{dispute}/defesa', [\App\Http\Controllers\SellerMedDisputesController::class, 'submitDefense'])
             ->middleware('throttle:15,1')
