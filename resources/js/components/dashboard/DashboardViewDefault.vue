@@ -97,10 +97,10 @@ function compactBRL(v) {
     return props.displayCurrency(n);
 }
 
-/* Gráfico de área no padrão do DS: linha lime, gradiente suave, sem rótulos em cada ponto */
+/* Gráfico de área: linha na cor BrasaPay (petróleo; tom claro no escuro), gradiente suave, sem rótulos */
 const areaOptions = computed(() => ({
     ...props.chartOptions,
-    colors: ['#E1FB4D'],
+    colors: [typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? '#5CC8C1' : '#0A7179'],
     dataLabels: { enabled: false },
     stroke: { curve: 'smooth', width: 3 },
     markers: { size: 0, strokeWidth: 0, hover: { size: 6 } },
@@ -302,7 +302,7 @@ const areaOptions = computed(() => ({
 .pn-method-tile--on {
     background: var(--lime-300);
     color: var(--ink-900);
-    box-shadow: 0 0 32px rgba(225, 251, 77, 0.35);
+    box-shadow: 0 0 32px rgba(140, 212, 78, 0.35);
 }
 .pn-method-tile__hatch {
     position: absolute;

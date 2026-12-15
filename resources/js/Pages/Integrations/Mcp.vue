@@ -446,7 +446,7 @@ async function disconnectAll() {
     justify-content: center;
     border-radius: 9999px;
     background: var(--color-primary);
-    color: #18181b;
+    color: #fff;
     font-size: 0.875rem;
     font-weight: 700;
 }
