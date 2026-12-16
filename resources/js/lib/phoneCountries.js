@@ -97,17 +97,82 @@ export function splitInternationalDigits(digits) {
 }
 
 /**
+ * DDIs de países onde, dentro do país, se disca um "0" antes do número (Reino Unido 07…,
+ * Holanda 06…, Irlanda 08…). No formato internacional esse 0 não existe: "+44 07…" o WhatsApp
+ * recusa. Itália (39) fica de fora de propósito: lá o 0 faz parte do número fixo.
+ */
+const TRUNK_ZERO_CODES = new Set([
+    '20', '27', '31', '32', '33', '40', '41', '43', '44', '46', '49', '51', '54', '58', '61', '62',
+    '63', '64', '66', '81', '82', '84', '86', '90', '91', '92', '94', '212', '233', '234', '254',
+    '353', '358', '380', '591', '593', '595', '598', '880', '972',
+]);
+
+/**
+ * Quantos dígitos o número tem depois do DDI, nos países que mais compram no checkout.
+ * Fora desta lista vale só o limite geral do E.164.
+ */
+const NATIONAL_LENGTHS = {
+    '1': [10, 10], // EUA, Canadá e Caribe
+    '351': [9, 9], // Portugal
+    '44': [9, 10], // Reino Unido
+    '353': [7, 9], // Irlanda
+    '31': [9, 9], // Holanda
+    '32': [8, 9], // Bélgica
+    '33': [9, 9], // França
+    '34': [9, 9], // Espanha
+    '39': [6, 11], // Itália
+    '49': [6, 13], // Alemanha
+    '41': [9, 9], // Suíça
+    '595': [7, 9], // Paraguai
+    '598': [8, 8], // Uruguai
+    '54': [10, 11], // Argentina
+    '56': [9, 9], // Chile
+    '57': [10, 10], // Colômbia
+    '52': [10, 10], // México
+    '91': [10, 10], // Índia
+    '61': [9, 9], // Austrália
+    '81': [9, 10], // Japão
+    '244': [9, 9], // Angola
+    '258': [9, 9], // Moçambique
+};
+
+/** Tira o "0" de discagem nacional da frente do número, nos países que usam esse 0. */
+export function stripTrunkZero(code, national) {
+    const cc = String(code || '').replace(/\D/g, '');
+    const n = String(national || '').replace(/\D/g, '');
+    return TRUNK_ZERO_CODES.has(cc) && n.startsWith('0') ? n.slice(1) : n;
+}
+
+/**
+ * Telefone internacional em dígitos (DDI + número, sem "+") sem o 0 de discagem nacional:
+ * "4407911123456" → "447911123456". Brasil e números sem DDI reconhecido voltam iguais.
+ */
+export function stripTrunkZeroFromInternational(digits) {
+    const d = String(digits || '').replace(/\D/g, '');
+    const split = splitInternationalDigits(d);
+    if (!split || split.code === '55') return d;
+    return split.code + stripTrunkZero(split.code, split.national);
+}
+
+/**
  * Telefone completo para o DDI escolhido.
- * Brasil: DDD + 8 ou 9 dígitos. Outros países: limites do E.164 (até 15 dígitos com o DDI),
- * sem tentar adivinhar o plano de numeração de cada país.
+ * Brasil: DDD + 8 ou 9 dígitos. Países mais comuns: tamanho do número de cada um.
+ * Demais: limites do E.164 (até 15 dígitos com o DDI). O 0 de discagem nacional é ignorado.
  */
 export function isValidPhoneForCountry(code, national) {
     const cc = String(code || '').replace(/\D/g, '');
-    const n = String(national || '').replace(/\D/g, '');
-    if (!cc || !n) return false;
+    if (!cc || !String(national || '').replace(/\D/g, '')) return false;
     if (cc === '55') {
-        if (n.length === 11) return n[2] === '9';
-        return n.length === 10 && n[2] >= '2' && n[2] <= '8';
+        const br = String(national).replace(/\D/g, '');
+        if (br.length === 11) return br[2] === '9';
+        return br.length === 10 && br[2] >= '2' && br[2] <= '8';
+    }
+    const n = stripTrunkZero(cc, national);
+    if (TRUNK_ZERO_CODES.has(cc) && n.startsWith('0')) return false;
+    const limits = NATIONAL_LENGTHS[cc];
+    if (limits) {
+        if (n.length < limits[0] || n.length > limits[1]) return false;
+        return cc !== '1' || n[0] >= '2';
     }
     const total = cc.length + n.length;
     return n.length >= 4 && total >= 8 && total <= 15;

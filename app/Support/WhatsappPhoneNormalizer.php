@@ -40,9 +40,9 @@ final class WhatsappPhoneNormalizer
             return null;
         }
 
-        // +DDI / 00DDI: mantém o E.164 informado.
+        // +DDI / 00DDI: mantém o E.164 informado, sem o 0 de discagem nacional.
         if ($explicitIntl) {
-            return $digits;
+            return self::stripTrunkZero($digits);
         }
 
         // Brasil com DDI.
@@ -62,9 +62,36 @@ final class WhatsappPhoneNormalizer
 
         // Já veio com DDI internacional (12–15 dígitos, fora do padrão BR 55+12/13).
         if ($len >= 12 && $len <= 15) {
-            return $digits;
+            return self::stripTrunkZero($digits);
         }
 
         return null;
+    }
+
+    /**
+     * DDIs de países onde, dentro do país, se disca um "0" antes do número (Reino Unido 07…,
+     * Holanda 06…). Em formato internacional esse 0 não existe e o WhatsApp recusa o número.
+     * Itália (39) fica de fora: lá o 0 faz parte do número fixo. Mesma lista do checkout
+     * (resources/js/lib/phoneCountries.js).
+     */
+    private const TRUNK_ZERO_CODES = [
+        '20', '27', '31', '32', '33', '40', '41', '43', '44', '46', '49', '51', '54', '58', '61', '62',
+        '63', '64', '66', '81', '82', '84', '86', '90', '91', '92', '94', '212', '233', '234', '254',
+        '353', '358', '380', '591', '593', '595', '598', '880', '972',
+    ];
+
+    /**
+     * "4407911123456" → "447911123456". DDIs não se sobrepõem (nenhum é começo de outro),
+     * então começar com DDI + "0" identifica o país sem ambiguidade.
+     */
+    private static function stripTrunkZero(string $digits): string
+    {
+        foreach (self::TRUNK_ZERO_CODES as $code) {
+            if (str_starts_with($digits, $code.'0') && strlen($digits) - 1 >= 8) {
+                return $code.substr($digits, strlen($code) + 1);
+            }
+        }
+
+        return $digits;
     }
 }

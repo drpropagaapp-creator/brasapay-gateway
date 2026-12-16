@@ -32,6 +32,20 @@ class WhatsappPhoneNormalizerTest extends TestCase
         $this->assertSame('551832345678', WhatsappPhoneNormalizer::normalize('1832345678'));
     }
 
+    public function test_strips_national_trunk_zero_typed_after_country_code(): void
+    {
+        // Cliente de fora digita o número como liga dentro do país (07…, 06…): o WhatsApp recusa com o 0.
+        $this->assertSame('447911123456', WhatsappPhoneNormalizer::normalize('+44 07911 123456'));
+        $this->assertSame('31612345678', WhatsappPhoneNormalizer::normalize('+31 06 12345678'));
+        $this->assertSame('353851234567', WhatsappPhoneNormalizer::normalize('+353 085 123 4567'));
+        $this->assertSame('595981123456', WhatsappPhoneNormalizer::normalize('595 0981 123456'));
+        // Itália: o 0 é parte do número fixo e fica.
+        $this->assertSame('390612345678', WhatsappPhoneNormalizer::normalize('+39 06 1234 5678'));
+        // Números já certos não mudam.
+        $this->assertSame('447911123456', WhatsappPhoneNormalizer::normalize('+44 7911 123456'));
+        $this->assertSame('5511999887766', WhatsappPhoneNormalizer::normalize('+55 11 99988-7766'));
+    }
+
     public function test_rejects_invalid_phones(): void
     {
         $this->assertNull(WhatsappPhoneNormalizer::normalize(''));

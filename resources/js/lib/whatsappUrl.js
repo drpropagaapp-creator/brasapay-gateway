@@ -1,4 +1,4 @@
-import { splitInternationalDigits } from '@/lib/phoneCountries.js';
+import { splitInternationalDigits, stripTrunkZeroFromInternational } from '@/lib/phoneCountries.js';
 
 /**
  * Telefone em dígitos E.164 (sem "+"), ou null.
@@ -10,6 +10,7 @@ import { splitInternationalDigits } from '@/lib/phoneCountries.js';
  *   (ex.: EUA "1 857 555 1233"; o checkout gravava DDI + número sem "+").
  * - 10 dígitos com 3º dígito 2–8: fixo brasileiro sem DDI → prefixa 55.
  * - 12 a 15 dígitos: internacional com DDI.
+ * - Internacional perde o 0 de discagem nacional digitado depois do DDI ("+44 07…" → "447…").
  *
  * @param {string|null|undefined} phone
  * @returns {string|null}
@@ -22,11 +23,12 @@ export function normalizeCustomerPhone(phone) {
     if (explicitIntl && digits.startsWith('00')) digits = digits.slice(2);
     const len = digits.length;
     if (len < 8 || len > 15) return null;
-    if (explicitIntl) return digits;
+    // Internacional: tira o 0 de discagem nacional que o cliente digitou ("+44 07…" → "447…").
+    if (explicitIntl) return stripTrunkZeroFromInternational(digits);
     if (digits.startsWith('55') && (len === 12 || len === 13)) return digits;
     if (len === 11) return digits[2] === '9' ? `55${digits}` : digits;
     if (len === 10) return digits[2] >= '2' && digits[2] <= '8' ? `55${digits}` : digits;
-    if (len >= 12) return digits;
+    if (len >= 12) return stripTrunkZeroFromInternational(digits);
     return null;
 }
 
