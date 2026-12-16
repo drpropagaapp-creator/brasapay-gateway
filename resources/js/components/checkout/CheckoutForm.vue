@@ -35,6 +35,7 @@ import {
     findPhoneCountryByCode,
     splitInternationalDigits,
     isValidPhoneForCountry,
+    stripTrunkZero,
 } from '@/lib/phoneCountries.js';
 import { getMetricsSessionKey } from '@/lib/metricsTracking.js';
 import CheckoutLegalFooter from './CheckoutLegalFooter.vue';
@@ -1034,9 +1035,14 @@ let trackTimeout = null;
 let contactSyncTimeout = null;
 const trackStepSent = ref({ form_started: false, form_filled: false });
 
-/** Com "+": sem ele o normalizador da Meta tenta adivinhar se o número é brasileiro. */
+/**
+ * Com "+": sem ele o normalizador da Meta tenta adivinhar se o número é brasileiro.
+ * Sem o 0 de discagem nacional ("+44 07…" vira "+44 7…"), senão o WhatsApp recusa o número.
+ */
 function currentCheckoutPhone() {
-    return showPhone.value && phoneDigits.value ? `+${form.country_code || ''}${phoneDigits.value}` : '';
+    if (!showPhone.value || !phoneDigits.value) return '';
+    const code = form.country_code || '';
+    return `+${code}${stripTrunkZero(code, phoneDigits.value)}`;
 }
 
 function isCheckoutPhoneComplete() {
