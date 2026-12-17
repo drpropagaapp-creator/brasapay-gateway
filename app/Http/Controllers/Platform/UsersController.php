@@ -21,6 +21,7 @@ use App\Services\AccountManagerAssignmentService;
 use App\Services\EffectiveMerchantFees;
 use App\Services\MinimumChargeService;
 use App\Services\ApiPixAccess;
+use App\Services\Payout\PlatformPayoutGateway;
 use App\Services\PixGoAccess;
 use App\Services\SellerIntegrationVisibility;
 use App\Services\Med\MedPolicyService;
@@ -425,6 +426,7 @@ class UsersController extends Controller
             'merchant_fees' => $user->merchant_fees ?? [],
             'merchant_settlement_overrides' => $user->merchant_settlement_overrides ?? [],
             'merchant_gateway_order' => $user->merchant_gateway_order ?? [],
+            'payout_gateway' => $tenantId > 0 ? PlatformPayoutGateway::tenantPreference($tenantId) : null,
             'is_infoprodutor' => $user->isInfoprodutor(),
             'cajupay_account_id' => $user->cajupay_account_id,
             'api_pix_mode' => $tenantId > 0 ? ApiPixAccess::tenantMode($tenantId) : ApiPixAccess::MODE_INHERIT,
@@ -460,6 +462,8 @@ class UsersController extends Controller
                 'platform_minimum_charge_brl' => $this->minimumChargeService->platformMinimumBrl(),
             ],
             'platform_api_pix_enabled' => ApiPixAccess::globalEnabled(),
+            'payout_gateway_options' => PlatformPayoutGateway::connectedOptions(),
+            'platform_payout_gateway_active' => PlatformPayoutGateway::activeSlug(),
             'platform_pixgo_enabled' => PixGoAccess::globalEnabled(),
             'platform_integrations_enabled' => SellerIntegrationVisibility::globalMap(),
             'platform_integrations' => SellerIntegrationVisibility::catalog(),
@@ -1017,6 +1021,7 @@ class UsersController extends Controller
             'admin_block_until' => ['nullable', 'date'],
             'admin_block_note' => ['nullable', 'string', 'max:500'],
             'api_pix_mode' => ['nullable', 'string', 'in:inherit,enabled,disabled'],
+            'payout_gateway' => ['nullable', 'string', 'in:inherit,'.implode(',', PlatformPayoutGateway::PAYOUT_ORDER)],
             'pixgo_mode' => ['nullable', 'string', 'in:inherit,enabled,disabled'],
             'integration_modes' => ['nullable', 'array'],
             'integration_modes.*' => ['nullable', 'string', 'in:inherit,enabled,disabled'],
@@ -1122,10 +1127,33 @@ class UsersController extends Controller
 
         $this->applyReferredByChange($request, $user);
 
+        $requestedPayout = (string) ($validated['payout_gateway'] ?? '');
+        if ($request->has('payout_gateway') && $requestedPayout !== '' && $requestedPayout !== 'inherit'
+            && ! PlatformPayoutGateway::isConnected($requestedPayout)) {
+            throw ValidationException::withMessages([
+                'payout_gateway' => 'Esta adquirente não está conectada para saque na plataforma.',
+            ]);
+        }
+
         $user->save();
 
         $tenantId = (int) ($user->tenant_id ?? $user->id);
         if ($tenantId > 0) {
+            if ($request->has('payout_gateway')) {
+                $newPayout = (string) ($validated['payout_gateway'] ?? '');
+                $newPayout = $newPayout === 'inherit' ? '' : $newPayout;
+                $prevPayout = PlatformPayoutGateway::tenantPreference($tenantId) ?? '';
+                if ($prevPayout !== $newPayout) {
+                    PlatformPayoutGateway::setTenantPreference($tenantId, $newPayout === '' ? null : $newPayout);
+                    PlatformAuditService::log('platform.merchant.payout_gateway', [
+                        'merchant_user_id' => $user->id,
+                        'tenant_id' => $tenantId,
+                        'from' => $prevPayout !== '' ? $prevPayout : 'inherit',
+                        'to' => $newPayout !== '' ? $newPayout : 'inherit',
+                    ], $request);
+                }
+            }
+
             if ($request->has('api_pix_mode') && isset($validated['api_pix_mode'])) {
                 $prevMode = ApiPixAccess::tenantMode($tenantId);
                 $newMode = $validated['api_pix_mode'];

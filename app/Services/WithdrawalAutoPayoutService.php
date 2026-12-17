@@ -52,7 +52,7 @@ class WithdrawalAutoPayoutService
 
         $withdrawal = $locked;
 
-        $slug = PlatformPayoutGateway::activeSlug();
+        $slug = PlatformPayoutGateway::activeSlugForTenant((int) $withdrawal->tenant_id);
         $result = match ($slug) {
             'cajupay' => $this->attemptCajuPay($withdrawal),
             'spacepag' => $this->attemptSpacepag($withdrawal),

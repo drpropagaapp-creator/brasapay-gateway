@@ -23,6 +23,8 @@ const props = defineProps({
     platform_referral_commission_percent: { type: Number, default: 20 },
     platform_charge_limits: { type: Object, default: () => ({ api_pix_minimum_charge_brl: 0.01, platform_minimum_charge_brl: 0 }) },
     platform_api_pix_enabled: { type: Boolean, default: true },
+    payout_gateway_options: { type: Array, default: () => [] },
+    platform_payout_gateway_active: { type: String, default: null },
     platform_pixgo_enabled: { type: Boolean, default: false },
     platform_integrations_enabled: { type: Object, default: () => ({}) },
     platform_integrations: { type: Array, default: () => [] },
@@ -161,6 +163,9 @@ function withApiPixExtras(fees) {
 }
 const settlementDirty = ref(false);
 const gatewayDirty = ref(false);
+const payoutGateway = ref(props.merchant.payout_gateway || '');
+const payoutGatewayDirty = ref(false);
+const platformPayoutName = computed(() => (props.payout_gateway_options.find((o) => o.slug === props.platform_payout_gateway_active)?.name) || props.platform_payout_gateway_active || 'nenhuma');
 const cajupayDirty = ref(false);
 const limitsDirty = ref(false);
 const apiPixDirty = ref(false);
@@ -576,6 +581,7 @@ function putMerchant() {
         } else delete payload.merchant_fees;
         if (settlementDirty.value) payload.merchant_settlement_overrides = normalizeMerchantSettlementOverridesForSubmit(data.merchant_settlement_overrides); else delete payload.merchant_settlement_overrides;
         if (gatewayDirty.value) payload.merchant_gateway_order = Object.keys(order).length ? order : null; else delete payload.merchant_gateway_order;
+        if (payoutGatewayDirty.value) payload.payout_gateway = payoutGateway.value || 'inherit'; else delete payload.payout_gateway;
         if (!apiPixDirty.value) { delete payload.api_pix_mode; delete payload.med_zero_enabled; }
         if (!pixgoDirty.value) delete payload.pixgo_mode;
         if (!integrationsDirty.value) { delete payload.integration_modes; }
@@ -884,6 +890,14 @@ function putMerchant() {
             <section class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
                 <h2 class="font-semibold">Ordem de adquirentes</h2><p class="mt-1 text-xs text-zinc-500">Selecione o principal ou herde a ordem da plataforma.</p>
                 <div class="mt-4 grid gap-3 sm:grid-cols-2"><template v-for="row in gatewayRows" :key="row.key"><label v-if="row.key !== 'pix_auto' || showPixAuto" class="text-sm"><span class="font-medium">{{ row.label }}</span><select v-model="gatewayPrimary[row.key]" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-800"><option value="">Padrão da plataforma</option><option v-for="gateway in gatewaysFor(row.key)" :key="gateway.slug" :value="gateway.slug">{{ gateway.name }}{{ gateway.is_connected ? '' : ' (não conectado)' }}</option></select></label></template></div>
+                <label class="mt-4 block text-sm"><span class="font-medium">Saque (quem paga os saques deste seller)</span>
+                    <select v-model="payoutGateway" class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-600 dark:bg-zinc-800 sm:w-1/2" @change="payoutGatewayDirty = true">
+                        <option value="">Padrão da plataforma ({{ platformPayoutName }})</option>
+                        <option v-for="option in payout_gateway_options" :key="option.slug" :value="option.slug">{{ option.name }}</option>
+                    </select>
+                </label>
+                <p class="mt-1 text-xs text-zinc-500">Só aparecem adquirentes com saque (cash-out) conectado. Se a escolhida for desconectada, volta para o padrão.</p>
+                <p v-if="form.errors.payout_gateway" class="mt-1 text-xs text-red-600">{{ form.errors.payout_gateway }}</p>
             </section>
 
             <SellerAcquirerPolicyPanel v-if="merchant.is_infoprodutor" :merchant-id="merchant.id" />

@@ -153,7 +153,7 @@ class SellerFinancialController extends Controller
                 ->sum(fn (WalletTransaction $t) => (float) $t->amount_net), 2);
         }
 
-        $payoutGateway = PlatformPayoutGateway::activeSlug();
+        $payoutGateway = PlatformPayoutGateway::activeSlugForTenant((int) ($user->tenant_id ?? $user->id));
         $subject = $user->kycSubjectUser();
         // Versell exige chave + tipo + CPF/CNPJ do titular (mesmo formulário da CajuPay).
         // BSPay/OnlyUp só precisam da chave (como Woovi).
@@ -274,7 +274,7 @@ class SellerFinancialController extends Controller
                 ->with('error', 'Conclua a verificação de identidade (KYC) para salvar dados de recebimento.');
         }
 
-        $slug = PlatformPayoutGateway::activeSlug();
+        $slug = PlatformPayoutGateway::activeSlugForTenant((int) ($user->tenant_id ?? $user->id));
         if ($slug === null) {
             return redirect()->route('financeiro.seller.index')
                 ->with('error', 'A plataforma ainda não configurou o recebimento automático de saques por PIX.');
@@ -435,7 +435,7 @@ class SellerFinancialController extends Controller
                 ->with('error', \App\Services\Withdrawal\WithdrawalPolicyService::requestBlockedMessage());
         }
 
-        $slug = PlatformPayoutGateway::activeSlug();
+        $slug = PlatformPayoutGateway::activeSlugForTenant((int) ($user->tenant_id ?? $user->id));
         if (in_array($slug, ['cajupay', 'versell'], true)) {
             $settings = is_array($user->payout_settings) ? $user->payout_settings : [];
             $pixKey = PayoutUserSettings::cajuPixKey($settings);
