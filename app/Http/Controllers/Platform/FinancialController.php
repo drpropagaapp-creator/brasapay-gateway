@@ -646,7 +646,7 @@ class FinancialController extends Controller
                     : 'Saque marcado como pago (aprovado manualmente, sem API).');
         }
 
-        $slug = $requestedPayoutSlug !== '' ? $requestedPayoutSlug : PlatformPayoutGateway::activeSlug();
+        $slug = $requestedPayoutSlug !== '' ? $requestedPayoutSlug : PlatformPayoutGateway::activeSlugForTenant((int) $withdrawal->tenant_id);
         if ($slug === null) {
             MerchantWithdrawalService::releasePayoutApproval($withdrawal);
 

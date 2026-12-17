@@ -101,7 +101,7 @@ class GatewayPayoutEconomics
     {
         $slug = trim((string) ($withdrawal->payout_provider ?? ''));
         if ($slug === '') {
-            $slug = (string) (PlatformPayoutGateway::activeSlug() ?? '');
+            $slug = (string) (PlatformPayoutGateway::activeSlugForTenant((int) $withdrawal->tenant_id) ?? '');
         }
         if ($slug === '') {
             return self::defaults();

@@ -31,7 +31,7 @@ class PayoutDestinationController extends Controller
             'key_owner_document' => ['nullable', 'string', 'max:20'],
         ]);
 
-        $slug = PlatformPayoutGateway::activeSlug();
+        $slug = PlatformPayoutGateway::activeSlugForTenant((int) $ctx->application->tenant_id);
         $result = PayoutDestinationValidator::validateForUpdate([
             'pix_key' => (string) $request->input('pix_key'),
             'pix_key_type' => (string) $request->input('pix_key_type'),

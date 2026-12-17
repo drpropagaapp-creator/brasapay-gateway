@@ -150,7 +150,7 @@ class PayoutDestinationValidator
      */
     public static function assertReadyForWithdrawal(User $owner, ?string $gatewaySlug = null): array
     {
-        $slug = $gatewaySlug ?? PlatformPayoutGateway::activeSlug();
+        $slug = $gatewaySlug ?? PlatformPayoutGateway::activeSlugForTenant((int) ($owner->tenant_id ?? $owner->id));
         if ($slug === null) {
             return [
                 'ok' => false,

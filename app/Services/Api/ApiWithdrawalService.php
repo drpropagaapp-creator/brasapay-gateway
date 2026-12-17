@@ -43,7 +43,10 @@ class ApiWithdrawalService
             ]);
         }
 
-        $validatedDestination = PayoutDestinationValidator::validateForUpdate($destination);
+        $validatedDestination = PayoutDestinationValidator::validateForUpdate(
+            $destination,
+            \App\Services\Payout\PlatformPayoutGateway::activeSlugForTenant((int) $owner->tenant_id)
+        );
         if (! ($validatedDestination['ok'] ?? false)) {
             throw ValidationException::withMessages([
                 $validatedDestination['field'] => $validatedDestination['message'],

@@ -38,6 +38,48 @@ class PlatformPayoutGateway
         return 'auto';
     }
 
+    /** Setting por tenant: adquirente que paga os saques deste seller (vazio = segue a plataforma). */
+    public const TENANT_SETTING = 'merchant_payout_gateway';
+
+    /**
+     * Adquirente de saque escolhida para o seller (só as conhecidas; null = herdar a plataforma).
+     */
+    public static function tenantPreference(?int $tenantId): ?string
+    {
+        if ($tenantId === null || $tenantId <= 0) {
+            return null;
+        }
+        $v = Setting::get(self::TENANT_SETTING, null, $tenantId);
+        $v = is_string($v) ? trim($v, " \"") : '';
+
+        return in_array($v, self::PAYOUT_ORDER, true) ? $v : null;
+    }
+
+    public static function setTenantPreference(int $tenantId, ?string $slug): void
+    {
+        $slug = is_string($slug) ? trim($slug) : '';
+        if ($slug === '' || ! in_array($slug, self::PAYOUT_ORDER, true)) {
+            Setting::query()->where('key', self::TENANT_SETTING)->where('tenant_id', $tenantId)->delete();
+            \Illuminate\Support\Facades\Cache::forget('setting.'.$tenantId.'.'.self::TENANT_SETTING);
+
+            return;
+        }
+        Setting::set(self::TENANT_SETTING, $slug, $tenantId);
+    }
+
+    /**
+     * Quem paga o saque deste seller: a escolha dele (se conectada) ou a da plataforma.
+     */
+    public static function activeSlugForTenant(?int $tenantId): ?string
+    {
+        $pref = self::tenantPreference($tenantId);
+        if ($pref !== null && self::isConnected($pref)) {
+            return $pref;
+        }
+
+        return self::activeSlug();
+    }
+
     public static function activeSlug(): ?string
     {
         $connected = self::connectedMap();
