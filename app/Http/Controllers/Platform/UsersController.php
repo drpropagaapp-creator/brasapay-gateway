@@ -1374,6 +1374,18 @@ class UsersController extends Controller
                 }
                 $row['fixed'] = round($f, 2);
             }
+            if ($key === 'api_pix') {
+                foreach (['min' => 'Taxa mínima inválida.', 'flat_up_to' => 'Valor limite inválido.'] as $extra => $message) {
+                    if (! array_key_exists($extra, $block) || $block[$extra] === '' || $block[$extra] === null) {
+                        continue;
+                    }
+                    $raw = is_string($block[$extra]) ? str_replace(',', '.', trim($block[$extra])) : $block[$extra];
+                    if (! is_numeric($raw) || (float) $raw < 0 || (float) $raw > 999999) {
+                        throw ValidationException::withMessages(["merchant_fees.api_pix.$extra" => $message]);
+                    }
+                    $row[$extra] = round((float) $raw, 2);
+                }
+            }
             if ($row !== []) {
                 $out[$key] = $row;
             }

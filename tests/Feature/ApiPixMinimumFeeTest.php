@@ -113,6 +113,66 @@ class ApiPixMinimumFeeTest extends TestCase
         $this->assertSame(2.00, EffectiveMerchantFees::calculateSaleFee((int) $seller->id, 'pix', 10.00, 'api')['fee']);
     }
 
+    public function test_flat_fee_up_to_limit_then_percent_above(): void
+    {
+        $this->platformRules(1.40);
+        $seller = $this->seller([
+            'api_pix' => ['percent' => 2.0, 'fixed' => 0.0, 'min' => 1.40, 'flat_up_to' => 100],
+            'withdrawal' => ['percent' => 0.0, 'fixed' => 1.0],
+        ]);
+        $id = (int) $seller->id;
+
+        $this->assertSame(1.40, EffectiveMerchantFees::calculateSaleFee($id, 'pix', 10.00, 'api')['fee']);
+        // 2% de R$90 seria R$1,80, mas até R$100 é R$1,40 fixo
+        $this->assertSame(1.40, EffectiveMerchantFees::calculateSaleFee($id, 'pix', 90.00, 'api')['fee']);
+        $this->assertSame(1.40, EffectiveMerchantFees::calculateSaleFee($id, 'pix', 100.00, 'api')['fee']);
+        $this->assertSame(2.00, EffectiveMerchantFees::calculateSaleFee($id, 'pix', 100.01, 'api')['fee']);
+        $this->assertSame(5.00, EffectiveMerchantFees::calculateSaleFee($id, 'pix', 250.00, 'api')['fee']);
+        $this->assertSame(1.00, EffectiveMerchantFees::calculateWithdrawalFee($id, 500.00)['fee']);
+        // PIX do checkout do mesmo seller segue a regra normal
+        $this->assertSame(0.15, EffectiveMerchantFees::calculateSaleFee($id, 'pix', 10.00, 'checkout')['fee']);
+    }
+
+    public function test_flat_limit_survives_inheritance_and_needs_minimum(): void
+    {
+        $this->platformRules(0.0);
+        $noMin = $this->seller(['api_pix' => ['percent' => 2.0, 'fixed' => 0.0, 'flat_up_to' => 100]]);
+        $this->assertSame(1.80, EffectiveMerchantFees::calculateSaleFee((int) $noMin->id, 'pix', 90.00, 'api')['fee']);
+
+        $this->platformRules(1.40);
+        $inherit = $this->seller([
+            'pix' => ['percent' => 2.0, 'fixed' => 0.0],
+            'api_pix' => ['flat_up_to' => 100],
+        ]);
+        $this->assertSame(1.40, EffectiveMerchantFees::calculateSaleFee((int) $inherit->id, 'pix', 90.00, 'api')['fee']);
+        $this->assertSame(4.00, EffectiveMerchantFees::calculateSaleFee((int) $inherit->id, 'pix', 200.00, 'api')['fee']);
+    }
+
+    public function test_admin_saves_seller_api_pix_minimum_and_flat_limit(): void
+    {
+        $this->platformRules(1.40);
+        $admin = User::factory()->create(['role' => User::ROLE_PLATFORM_ADMIN, 'tenant_id' => null]);
+        $merchant = $this->seller();
+        $merchant->forceFill(['kyc_status' => User::KYC_APPROVED, 'account_status' => 'approved'])->save();
+
+        $this->actingAs($admin)->put(route('plataforma.usuarios.update', $merchant), [
+            'name' => $merchant->name,
+            'email' => $merchant->email,
+            'account_status' => 'approved',
+            'merchant_fees' => [
+                'api_pix' => ['percent' => 2, 'fixed' => 0, 'min' => '1,40', 'flat_up_to' => 100],
+                'withdrawal' => ['percent' => 0, 'fixed' => 1],
+            ],
+            'merchant_settlement_overrides' => null,
+            'merchant_gateway_order' => null,
+        ])->assertRedirect(route('plataforma.usuarios.show', $merchant));
+
+        $merchant->refresh();
+        $this->assertSame(1.4, $merchant->merchant_fees['api_pix']['min']);
+        $this->assertSame(100.0, (float) $merchant->merchant_fees['api_pix']['flat_up_to']);
+        $this->assertSame(1.40, EffectiveMerchantFees::calculateSaleFee((int) $merchant->id, 'pix', 95.00, 'api')['fee']);
+    }
+
     public function test_admin_saves_minimum_and_keeps_it_when_not_sent(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_PLATFORM_ADMIN, 'tenant_id' => null]);

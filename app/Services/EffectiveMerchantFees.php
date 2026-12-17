@@ -65,9 +65,10 @@ class EffectiveMerchantFees
             $base['api_pix'] = $base['pix'];
         }
         // Taxa mínima (R$) do PIX via API: piso aplicado depois do % + fixo.
-        $base['api_pix']['min'] = self::normalizeMinFee(
-            is_array($raw) && is_array($raw['api_pix'] ?? null) ? ($raw['api_pix']['min'] ?? 0) : 0
-        );
+        $rawApi = is_array($raw) && is_array($raw['api_pix'] ?? null) ? $raw['api_pix'] : [];
+        $base['api_pix']['min'] = self::normalizeMinFee($rawApi['min'] ?? 0);
+        // Até este valor (R$) cobra exatamente a taxa mínima, como valor fixo. 0 = desligado.
+        $base['api_pix']['flat_up_to'] = self::normalizeMinFee($rawApi['flat_up_to'] ?? 0);
         // Legado: sem bloco `pixgo`, herda PIX checkout (comportamento anterior).
         if (! is_array($raw) || ! isset($raw['pixgo']) || ! is_array($raw['pixgo'])) {
             $base['pixgo'] = $base['pix'];
@@ -188,6 +189,10 @@ class EffectiveMerchantFees
                 && $rawOverrides[$k]['min'] !== '' && $rawOverrides[$k]['min'] !== null) {
                 $defaults[$k]['min'] = self::normalizeMinFee($rawOverrides[$k]['min']);
             }
+            if ($k === 'api_pix' && array_key_exists('flat_up_to', $rawOverrides[$k])
+                && $rawOverrides[$k]['flat_up_to'] !== '' && $rawOverrides[$k]['flat_up_to'] !== null) {
+                $defaults[$k]['flat_up_to'] = self::normalizeMinFee($rawOverrides[$k]['flat_up_to']);
+            }
         }
 
         return self::applyDerivedInheritance($defaults, $rawOverrides);
@@ -207,7 +212,10 @@ class EffectiveMerchantFees
         if (! self::overrideBlockIsExplicit($rawOverrides, 'api_pix')
             && self::overrideBlockIsExplicit($rawOverrides, 'pix')) {
             // Herda % e fixo do PIX do seller, mas mantém a taxa mínima da API.
-            $effective['api_pix'] = $effective['pix'] + ['min' => $effective['api_pix']['min'] ?? 0.0];
+            $effective['api_pix'] = $effective['pix'] + [
+                'min' => $effective['api_pix']['min'] ?? 0.0,
+                'flat_up_to' => $effective['api_pix']['flat_up_to'] ?? 0.0,
+            ];
         }
         if (! self::overrideBlockIsExplicit($rawOverrides, 'pixgo')
             && self::overrideBlockIsExplicit($rawOverrides, 'pix')) {
@@ -288,7 +296,16 @@ class EffectiveMerchantFees
         $amounts = PercentDecimal::feeFromGross($gross, PercentDecimal::normalize($percent), $fixed);
         $minApplied = false;
         if ($key === 'api_pix') {
-            [$amounts, $minApplied] = self::applyMinimumFee($amounts, $gross, (float) ($rules['api_pix']['min'] ?? 0));
+            $minFee = (float) ($rules['api_pix']['min'] ?? 0);
+            $flatUpTo = (float) ($rules['api_pix']['flat_up_to'] ?? 0);
+            if ($minFee > 0 && $flatUpTo > 0 && $gross > 0 && round($gross, 2) <= round($flatUpTo, 2)) {
+                // Faixa de valor fixo: até o limite cobra exatamente a mínima (nunca mais que o bruto).
+                $fee = round(min($minFee, $gross), 2);
+                $amounts = ['fee' => $fee, 'net' => round($gross - $fee, 2)];
+                $minApplied = true;
+            } else {
+                [$amounts, $minApplied] = self::applyMinimumFee($amounts, $gross, $minFee);
+            }
         }
 
         return [
