@@ -361,6 +361,17 @@ class FinancialController extends Controller
         }
         $existingInstallments = is_array($existingRaw) ? ($existingRaw['card_installments'] ?? null) : null;
 
+        // Taxa mínima do PIX via API: usa a enviada; se o formulário não mandou, mantém a atual.
+        $request->validate([
+            'merchant_fee_rules.api_pix.min' => ['nullable', 'numeric', 'min:0', 'max:999999'],
+        ]);
+        $apiPixBlock = $request->input('merchant_fee_rules.api_pix');
+        $apiPixBlock = is_array($apiPixBlock) ? $apiPixBlock : [];
+        $apiPixMin = array_key_exists('min', $apiPixBlock)
+            ? $apiPixBlock['min']
+            : (is_array($existingRaw) && is_array($existingRaw['api_pix'] ?? null) ? ($existingRaw['api_pix']['min'] ?? 0) : 0);
+        $out['api_pix']['min'] = EffectiveMerchantFees::normalizeMinFee($apiPixMin);
+
         if ($request->exists('low_ticket_enabled') || $request->exists('low_ticket_fee_rules')) {
             foreach (EffectiveMerchantFees::saleRuleKeys() as $key) {
                 $request->validate([

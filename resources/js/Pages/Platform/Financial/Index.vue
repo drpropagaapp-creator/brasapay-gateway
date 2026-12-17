@@ -840,6 +840,17 @@ function feeBlock(key) {
     };
 }
 
+function apiPixMinFeeFromProps() {
+    const v = Number(props.merchant_fee_rules?.api_pix?.min ?? 0);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+function withApiPixMinFee(rules, minFee) {
+    const v = parseFloat(String(minFee ?? "").replace(",", "."));
+    const min = Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0;
+    return { ...rules, api_pix: { ...(rules?.api_pix || {}), min } };
+}
+
 function lowTicketFeeBlock(key) {
     const r = props.low_ticket_fees?.[key] || {};
     const percentRaw = r.percent ?? 0;
@@ -1013,6 +1024,7 @@ const feeForm = useForm({
     low_ticket_max_order_amount_enabled: lowTicketOrderCapEnabledFromProps(),
     low_ticket_fee_rules: buildLowTicketFeeRulesFromProps(),
     api_pix_enabled: props.api_pix_enabled,
+    api_pix_min_fee: apiPixMinFeeFromProps(),
 });
 
 const installmentForm = useForm({
@@ -1025,7 +1037,7 @@ function submitFees() {
     flushFeeInputs();
     feeForm
         .transform((data) => ({
-            merchant_fee_rules: normalizeMerchantFeeRulesForSubmit(data.merchant_fee_rules),
+            merchant_fee_rules: withApiPixMinFee(normalizeMerchantFeeRulesForSubmit(data.merchant_fee_rules), data.api_pix_min_fee),
             low_ticket_enabled: !!data.low_ticket_enabled,
             low_ticket_max_amount: Number(data.low_ticket_max_amount) || 0,
             low_ticket_max_order_amount: Number(data.low_ticket_max_order_amount) || 0,
@@ -1046,6 +1058,7 @@ function submitFees() {
                     low_ticket_max_order_amount_enabled: lowTicketOrderCapEnabledFromProps(),
                     low_ticket_fee_rules: buildLowTicketFeeRulesFromProps(),
                     api_pix_enabled: props.api_pix_enabled,
+                    api_pix_min_fee: apiPixMinFeeFromProps(),
                 });
                 feeForm.reset();
             },
@@ -1854,6 +1867,27 @@ function submitSettlement() {
                         <p v-if="feeForm.low_ticket_enabled" class="text-xs text-zinc-500 dark:text-zinc-400">
                             Desmarque o canal em Ativar low ticket para ele não entrar nesta oferta e continuar na taxa normal.
                         </p>
+
+                        <div class="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900">
+                            <label for="api-pix-min-fee" class="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                                Taxa mínima — API PIX (R$)
+                            </label>
+                            <input
+                                id="api-pix-min-fee"
+                                v-model="feeForm.api_pix_min_fee"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                inputmode="decimal"
+                                class="mt-1 block w-40 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800 dark:text-white"
+                            />
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                Se o percentual + fixo der menos que este valor, cobra este valor. Vale para todos os sellers. Use 0 para desligar.
+                            </p>
+                            <p v-if="feeForm.errors['merchant_fee_rules.api_pix.min']" class="mt-1 text-xs text-red-600">
+                                {{ feeForm.errors['merchant_fee_rules.api_pix.min'] }}
+                            </p>
+                        </div>
 
                         <p v-if="feeForm.errors.merchant_fee_rules" class="text-sm text-red-600">
                             {{ feeForm.errors.merchant_fee_rules }}
