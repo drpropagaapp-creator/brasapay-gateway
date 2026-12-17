@@ -128,6 +128,37 @@ const savedFees = ref(null);
 const feesDirty = ref(false);
 const touchedFees = ref({});
 const clearAllFees = ref(false);
+// PIX (API): taxa mínima (R$) e "até R$X cobra a mínima como fixa". Vazio = herda a plataforma.
+const apiPixExtras = reactive({ min: '', flat_up_to: '' });
+const apiPixExtrasDirty = ref(false);
+function apiPixExtraNumber(value) {
+    const raw = String(value ?? '').trim().replace(',', '.');
+    if (raw === '') return null;
+    const n = parseFloat(raw);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+}
+function loadApiPixExtras(saved) {
+    const block = saved?.api_pix || {};
+    apiPixExtras.min = block.min != null && block.min !== '' ? String(block.min) : '';
+    apiPixExtras.flat_up_to = block.flat_up_to != null && block.flat_up_to !== '' ? String(block.flat_up_to) : '';
+    apiPixExtrasDirty.value = false;
+}
+function updateApiPixExtra(field, value) {
+    apiPixExtras[field] = value;
+    apiPixExtrasDirty.value = true;
+}
+function withApiPixExtras(fees) {
+    const result = fees && typeof fees === 'object' ? { ...fees } : {};
+    const block = { ...(result.api_pix || {}) };
+    delete block.min;
+    delete block.flat_up_to;
+    const min = apiPixExtraNumber(apiPixExtras.min);
+    const flat = apiPixExtraNumber(apiPixExtras.flat_up_to);
+    if (min !== null) block.min = min;
+    if (flat !== null) block.flat_up_to = flat;
+    if (Object.keys(block).length) result.api_pix = block; else delete result.api_pix;
+    return Object.keys(result).length ? result : null;
+}
 const settlementDirty = ref(false);
 const gatewayDirty = ref(false);
 const cajupayDirty = ref(false);
@@ -383,6 +414,7 @@ function initialize() {
     const wallet = merchant.wallet_admin;
     const limits = merchant.charge_limits || {};
     savedFees.value = merchant.merchant_fees ?? null;
+    loadApiPixExtras(savedFees.value);
     form.defaults({
         name: merchant.name, email: merchant.email, phone: formatPhone(merchant.phone), password: '', password_confirmation: '',
         account_status: merchant.account_status || 'approved',
@@ -469,6 +501,9 @@ function restoreFees() {
     touchedFees.value = {};
     savedFees.value = null;
     form.merchant_fees = feesFormFromEffective(null);
+    apiPixExtras.min = '';
+    apiPixExtras.flat_up_to = '';
+    apiPixExtrasDirty.value = true;
 }
 function restoreSettlement() {
     settlementDirty.value = true; form.merchant_settlement_overrides = defaultSettlement();
@@ -536,7 +571,9 @@ function putMerchant() {
         const payload = { ...data };
         const referral = String(data.referral_commission_percent ?? '').trim();
         payload.referral_commission_percent = referral === '' ? null : Number(referral.replace(',', '.'));
-        if (feesDirty.value) payload.merchant_fees = buildFeesPayload(data.merchant_fees); else delete payload.merchant_fees;
+        if (feesDirty.value || apiPixExtrasDirty.value) {
+            payload.merchant_fees = withApiPixExtras(feesDirty.value ? buildFeesPayload(data.merchant_fees) : savedFees.value);
+        } else delete payload.merchant_fees;
         if (settlementDirty.value) payload.merchant_settlement_overrides = normalizeMerchantSettlementOverridesForSubmit(data.merchant_settlement_overrides); else delete payload.merchant_settlement_overrides;
         if (gatewayDirty.value) payload.merchant_gateway_order = Object.keys(order).length ? order : null; else delete payload.merchant_gateway_order;
         if (!apiPixDirty.value) { delete payload.api_pix_mode; delete payload.med_zero_enabled; }
@@ -893,6 +930,19 @@ function putMerchant() {
                         <FeePercentInput :ref="(element) => setFeeRef(feePercentRefs, row.key, element)" :model-value="form.merchant_fees[row.key].percent" allow-empty @update:model-value="(value) => updateFee(row.key, 'percent', value)" />
                         <FeeFixedInput :ref="(element) => setFeeRef(feeFixedRefs, row.key, element)" :model-value="form.merchant_fees[row.key].fixed" allow-empty @update:model-value="(value) => updateFee(row.key, 'fixed', value)" />
                     </div>
+                </div>
+                <div class="mt-4 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+                    <p class="text-sm font-medium">PIX (API) — taxa mínima e faixa fixa</p>
+                    <div class="mt-2 grid gap-3 sm:grid-cols-2">
+                        <label class="text-xs text-zinc-600 dark:text-zinc-400">Taxa mínima (R$)
+                            <input :value="apiPixExtras.min" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Padrão da plataforma" class="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800" @input="(e) => updateApiPixExtra('min', e.target.value)" />
+                        </label>
+                        <label class="text-xs text-zinc-600 dark:text-zinc-400">Cobrar a mínima como fixa até (R$)
+                            <input :value="apiPixExtras.flat_up_to" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Desligado" class="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-800" @input="(e) => updateApiPixExtra('flat_up_to', e.target.value)" />
+                        </label>
+                    </div>
+                    <p class="mt-2 text-[11px] text-zinc-500">Ex.: mínima 1,40 e limite 100 = até R$100 cobra R$1,40 fixo; acima, o percentual + fixo do PIX (API). Sem limite, a mínima só entra quando o percentual + fixo der menos.</p>
+                    <p v-if="form.errors['merchant_fees.api_pix.min'] || form.errors['merchant_fees.api_pix.flat_up_to']" class="mt-1 text-xs text-red-600">{{ form.errors['merchant_fees.api_pix.min'] || form.errors['merchant_fees.api_pix.flat_up_to'] }}</p>
                 </div>
                 <div class="mt-4 rounded-lg bg-zinc-50 p-3 text-xs dark:bg-zinc-800/50">
                     <div v-for="row in feeComparison" :key="`preview-${row.key}`" class="grid grid-cols-[1fr_auto_auto] gap-4 py-1"><span>{{ row.label }}</span><span class="text-zinc-500">Global: {{ formatFee(row.global) }}</span><span>Efetiva: {{ formatFee(row.effective) }}</span></div>
