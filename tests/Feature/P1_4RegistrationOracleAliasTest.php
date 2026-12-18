@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 /**
- * P1.4 — R2-20/R3-31 (CNPJ+Turnstile), R2-18 (rate), R3-17/R2-35 (alias), respostas uniformes.
+ * P1.4 — R2-18 (rate), R3-17/R2-35 (alias), respostas uniformes.
+ * Turnstile do cadastro vale só no POST final (etapa da senha), não nos oráculos.
  */
 class P1_4RegistrationOracleAliasTest extends TestCase
 {
@@ -62,7 +63,7 @@ class P1_4RegistrationOracleAliasTest extends TestCase
             ]);
     }
 
-    public function test_cnpj_lookup_requires_turnstile_when_registration_turnstile_enabled(): void
+    public function test_cnpj_lookup_skips_turnstile_and_store_still_requires_it(): void
     {
         Setting::set('registration_turnstile_enabled', '1', null);
         Setting::set('checkout_turnstile_site_key', 'site-p14', null);
@@ -81,18 +82,32 @@ class P1_4RegistrationOracleAliasTest extends TestCase
         $this->assertTrue(RegistrationTurnstileSettings::isRequired());
 
         $this->postJson('/cadastro/consultar-cnpj', ['document' => '11222333000181'])
-            ->assertStatus(403)
-            ->assertJson([
-                'ok' => false,
-                'message' => 'Confirme que você não é um robô e tente novamente.',
-            ]);
+            ->assertOk()
+            ->assertJsonPath('razao_social', 'EMPRESA SIGILOSA LTDA');
 
-        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'brasilapi.com.br'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'challenges.cloudflare.com'));
 
-        $this->postJson('/cadastro/consultar-cnpj', [
-            'document' => '11222333000181',
-            'turnstile_token' => 'valid-token',
-        ])->assertOk()->assertJsonPath('razao_social', 'EMPRESA SIGILOSA LTDA');
+        $this->from('/cadastro')->post('/cadastro', [
+            'person_type' => 'pf',
+            'name' => 'Vendedor Teste',
+            'email' => 'vendedor-p14@example.com',
+            'phone' => '11999887766',
+            'birth_date' => '1990-05-15',
+            'document' => '52998224725',
+            'address_zip' => '01310100',
+            'address_street' => 'Av Paulista',
+            'address_number' => '1000',
+            'address_neighborhood' => 'Bela Vista',
+            'address_city' => 'São Paulo',
+            'address_state' => 'SP',
+            'monthly_revenue_range' => 'up_to_10k',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'accept_terms_privacy' => '1',
+        ])->assertRedirect('/cadastro')
+            ->assertSessionHasErrors('turnstile_token');
+
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'challenges.cloudflare.com'));
     }
 
     public function test_registration_validate_rate_limit_is_ip_based(): void
