@@ -247,11 +247,6 @@ class InfoprodutorRegistrationController extends Controller
             return $blocked;
         }
 
-        // R2-20 / R3-31: com Turnstile de cadastro ativo, exigir token antes de oracle de razão social.
-        if ($oracleDenied = $this->denyIfRegistrationOracleTurnstileInvalid($request)) {
-            return $oracleDenied;
-        }
-
         $validated = $request->validate([
             'document' => ['required', 'string', 'max:20'],
         ]);
@@ -738,27 +733,6 @@ class InfoprodutorRegistrationController extends Controller
         }
 
         return null;
-    }
-
-    /**
-     * P1.4: oráculos pré-auth (e-mail/documento/CNPJ) exigem o mesmo Turnstile do cadastro quando ativo.
-     */
-    private function denyIfRegistrationOracleTurnstileInvalid(Request $request): ?\Illuminate\Http\JsonResponse
-    {
-        if (! RegistrationTurnstileSettings::isRequired()) {
-            return null;
-        }
-
-        $token = trim((string) $request->input('turnstile_token', ''));
-        if ($token !== '' && $this->turnstileVerifier->verify($token, $request->ip())) {
-            return null;
-        }
-
-        return response()->json([
-            'ok' => false,
-            'available' => false,
-            'message' => 'Confirme que você não é um robô e tente novamente.',
-        ], 403);
     }
 
     private function rejectRegistrationHoneypot(Request $request): ?RedirectResponse
