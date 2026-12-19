@@ -14,6 +14,7 @@ use App\Services\Api\ApiWebhookDeliveryService;
 use App\Support\ApiScopes;
 use App\Support\WebhookUrlValidator;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -27,6 +28,7 @@ class ApiApplicationsHubTest extends TestCase
             EnsureSellerPanel::class,
             ValidateCsrfToken::class,
         ]);
+        $this->withoutVite();
         WebhookUrlValidator::setDnsResolver(static fn (string $host): array => ['93.184.216.34']);
     }
 
@@ -92,7 +94,111 @@ class ApiApplicationsHubTest extends TestCase
             ->has('scope_catalog')
             ->where('application.id', $app->id)
             ->where('keys.0.type', 'legacy')
+            ->where('keys.0.can_delete', true)
         );
+    }
+
+    public function test_seller_can_revoke_legacy_key_without_disabling_other_keys(): void
+    {
+        $seller = $this->seller();
+        $app = $this->application($seller);
+        $secret = ApiKey::generateSecretKey();
+        $public = ApiKey::generatePublicKey();
+        ApiKey::create([
+            'tenant_id' => $seller->tenant_id,
+            'api_application_id' => $app->id,
+            'name' => 'extra',
+            'public_key' => $public,
+            'secret_key_hash' => ApiKey::hashSecretKey($secret),
+            'secret_encrypted' => ApiKey::encryptSecretForStorage($secret),
+            'scopes' => ['payments:read'],
+            'allowed_ips' => [],
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($seller)
+            ->put("/aplicacoes-api/{$app->id}", ['is_active' => false])
+            ->assertRedirect(route('api-applications.index'));
+
+        $app->refresh();
+        $this->assertTrue($app->is_active);
+        $this->assertFalse($app->isLegacyKeyActive());
+
+        $this->actingAs($seller)
+            ->get('/aplicacoes-api')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('keys.0.type', 'legacy')
+                ->where('keys.0.is_active', false)
+                ->where('keys.0.can_delete', true)
+            );
+
+        $this->withHeaders([
+            'X-Public-Key' => $app->public_key,
+            'X-Secret-Key' => Crypt::decryptString((string) $app->secret_encrypted),
+        ])->get('/api/v1/payments/not-found-order')->assertUnauthorized();
+
+        $this->withHeaders([
+            'X-Public-Key' => $public,
+            'X-Secret-Key' => $secret,
+        ])->get('/api/v1/payments/not-found-order')->assertNotFound();
+    }
+
+    public function test_seller_can_delete_legacy_key_and_create_another(): void
+    {
+        $seller = $this->seller();
+        $app = $this->application($seller);
+        $oldPublic = $app->public_key;
+
+        $this->actingAs($seller)
+            ->delete("/aplicacoes-api/{$app->id}/chave-principal")
+            ->assertRedirect(route('api-applications.index'));
+
+        $app->refresh();
+        $this->assertNull($app->public_key);
+        $this->assertFalse($app->hasLegacyCredentials());
+        $this->assertTrue($app->is_active);
+        $this->assertSame(1, ApiApplication::query()->where('tenant_id', $seller->id)->count());
+
+        $this->actingAs($seller)
+            ->get('/aplicacoes-api')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->has('keys', 0));
+
+        $this->withHeaders([
+            'X-Public-Key' => $oldPublic,
+            'X-Secret-Key' => 'whatever',
+        ])->get('/api/v1/payments/not-found-order')->assertUnauthorized();
+
+        $this->actingAs($seller)
+            ->post("/aplicacoes-api/{$app->id}/keys", [
+                'name' => 'nova chave',
+                'scopes' => ['payments:read', 'payments:write'],
+            ])
+            ->assertRedirect(route('api-applications.index'))
+            ->assertSessionHas('api_key_reveal');
+
+        $this->actingAs($seller)
+            ->get('/aplicacoes-api')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('keys', 1)
+                ->where('keys.0.type', 'scoped')
+                ->where('keys.0.name', 'nova chave')
+            );
+    }
+
+    public function test_seller_cannot_delete_another_tenant_legacy_key(): void
+    {
+        $seller = $this->seller();
+        $other = $this->seller();
+        $app = $this->application($other);
+
+        $this->actingAs($seller)
+            ->delete("/aplicacoes-api/{$app->id}/chave-principal")
+            ->assertNotFound();
+
+        $this->assertTrue($app->fresh()->hasLegacyCredentials());
     }
 
     public function test_edit_redirects_to_index(): void

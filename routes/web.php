@@ -1281,6 +1281,7 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
         Route::post('/aplicacoes-api/{apiApplication}/webhook/deliveries/{delivery}/retry', [\App\Http\Controllers\ApiApplicationsController::class, 'retryWebhookDelivery'])
             ->middleware('throttle:30,1')
             ->name('api-applications.webhook.deliveries.retry');
+        Route::delete('/aplicacoes-api/{apiApplication}/chave-principal', [\App\Http\Controllers\ApiApplicationsController::class, 'destroyLegacyKey'])->name('api-applications.legacy-key.destroy');
         Route::post('/aplicacoes-api/{apiApplication}/regenerate-key', [\App\Http\Controllers\ApiApplicationsController::class, 'regenerateKey'])->name('api-applications.regenerate-key');
         Route::post('/aplicacoes-api/{apiApplication}/reveal-secret', [\App\Http\Controllers\ApiApplicationsController::class, 'revealSecret'])
             ->middleware('throttle:30,1')

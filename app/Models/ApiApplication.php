@@ -37,6 +37,7 @@ class ApiApplication extends Model
         'webhook_events',
         'webhook_enabled',
         'is_active',
+        'legacy_key_active',
         'is_legacy',
         'scopes',
         'strict_idempotency',
@@ -54,6 +55,7 @@ class ApiApplication extends Model
             'webhook_enabled' => 'boolean',
             'scopes' => 'array',
             'is_active' => 'boolean',
+            'legacy_key_active' => 'boolean',
             'is_legacy' => 'boolean',
             'strict_idempotency' => 'boolean',
             'async_payments' => 'boolean',
@@ -275,6 +277,9 @@ class ApiApplication extends Model
         if (Schema::hasColumn((new static)->getTable(), 'secret_encrypted')) {
             $row['secret_encrypted'] = static::encryptSecretForStorage($secretKey);
         }
+        if (Schema::hasColumn((new static)->getTable(), 'legacy_key_active')) {
+            $row['legacy_key_active'] = true;
+        }
 
         return static::create($row);
     }
@@ -282,5 +287,61 @@ class ApiApplication extends Model
     public function isGlobalPixApplication(): bool
     {
         return $this->slug === self::SLUG_GLOBAL_PIX_API;
+    }
+
+    public function hasLegacyCredentials(): bool
+    {
+        return is_string($this->public_key) && $this->public_key !== '';
+    }
+
+    public function isLegacyKeyActive(): bool
+    {
+        if (! $this->hasLegacyCredentials()) {
+            return false;
+        }
+
+        if (Schema::hasColumn($this->getTable(), 'legacy_key_active')) {
+            return (bool) ($this->legacy_key_active ?? true);
+        }
+
+        return (bool) $this->is_active;
+    }
+
+    public function setLegacyKeyActive(bool $active): void
+    {
+        if (Schema::hasColumn($this->getTable(), 'legacy_key_active')) {
+            $this->legacy_key_active = $active;
+            $this->is_active = true;
+            $this->save();
+
+            return;
+        }
+
+        $this->is_active = $active;
+        $this->save();
+    }
+
+    /**
+     * Remove a chave principal sem apagar a aplicação, webhooks ou chaves extras.
+     */
+    public function revokeAndClearLegacyCredentials(): void
+    {
+        $payload = [
+            'public_key' => null,
+            'secret_key_hash' => null,
+            'api_key_hash' => static::hashApiKey(Str::random(64)),
+            'is_active' => true,
+        ];
+        if (Schema::hasColumn($this->getTable(), 'secret_encrypted')) {
+            $payload['secret_encrypted'] = null;
+        }
+        if (Schema::hasColumn($this->getTable(), 'legacy_api_key_sha256')) {
+            $payload['legacy_api_key_sha256'] = null;
+        }
+        if (Schema::hasColumn($this->getTable(), 'legacy_key_active')) {
+            $payload['legacy_key_active'] = false;
+        }
+
+        $this->forceFill($payload)->save();
     }
 }
