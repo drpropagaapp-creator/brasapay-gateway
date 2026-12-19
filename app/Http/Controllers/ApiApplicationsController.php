@@ -77,12 +77,17 @@ class ApiApplicationsController extends Controller
             'name' => ['sometimes', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
-        $apiApplication->update(array_filter([
-            'name' => $validated['name'] ?? null,
-            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : null,
-        ], fn ($v) => $v !== null));
 
-        return redirect()->route('api-applications.index')->with('success', 'Integração atualizada.');
+        if (array_key_exists('name', $validated)) {
+            $apiApplication->name = $validated['name'];
+        }
+        if (array_key_exists('is_active', $validated)) {
+            $apiApplication->setLegacyKeyActive((bool) $validated['is_active']);
+        } elseif ($apiApplication->isDirty()) {
+            $apiApplication->save();
+        }
+
+        return redirect()->route('api-applications.index')->with('success', 'Chave principal atualizada.');
     }
 
     public function destroy(ApiApplication $apiApplication): RedirectResponse
@@ -107,9 +112,13 @@ class ApiApplicationsController extends Controller
             'api_key_hash' => ApiApplication::hashApiKey($plainKey),
             'public_key' => $publicKey,
             'secret_key_hash' => ApiApplication::hashSecretKey($secretKey),
+            'is_active' => true,
         ];
         if (Schema::hasColumn($apiApplication->getTable(), 'secret_encrypted')) {
             $payload['secret_encrypted'] = ApiApplication::encryptSecretForStorage($secretKey);
+        }
+        if (Schema::hasColumn($apiApplication->getTable(), 'legacy_key_active')) {
+            $payload['legacy_key_active'] = true;
         }
         $apiApplication->update($payload);
 
@@ -307,6 +316,24 @@ class ApiApplicationsController extends Controller
         $apiKey->delete();
 
         return redirect()->route('api-applications.index')->with('success', 'Chave API removida.');
+    }
+
+    public function destroyLegacyKey(ApiApplication $apiApplication): RedirectResponse
+    {
+        $this->authorizeTenant($apiApplication);
+
+        if (! $apiApplication->hasLegacyCredentials()) {
+            return redirect()->route('api-applications.index')->with('error', 'A chave principal já foi removida.');
+        }
+
+        $this->logActivity(SellerActivityLogService::API_KEY_DELETED, $apiApplication, [
+            'name' => $apiApplication->name ?: 'Integração principal',
+            'public_key_masked' => self::maskPublicKey($apiApplication->public_key),
+        ]);
+
+        $apiApplication->revokeAndClearLegacyCredentials();
+
+        return redirect()->route('api-applications.index')->with('success', 'Chave principal removida. Você pode criar outra chave.');
     }
 
     public function updateWebhook(Request $request, ApiApplication $apiApplication): RedirectResponse
@@ -566,21 +593,24 @@ class ApiApplicationsController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $keys = collect([
-            [
+        $legacyKeys = [];
+        if ($app->hasLegacyCredentials()) {
+            $legacyKeys[] = [
                 'id' => 'legacy',
                 'type' => 'legacy',
                 'name' => $app->name ?: 'Integração principal',
                 'public_key' => $app->public_key,
                 'public_key_masked' => self::maskPublicKey($app->public_key),
                 'scopes' => [ApiScopes::WILDCARD],
-                'is_active' => (bool) $app->is_active,
+                'is_active' => $app->isLegacyKeyActive(),
                 'can_reveal_secret' => self::apiApplicationCanRevealSecret($app),
-                'can_delete' => false,
+                'can_delete' => true,
                 'can_edit' => true,
                 'created_at' => $app->created_at?->toIso8601String(),
-            ],
-        ])->merge($additionalKeys->map(fn (ApiKey $k) => [
+            ];
+        }
+
+        $keys = collect($legacyKeys)->merge($additionalKeys->map(fn (ApiKey $k) => [
             'id' => $k->id,
             'type' => 'scoped',
             'name' => $k->name,
@@ -635,7 +665,7 @@ class ApiApplicationsController extends Controller
                 'id' => $app->id,
                 'name' => $app->name,
                 'public_key' => $app->public_key,
-                'is_active' => (bool) $app->is_active,
+                'is_active' => $app->isLegacyKeyActive(),
                 'is_legacy' => $app->isLegacyApplication(),
                 'can_reveal_secret' => self::apiApplicationCanRevealSecret($app),
             ],

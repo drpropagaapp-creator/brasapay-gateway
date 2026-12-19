@@ -36,6 +36,7 @@ use App\Support\KycEnforcement;
 use App\Support\BrazilianDocumentDigits;
 use App\Support\BrazilianDocuments;
 use App\Support\HtmlSanitizer;
+use App\Support\MerchantAdminApiKeysListing;
 use App\Support\MerchantAdminProductsListing;
 use App\Support\MerchantAdminWalletMovementsListing;
 use App\Support\MerchantProfileSnapshot;
@@ -475,7 +476,7 @@ class UsersController extends Controller
         $tenantId = $this->tenantIdForUser($user);
 
         $tab = (string) $request->query('tab', 'overview');
-        if (! in_array($tab, ['overview', 'products', 'wallet', 'achievements'], true)) {
+        if (! in_array($tab, ['overview', 'products', 'wallet', 'achievements', 'api'], true)) {
             $tab = 'overview';
         }
 
@@ -556,6 +557,10 @@ class UsersController extends Controller
             ];
         }
 
+        $apiKeysList = MerchantAdminApiKeysListing::forTenant($tenantId);
+        $apiKeysTotal = count($apiKeysList);
+        $apiKeys = $tab === 'api' ? $apiKeysList : null;
+
         return Inertia::render('Platform/Users/Show', [
             'tab' => $tab,
             'merchant' => [
@@ -596,6 +601,8 @@ class UsersController extends Controller
             'products_category_options' => $productsPayload['category_options'] ?? [],
             'achievements_progress' => $achievementsPayload['progress'],
             'achievement_unlocks' => $achievementsPayload['unlocks'],
+            'api_keys_total' => $apiKeysTotal,
+            'api_keys' => $apiKeys,
             'effective_merchant_fees' => $this->formatEffectiveFeesForFrontend(
                 EffectiveMerchantFees::forTenant($tenantId),
                 $user->merchant_fees

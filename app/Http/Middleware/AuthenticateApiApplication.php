@@ -31,6 +31,10 @@ class AuthenticateApiApplication
             return response()->json(['message' => 'API application is disabled.'], 403);
         }
 
+        if ($apiKey === null && ! $application->isLegacyKeyActive()) {
+            return response()->json(['message' => 'API key is disabled.'], 403);
+        }
+
         if ($apiKey !== null && ! $apiKey->is_active) {
             return response()->json(['message' => 'API key is disabled.'], 403);
         }
@@ -109,7 +113,7 @@ class AuthenticateApiApplication
                 ->where('public_key', $credentials['public_key'])
                 ->first();
 
-            if ($app !== null && $app->verifySecretKey($credentials['secret_key'])) {
+            if ($app !== null && $app->isLegacyKeyActive() && $app->verifySecretKey($credentials['secret_key'])) {
                 return ['application' => $app];
             }
 

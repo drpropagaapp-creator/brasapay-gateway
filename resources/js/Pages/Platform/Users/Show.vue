@@ -6,6 +6,7 @@ import WalletAdjustForm from '@/components/platform/WalletAdjustForm.vue';
 import MerchantAdminNotesPanel from '@/components/platform/MerchantAdminNotesPanel.vue';
 import MerchantProductsTab from '@/components/platform/MerchantProductsTab.vue';
 import MerchantWalletMovementsTab from '@/components/platform/MerchantWalletMovementsTab.vue';
+import MerchantApiKeysTab from '@/components/platform/MerchantApiKeysTab.vue';
 import Button from '@/components/ui/Button.vue';
 import { BadgeCheck, Shield, MessageCircle, MapPin, User as UserIcon, ContactRound } from 'lucide-vue-next';
 import { buildWhatsAppUrl } from '@/lib/whatsappUrl';
@@ -56,10 +57,12 @@ const props = defineProps({
     achievements_progress: { type: Object, default: null },
     achievement_unlocks: { type: Array, default: () => [] },
     has_manual_approval_pin: { type: Boolean, default: false },
+    api_keys_total: { type: Number, default: 0 },
+    api_keys: { type: Array, default: null },
 });
 
 const activeTab = computed(() => {
-    if (['overview', 'products', 'wallet', 'achievements'].includes(props.tab)) return props.tab;
+    if (['overview', 'products', 'wallet', 'achievements', 'api'].includes(props.tab)) return props.tab;
     return 'overview';
 });
 
@@ -370,6 +373,18 @@ function formatFeePreview(percent, fixed) {
             >
                 Conquistas e premiações
             </button>
+            <button
+                type="button"
+                class="rounded-t-lg px-4 py-2.5 text-sm font-medium transition"
+                :class="
+                    activeTab === 'api'
+                        ? 'border-b-2 border-[var(--color-primary)] text-[var(--color-primary)]'
+                        : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+                "
+                @click="switchTab('api')"
+            >
+                API ({{ api_keys_total }})
+            </button>
         </nav>
 
         <MerchantProductsTab
@@ -391,6 +406,11 @@ function formatFeePreview(percent, fixed) {
             :filters="wallet_filters"
             :type-labels="wallet_transaction_type_labels"
             :has-manual-approval-pin="has_manual_approval_pin"
+        />
+
+        <MerchantApiKeysTab
+            v-if="activeTab === 'api'"
+            :keys="api_keys || []"
         />
 
         <template v-if="activeTab === 'achievements'">
