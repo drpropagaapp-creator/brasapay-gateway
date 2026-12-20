@@ -692,6 +692,13 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
 
         Route::get('/produtos', [\App\Http\Controllers\Platform\PlatformProductsController::class, 'index'])->name('produtos.index');
         Route::get('/vakinhas', [\App\Http\Controllers\Platform\VakinhasController::class, 'index'])->name('vakinhas.index');
+        Route::get('/vakinhas/{vakinha}', [\App\Http\Controllers\Platform\VakinhasController::class, 'show'])->name('vakinhas.show');
+        Route::get('/vakinhas/{vakinha}/doadores.csv', [\App\Http\Controllers\Platform\VakinhasController::class, 'exportDonors'])
+            ->middleware('throttle:20,1')
+            ->name('vakinhas.donors.export');
+        Route::get('/vakinhas/{vakinha}/relatorio.csv', [\App\Http\Controllers\Platform\VakinhasController::class, 'exportReport'])
+            ->middleware('throttle:20,1')
+            ->name('vakinhas.report.export');
         Route::post('/vakinhas/{vakinha}/status', [\App\Http\Controllers\Platform\VakinhasController::class, 'updateStatus'])
             ->name('vakinhas.status')
             ->middleware('throttle:30,1');
@@ -1029,6 +1036,12 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
         Route::get('/vakinhas/criar', [\App\Http\Controllers\VakinhaController::class, 'create'])->name('vakinhas.create');
         Route::post('/vakinhas', [\App\Http\Controllers\VakinhaController::class, 'store'])->name('vakinhas.store');
         Route::get('/vakinhas/{vakinha}', [\App\Http\Controllers\VakinhaController::class, 'show'])->name('vakinhas.show');
+        Route::get('/vakinhas/{vakinha}/doadores.csv', [\App\Http\Controllers\VakinhaController::class, 'exportDonors'])
+            ->middleware('throttle:20,1')
+            ->name('vakinhas.donors.export');
+        Route::get('/vakinhas/{vakinha}/relatorio.csv', [\App\Http\Controllers\VakinhaController::class, 'exportReport'])
+            ->middleware('throttle:20,1')
+            ->name('vakinhas.report.export');
         Route::get('/vakinhas/{vakinha}/compartilhar', [\App\Http\Controllers\VakinhaController::class, 'share'])->name('vakinhas.share');
         Route::get('/vakinhas/{vakinha}/editar', [\App\Http\Controllers\VakinhaController::class, 'edit'])->name('vakinhas.edit');
         Route::post('/vakinhas/{vakinha}', [\App\Http\Controllers\VakinhaController::class, 'update'])->name('vakinhas.update');

@@ -72,7 +72,9 @@ class VakinhaFlowTest extends TestCase
         $this->actingAs($seller)
             ->get('/dashboard')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('vakinha_enabled_effective', false));
+            ->assertInertia(fn ($page) => $page
+                ->where('vakinha_enabled_effective', false)
+                ->where('vakinha_dashboard', null));
     }
 
     public function test_admin_can_enable_vakinha_on_merchant_show_and_edit(): void
@@ -94,7 +96,9 @@ class VakinhaFlowTest extends TestCase
         $this->actingAs($seller)
             ->get('/dashboard')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('vakinha_enabled_effective', true));
+            ->assertInertia(fn ($page) => $page
+                ->where('vakinha_enabled_effective', true)
+                ->has('vakinha_dashboard'));
 
         $this->actingAs($seller)->get('/vakinhas')->assertOk();
     }
@@ -361,6 +365,270 @@ class VakinhaFlowTest extends TestCase
         $this->assertSame('Maria Doadora', $vakinhaSale['customer_name']);
         $this->assertSame('Vakinha', $vakinhaSale['product_type_label']);
         $this->assertSame('Acao Admin', $vakinhaSale['product_display_name']);
+    }
+
+    public function test_admin_can_view_vakinha_details_donors_and_exports(): void
+    {
+        $admin = $this->platformAdmin();
+        $seller = $this->approvedSeller();
+        $other = $this->approvedSeller();
+        $campaign = VakinhaCampaign::create([
+            'tenant_id' => $seller->id,
+            'title' => 'Acao Detalhe',
+            'slug' => 'acao-detalhe',
+            'description' => 'Descricao da acao',
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+            'goal_amount' => 500,
+            'raised_amount' => 80,
+            'donations_count' => 1,
+        ]);
+        $otherCampaign = VakinhaCampaign::create([
+            'tenant_id' => $other->id,
+            'title' => 'Outra Acao',
+            'slug' => 'outra-acao',
+            'description' => 'Outra',
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+        ]);
+
+        Order::create([
+            'tenant_id' => $seller->id,
+            'status' => 'completed',
+            'amount' => 80,
+            'email' => 'ana.detalhe@example.com',
+            'cpf' => '52998224725',
+            'payment_method' => 'pix',
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'vakinha_campaign_id' => $campaign->id,
+                'vakinha_campaign_title' => $campaign->title,
+                'consumer_name' => 'Ana Detalhe',
+                'vakinha_anonymous' => true,
+            ],
+        ]);
+        Order::create([
+            'tenant_id' => $seller->id,
+            'status' => 'pending',
+            'amount' => 25,
+            'email' => 'bia.detalhe@example.com',
+            'payment_method' => 'pix',
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'vakinha_campaign_id' => $campaign->id,
+                'vakinha_campaign_title' => $campaign->title,
+                'consumer_name' => 'Bia Detalhe',
+            ],
+        ]);
+        Order::create([
+            'tenant_id' => $other->id,
+            'status' => 'completed',
+            'amount' => 200,
+            'email' => 'outra@example.com',
+            'payment_method' => 'pix',
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'vakinha_campaign_id' => $otherCampaign->id,
+                'consumer_name' => 'Outra Pessoa',
+            ],
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/plataforma/vakinhas/'.$campaign->id)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Platform/Vakinhas/Show')
+                ->where('campaign.title', 'Acao Detalhe')
+                ->where('report.raised_amount', 80)
+                ->where('report.pending_amount', 25)
+                ->where('report.generated_count', 2)
+                ->where('report.effectiveness', 50)
+                ->where('donations.data.0.name', 'Bia Detalhe')
+                ->where('donations.data.1.name', 'Ana Detalhe')
+                ->where('donations.data.1.anonymous', true)
+                ->where('donations.data.1.cpf', '52998224725')
+                ->has('donations.data', 2));
+
+        $this->actingAs($seller)
+            ->get('/plataforma/vakinhas/'.$campaign->id)
+            ->assertForbidden();
+
+        $donorsCsv = $this->actingAs($admin)
+            ->get('/plataforma/vakinhas/'.$campaign->id.'/doadores.csv')
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('Ana Detalhe', $donorsCsv);
+        $this->assertStringContainsString('ana.detalhe@example.com', $donorsCsv);
+        $this->assertStringContainsString('Bia Detalhe', $donorsCsv);
+        $this->assertStringNotContainsString('Outra Pessoa', $donorsCsv);
+
+        $reportCsv = $this->actingAs($admin)
+            ->get('/plataforma/vakinhas/'.$campaign->id.'/relatorio.csv')
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('Acao Detalhe', $reportCsv);
+        $this->assertStringContainsString('80,00', $reportCsv);
+        $this->assertStringContainsString('25,00', $reportCsv);
+    }
+
+    public function test_seller_can_view_own_vakinha_details_and_export_donors_and_report(): void
+    {
+        $seller = $this->approvedSeller();
+        $other = $this->approvedSeller();
+        VakinhaAccess::setTenantEnabled((int) $seller->id, true);
+        VakinhaAccess::setTenantEnabled((int) $other->id, true);
+
+        $campaign = VakinhaCampaign::create([
+            'tenant_id' => $seller->id,
+            'title' => 'Acao Seller',
+            'slug' => 'acao-seller',
+            'description' => 'Descricao seller',
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+            'goal_amount' => 300,
+        ]);
+        $foreign = VakinhaCampaign::create([
+            'tenant_id' => $other->id,
+            'title' => 'Acao Alheia',
+            'slug' => 'acao-alheia',
+            'description' => 'Outra',
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+        ]);
+
+        Order::create([
+            'tenant_id' => $seller->id,
+            'status' => 'completed',
+            'amount' => 80,
+            'email' => 'ana.seller@example.com',
+            'cpf' => '52998224725',
+            'payment_method' => 'pix',
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'vakinha_campaign_id' => $campaign->id,
+                'consumer_name' => 'Ana Seller',
+                'vakinha_anonymous' => true,
+            ],
+        ]);
+        Order::create([
+            'tenant_id' => $seller->id,
+            'status' => 'pending',
+            'amount' => 25,
+            'email' => 'bia.seller@example.com',
+            'payment_method' => 'pix',
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'vakinha_campaign_id' => $campaign->id,
+                'consumer_name' => 'Bia Seller',
+            ],
+        ]);
+
+        $this->actingAs($seller)
+            ->get('/vakinhas/'.$campaign->id)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Vakinhas/Show')
+                ->where('campaign.title', 'Acao Seller')
+                ->where('report.raised_amount', 80)
+                ->where('report.pending_amount', 25)
+                ->where('report.effectiveness', 50)
+                ->where('donations.data.0.name', 'Bia Seller')
+                ->where('donations.data.1.name', 'Ana Seller')
+                ->where('donations.data.1.anonymous', true)
+                ->has('donations.data', 2));
+
+        $this->actingAs($seller)
+            ->get('/vakinhas/'.$foreign->id)
+            ->assertNotFound();
+
+        $donorsCsv = $this->actingAs($seller)
+            ->get('/vakinhas/'.$campaign->id.'/doadores.csv')
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('Ana Seller', $donorsCsv);
+        $this->assertStringContainsString('Bia Seller', $donorsCsv);
+
+        $reportCsv = $this->actingAs($seller)
+            ->get('/vakinhas/'.$campaign->id.'/relatorio.csv')
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('Acao Seller', $reportCsv);
+        $this->assertStringContainsString('80,00', $reportCsv);
+
+        $this->actingAs($seller)
+            ->get('/vakinhas/'.$foreign->id.'/doadores.csv')
+            ->assertNotFound();
+    }
+
+    public function test_seller_dashboard_includes_vakinha_donation_totals(): void
+    {
+        $seller = $this->approvedSeller();
+        VakinhaAccess::setTenantEnabled((int) $seller->id, true);
+
+        Order::create([
+            'tenant_id' => $seller->id,
+            'status' => 'completed',
+            'amount' => 80,
+            'email' => 'ana@example.com',
+            'payment_method' => 'pix',
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'consumer_name' => 'Ana',
+                'vakinha_campaign_title' => 'Acao Dash',
+                'vakinha_anonymous' => true,
+            ],
+        ]);
+        Order::create([
+            'tenant_id' => $seller->id,
+            'status' => 'completed',
+            'amount' => 40,
+            'email' => 'ana@example.com',
+            'payment_method' => 'pix',
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'consumer_name' => 'Ana',
+                'vakinha_campaign_title' => 'Acao Dash',
+            ],
+        ]);
+        Order::create([
+            'tenant_id' => $seller->id,
+            'status' => 'pending',
+            'amount' => 25,
+            'email' => 'bia@example.com',
+            'payment_method' => 'pix',
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'consumer_name' => 'Bia',
+                'vakinha_campaign_title' => 'Acao Dash',
+            ],
+        ]);
+        Order::create([
+            'tenant_id' => $seller->id,
+            'status' => 'completed',
+            'amount' => 200,
+            'email' => 'produto@example.com',
+            'payment_method' => 'pix',
+            'metadata' => ['source' => 'checkout'],
+        ]);
+
+        $this->actingAs($seller)
+            ->get('/dashboard?period=total')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Dashboard/Index')
+                ->where('vakinha_dashboard.total_arrecadado', 120)
+                ->where('vakinha_dashboard.doacoes_nao_pagas', 25)
+                ->where('vakinha_dashboard.quantidade_geradas', 3)
+                ->where('vakinha_dashboard.efetividade', 66.7)
+                ->where('vakinha_dashboard.maior_doador.nome', 'Ana')
+                ->where('vakinha_dashboard.maior_doador.valor', 120)
+                ->where('vakinha_dashboard.maior_doador.quantidade', 2)
+                ->where('vakinha_dashboard.maiores_doacoes.0.valor', 80)
+                ->where('vakinha_dashboard.maiores_doacoes.0.nome', 'Ana'));
     }
 
     public function test_vakinha_fee_inherits_pix_when_missing(): void

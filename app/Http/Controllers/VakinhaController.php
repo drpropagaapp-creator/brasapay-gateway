@@ -7,16 +7,20 @@ use App\Models\User;
 use App\Models\VakinhaCampaign;
 use App\Services\MinimumChargeService;
 use App\Services\StorageService;
+use App\Services\Vakinha\VakinhaCampaignReportService;
 use App\Services\VakinhaAccess;
 use App\Support\HtmlSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class VakinhaController extends Controller
 {
+    public function __construct(private VakinhaCampaignReportService $reports) {}
+
     public function index(Request $request): Response
     {
         $tenantId = $this->assertAvailable($request);
@@ -76,20 +80,49 @@ class VakinhaController extends Controller
         $tenantId = $this->assertAvailable($request);
         $this->assertOwned($vakinha, $tenantId);
 
-        $donations = Order::query()
-            ->where('tenant_id', $tenantId)
-            ->where('metadata->source', 'vakinha')
-            ->where('metadata->vakinha_campaign_id', $vakinha->id)
+        $donations = $this->reports->donationsQuery($vakinha)
             ->orderByDesc('id')
-            ->limit(50)
-            ->get()
-            ->map(fn (Order $order) => $this->mapDonation($order))
-            ->values()
-            ->all();
+            ->paginate(25)
+            ->withQueryString()
+            ->through(fn (Order $order) => $this->reports->mapDonation($order));
 
         return Inertia::render('Vakinhas/Show', [
             'campaign' => $vakinha->toSellerArray(),
+            'report' => $this->reports->report($vakinha),
             'donations' => $donations,
+        ]);
+    }
+
+    public function exportDonors(Request $request, VakinhaCampaign $vakinha): StreamedResponse
+    {
+        $tenantId = $this->assertAvailable($request);
+        $this->assertOwned($vakinha, $tenantId);
+
+        return $this->reports->exportDonors($vakinha);
+    }
+
+    public function exportReport(Request $request, VakinhaCampaign $vakinha): StreamedResponse
+    {
+        $tenantId = $this->assertAvailable($request);
+        $this->assertOwned($vakinha, $tenantId);
+
+        $campaign = $vakinha->toSellerArray();
+        $report = $this->reports->report($vakinha);
+
+        return $this->reports->exportReport($vakinha, [
+            ['Vakinha', $campaign['title']],
+            ['Status', $campaign['status_label']],
+            ['Link público', $campaign['public_url']],
+            ['Meta', $campaign['goal_amount'] !== null ? $this->reports->csvMoney($campaign['goal_amount']) : ''],
+            ['Arrecadado', $this->reports->csvMoney($report['raised_amount'])],
+            ['Doações pagas', $report['paid_count']],
+            ['Doações geradas', $report['generated_count']],
+            ['Doações não pagas', $report['pending_count']],
+            ['Valor não pago', $this->reports->csvMoney($report['pending_amount'])],
+            ['Reembolsos', $report['refunded_count']],
+            ['Valor reembolsado', $this->reports->csvMoney($report['refunded_amount'])],
+            ['Efetividade (%)', $this->reports->csvMoney($report['effectiveness'])],
+            ['Doadores únicos', $report['unique_donors']],
         ]);
     }
 
@@ -226,22 +259,5 @@ class VakinhaController extends Controller
         }
 
         return $out !== [] ? array_values(array_unique($out)) : VakinhaCampaign::DEFAULT_SUGGESTED_AMOUNTS;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function mapDonation(Order $order): array
-    {
-        $meta = is_array($order->metadata) ? $order->metadata : [];
-
-        return [
-            'id' => $order->id,
-            'amount' => (float) $order->amount,
-            'status' => $order->status,
-            'name' => ! empty($meta['vakinha_anonymous']) ? 'Anônimo' : (string) ($meta['consumer_name'] ?? 'Apoiador'),
-            'email' => $order->email,
-            'created_at' => $order->created_at?->toIso8601String(),
-        ];
     }
 }

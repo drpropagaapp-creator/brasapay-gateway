@@ -95,6 +95,7 @@ function setStatus(campaign, next) {
                         <td class="px-4 py-3">{{ campaign.status_label }}</td>
                         <td class="px-4 py-3">
                             <div class="flex flex-wrap gap-2">
+                                <Link :href="`/plataforma/vakinhas/${campaign.id}`" class="text-xs font-medium text-[var(--color-primary)] underline">Ver detalhes</Link>
                                 <button v-if="campaign.status !== 'paused'" type="button" class="text-xs text-zinc-600 underline" @click="setStatus(campaign, 'paused')">Pausar</button>
                                 <button v-if="campaign.status !== 'active'" type="button" class="text-xs text-zinc-600 underline" @click="setStatus(campaign, 'active')">Reativar</button>
                                 <button v-if="campaign.status !== 'closed'" type="button" class="text-xs text-zinc-600 underline" @click="setStatus(campaign, 'closed')">Encerrar</button>

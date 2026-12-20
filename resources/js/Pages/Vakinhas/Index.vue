@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Link, usePage } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import LayoutInfoprodutor from '@/Layouts/LayoutInfoprodutor.vue';
 import Button from '@/components/ui/Button.vue';
 import AuroraPageHeader from '@/components/aurora/AuroraPageHeader.vue';
@@ -19,6 +19,14 @@ const copiedId = ref(null);
 
 function formatBRL(value) {
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
+}
+
+function openDetails(campaign) {
+    router.visit(`/vakinhas/${campaign.id}`);
+}
+
+function downloadFile(url) {
+    window.location.href = url;
 }
 
 async function copyLink(campaign) {
@@ -94,13 +102,14 @@ const empty = computed(() => !props.campaigns.length);
                             <p class="text-xs text-zinc-500">{{ campaign.donations_count }} {{ campaign.donations_count === 1 ? 'doação' : 'doações' }}</p>
                         </div>
                     </Link>
-                    <div class="flex gap-2 border-t border-zinc-100 px-4 py-3 dark:border-zinc-800">
-                        <Button type="button" variant="secondary" class="flex-1" @click="copyLink(campaign)">
+                    <div class="flex flex-wrap gap-2 border-t border-zinc-100 px-4 py-3 dark:border-zinc-800">
+                        <Button type="button" class="min-w-[7rem] flex-1" @click="openDetails(campaign)">Detalhes</Button>
+                        <Button type="button" variant="secondary" class="min-w-[7rem] flex-1" @click="copyLink(campaign)">
                             {{ copiedId === campaign.id ? 'Link copiado' : 'Copiar link' }}
                         </Button>
-                        <Link :href="`/vakinhas/${campaign.id}/editar`" class="flex-1">
-                            <Button type="button" variant="secondary" class="w-full">Editar</Button>
-                        </Link>
+                        <Button type="button" variant="secondary" class="min-w-[7rem] flex-1" @click="router.visit(`/vakinhas/${campaign.id}/editar`)">Editar</Button>
+                        <Button type="button" variant="secondary" class="min-w-[7rem] flex-1" @click="downloadFile(`/vakinhas/${campaign.id}/doadores.csv`)">Exportar doadores</Button>
+                        <Button type="button" variant="secondary" class="min-w-[7rem] flex-1" @click="downloadFile(`/vakinhas/${campaign.id}/relatorio.csv`)">Exportar relatório</Button>
                     </div>
                 </article>
             </div>

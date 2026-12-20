@@ -4,6 +4,7 @@ import { router, usePage } from '@inertiajs/vue3';
 import LayoutInfoprodutor from '@/Layouts/LayoutInfoprodutor.vue';
 import { useI18n } from '@/composables/useI18n';
 import { useSellerDashboardTemplate } from '@/composables/useSellerDashboardTemplate';
+import DashboardViewVakinha from '@/components/dashboard/DashboardViewVakinha.vue';
 
 defineOptions({ layout: LayoutInfoprodutor });
 
@@ -56,7 +57,34 @@ const props = defineProps({
     has_affiliate_enrollments: { type: Boolean, default: false },
     affiliate_stats: { type: Object, default: null },
     affiliate_recent_sales: { type: Array, default: () => [] },
+    vakinha_dashboard: { type: Object, default: null },
 });
+
+const showVakinhaTab = computed(() => Boolean(props.vakinha_dashboard) && Boolean(page.props.vakinha_enabled_effective));
+const activeTab = computed(() => {
+    if (!showVakinhaTab.value) return 'vendas';
+    const query = String(page.url || '').split('?')[1] || '';
+    return new URLSearchParams(query).get('aba') === 'vakinha' ? 'vakinha' : 'vendas';
+});
+
+function dashboardQuery(extra = {}) {
+    const query = { period: props.period, ...extra };
+    if (props.period === 'personalizado') {
+        query.from = fromDate.value || props.from || todayIso();
+        query.to = toDate.value || props.to || todayIso();
+    }
+    if (activeTab.value === 'vakinha' || extra.aba === 'vakinha') {
+        query.aba = 'vakinha';
+    }
+    if (extra.aba === 'vendas') {
+        delete query.aba;
+    }
+    return query;
+}
+
+function setDashboardTab(tab) {
+    router.get('/dashboard', dashboardQuery({ aba: tab }), { preserveState: false });
+}
 
 const periodOptions = [
     { value: 'hoje', label: t('period.today', 'Hoje') },
@@ -105,23 +133,23 @@ const dashboardLabels = computed(() => ({
 function setPeriod(value) {
     if (value === 'personalizado') {
         const today = todayIso();
-        router.get('/dashboard', {
+        router.get('/dashboard', dashboardQuery({
             period: 'personalizado',
             from: fromDate.value || props.from || today,
             to: toDate.value || props.to || today,
-        }, { preserveState: false });
+        }), { preserveState: false });
         return;
     }
-    router.get('/dashboard', { period: value }, { preserveState: false });
+    router.get('/dashboard', dashboardQuery({ period: value }), { preserveState: false });
 }
 
 function applyCustomPeriod() {
     const today = todayIso();
-    router.get('/dashboard', {
+    router.get('/dashboard', dashboardQuery({
         period: 'personalizado',
         from: fromDate.value || today,
         to: toDate.value || today,
-    }, { preserveState: false });
+    }), { preserveState: false });
 }
 
 function chartCategory(point) {
@@ -279,9 +307,45 @@ const sharedViewProps = computed(() => ({
 
 <template>
     <div class="space-y-6">
+        <div v-if="showVakinhaTab" class="flex gap-2">
+            <button
+                type="button"
+                class="rounded-xl px-4 py-2 text-sm font-medium"
+                :class="activeTab === 'vendas'
+                    ? 'bg-[var(--color-primary)] text-white'
+                    : 'border border-zinc-200 bg-white text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200'"
+                @click="setDashboardTab('vendas')"
+            >
+                Vendas
+            </button>
+            <button
+                type="button"
+                class="rounded-xl px-4 py-2 text-sm font-medium"
+                :class="activeTab === 'vakinha'
+                    ? 'bg-[var(--color-primary)] text-white'
+                    : 'border border-zinc-200 bg-white text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200'"
+                @click="setDashboardTab('vakinha')"
+            >
+                Vakinha
+            </button>
+        </div>
+
+        <DashboardViewVakinha
+            v-if="activeTab === 'vakinha' && vakinha_dashboard"
+            :period="period"
+            :period-options="periodOptions"
+            :values-visible="valuesVisible"
+            :chart-granularity="chart_granularity"
+            :dashboard="vakinha_dashboard"
+            :display-currency="displayCurrency"
+            :display-number="displayNumber"
+            :is-dark-mode="isDarkMode"
+            @update:period="setPeriod"
+            @toggle-values="valuesVisible = !valuesVisible"
+        />
         <component
             :is="dashboardView"
-            v-if="dashboardView"
+            v-else-if="dashboardView"
             v-bind="sharedViewProps"
             @update:period="setPeriod"
             @toggle-values="valuesVisible = !valuesVisible"

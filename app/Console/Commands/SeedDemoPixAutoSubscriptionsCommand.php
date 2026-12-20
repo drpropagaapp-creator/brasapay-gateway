@@ -99,7 +99,8 @@ class SeedDemoPixAutoSubscriptionsCommand extends Command
         ], $price);
 
         foreach (['hoje', 'ontem', '7dias', 'mes', 'ano', 'total'] as $period) {
-            Cache::forget('dashboard:v8:'.$tenantId.':'.$seller->id.':'.$period.'::');
+            Cache::forget('dashboard:v9:'.$tenantId.':'.$seller->id.':'.$period.':::vendas');
+            Cache::forget('dashboard:v9:'.$tenantId.':'.$seller->id.':'.$period.':::vakinha');
         }
 
         $this->info('Assinaturas fictícias de Pix automático criadas para '.$seller->email.'.');
