@@ -29,6 +29,7 @@ class VakinhaCampaign extends Model
         'ends_at',
         'suggested_amounts',
         'status',
+        'require_cpf',
         'raised_amount',
         'donations_count',
     ];
@@ -40,6 +41,7 @@ class VakinhaCampaign extends Model
             'raised_amount' => 'decimal:2',
             'donations_count' => 'integer',
             'suggested_amounts' => 'array',
+            'require_cpf' => 'boolean',
             'ends_at' => 'datetime',
         ];
     }
@@ -154,6 +156,7 @@ class VakinhaCampaign extends Model
             'ends_at' => $this->ends_at?->toIso8601String(),
             'suggested_amounts' => $this->suggestedAmountsList(),
             'status' => $this->status,
+            'require_cpf' => $this->require_cpf !== false,
             'status_label' => $this->statusLabel(),
             'raised_amount' => (float) $this->raised_amount,
             'donations_count' => (int) $this->donations_count,

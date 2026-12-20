@@ -361,4 +361,76 @@ class VakinhaFlowTest extends TestCase
         $this->assertSame(3.5, $defaults['vakinha']['percent']);
         $this->assertSame(0.4, $defaults['vakinha']['fixed']);
     }
+
+    public function test_public_vakinha_html_shares_campaign_name_for_link_preview(): void
+    {
+        $seller = $this->approvedSeller();
+        VakinhaAccess::setTenantEnabled((int) $seller->id, true);
+
+        VakinhaCampaign::create([
+            'tenant_id' => $seller->id,
+            'title' => 'Ajuda para o tratamento',
+            'slug' => 'ajuda-tratamento',
+            'description' => '<p>Pedido de ajuda para o tratamento.</p>',
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+        ]);
+
+        $this->get('/vakinha/ajuda-tratamento')
+            ->assertOk()
+            ->assertSee('property="og:title" content="Ajuda para o tratamento"', false)
+            ->assertSee('Pedido de ajuda para o tratamento.', false)
+            ->assertInertia(fn ($page) => $page->where('campaign.require_cpf', true));
+    }
+
+    public function test_seller_can_hide_cpf_and_donation_does_not_require_it(): void
+    {
+        $seller = $this->approvedSeller();
+        VakinhaAccess::setTenantEnabled((int) $seller->id, true);
+
+        $campaign = VakinhaCampaign::create([
+            'tenant_id' => $seller->id,
+            'title' => 'Sem CPF',
+            'slug' => 'sem-cpf',
+            'description' => 'Descricao',
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+            'require_cpf' => true,
+        ]);
+
+        $this->actingAs($seller)->post('/vakinhas/'.$campaign->id, [
+            'title' => 'Sem CPF',
+            'description' => 'Descricao',
+            'require_cpf' => 0,
+        ])->assertRedirect();
+
+        $this->assertFalse((bool) $campaign->fresh()->require_cpf);
+
+        $this->get('/vakinha/sem-cpf')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('campaign.require_cpf', false));
+
+        $mock = Mockery::mock(PaymentService::class);
+        $mock->shouldReceive('createPixPayment')
+            ->once()
+            ->andReturnUsing(function ($order) {
+                $order->update(['gateway' => 'fake', 'gateway_id' => 'tx-vakinha-sem-cpf']);
+
+                return [
+                    'transaction_id' => 'tx-vakinha-sem-cpf',
+                    'gateway' => 'fake',
+                    'qrcode' => 'qr-data',
+                    'copy_paste' => '00020126580014br.gov.bcb.pix',
+                ];
+            });
+        $this->instance(PaymentService::class, $mock);
+
+        $this->post('/vakinha/sem-cpf/doar', [
+            'amount' => 20,
+            'name' => 'Maria Doadora',
+            'email' => 'maria@example.com',
+        ])->assertRedirect();
+
+        $order = Order::query()->where('tenant_id', $seller->id)->latest('id')->first();
+        $this->assertNotNull($order);
+        $this->assertNull($order->cpf);
+    }
 }

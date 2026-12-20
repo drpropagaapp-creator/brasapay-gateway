@@ -49,6 +49,22 @@ class VakinhaPublicController extends Controller
         $raised = (float) $campaign->raised_amount;
         $progress = ($goal !== null && $goal > 0) ? min(100, round(($raised / $goal) * 100, 1)) : null;
 
+        $shareDescription = trim(html_entity_decode(strip_tags((string) $campaign->description), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $shareDescription = preg_replace('/\s+/u', ' ', $shareDescription) ?? '';
+        if (mb_strlen($shareDescription) > 180) {
+            $shareDescription = rtrim(mb_substr($shareDescription, 0, 177)).'...';
+        }
+        if ($shareDescription === '') {
+            $shareDescription = 'Ajude esta Vakinha.';
+        }
+
+        view()->share('sharePreview', [
+            'title' => $campaign->title,
+            'description' => $shareDescription,
+            'image' => $campaign->imageUrl(),
+            'url' => $campaign->publicUrl(),
+        ]);
+
         return Inertia::render('Vakinha/Show', [
             'campaign' => [
                 'title' => $campaign->title,
@@ -63,6 +79,7 @@ class VakinhaPublicController extends Controller
                 'created_at' => $campaign->created_at?->toIso8601String(),
                 'suggested_amounts' => $campaign->suggestedAmountsList(),
                 'can_donate' => $campaign->canAcceptDonations(),
+                'require_cpf' => $campaign->require_cpf !== false,
                 'status_label' => $campaign->statusLabel(),
                 'organizer_name' => $owner?->trade_name ?: ($owner?->name ?: 'Organizador'),
                 'public_url' => $campaign->publicUrl(),
@@ -77,18 +94,19 @@ class VakinhaPublicController extends Controller
     {
         $campaign = $this->findCampaign($slug);
 
+        $requireCpf = $campaign->require_cpf !== false;
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999'],
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
-            'cpf' => ['required', 'string', 'max:14'],
+            'cpf' => [$requireCpf ? 'required' : 'nullable', 'string', 'max:14'],
             'anonymous' => ['nullable', 'boolean'],
         ]);
 
         $result = $service->donate($campaign, round((float) $validated['amount'], 2), [
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'cpf' => $validated['cpf'],
+            'cpf' => (string) ($validated['cpf'] ?? ''),
             'anonymous' => $request->boolean('anonymous'),
         ]);
 

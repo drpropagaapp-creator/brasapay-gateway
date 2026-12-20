@@ -67,7 +67,11 @@ const descriptionIsHtml = computed(() => /<\/?[a-z][\s\S]*>/i.test(props.campaig
 </script>
 
 <template>
-    <Head :title="campaign.title" />
+    <Head>
+        <title>{{ campaign.title }}</title>
+        <meta property="og:title" :content="campaign.title" />
+        <meta v-if="campaign.image_url" property="og:image" :content="campaign.image_url" />
+    </Head>
     <div class="min-h-screen bg-zinc-50 text-zinc-900">
         <header class="border-b border-zinc-200 bg-white">
             <div class="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
@@ -188,7 +192,7 @@ const descriptionIsHtml = computed(() => /<\/?[a-z][\s\S]*>/i.test(props.campaig
                     <input v-model="form.email" type="email" required class="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2" />
                     <p v-if="form.errors.email" class="mt-1 text-sm text-red-600">{{ form.errors.email }}</p>
                 </div>
-                <div>
+                <div v-if="campaign.require_cpf !== false">
                     <label class="text-sm font-medium">CPF</label>
                     <input v-model="form.cpf" required class="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2" />
                     <p v-if="form.errors.cpf" class="mt-1 text-sm text-red-600">{{ form.errors.cpf }}</p>

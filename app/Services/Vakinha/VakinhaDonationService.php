@@ -39,10 +39,13 @@ class VakinhaDonationService
         app(MinimumChargeService::class)->assertPlatformCheckout($amountBrl, $tenantId);
 
         $cpf = BrazilianDocuments::digits($donor['cpf'] ?? '');
-        if (! BrazilianDocuments::isValidCpf($cpf)) {
-            throw ValidationException::withMessages([
-                'cpf' => 'Informe um CPF válido.',
-            ]);
+        $requireCpf = $campaign->require_cpf !== false;
+        if ($requireCpf || $cpf !== '') {
+            if (! BrazilianDocuments::isValidCpf($cpf)) {
+                throw ValidationException::withMessages([
+                    'cpf' => 'Informe um CPF válido.',
+                ]);
+            }
         }
 
         $name = trim((string) ($donor['name'] ?? ''));
@@ -53,6 +56,7 @@ class VakinhaDonationService
             'name' => $name,
             'email' => $email,
             'cpf' => $cpf,
+            'document' => $cpf,
         ];
 
         $metadata = [
@@ -74,7 +78,7 @@ class VakinhaDonationService
             'status' => 'pending',
             'amount' => round($amountBrl, 2),
             'email' => $email,
-            'cpf' => $cpf,
+            'cpf' => $cpf !== '' ? $cpf : null,
             'phone' => null,
             'customer_ip' => request()->ip(),
             'gateway' => null,
