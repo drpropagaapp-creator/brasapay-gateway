@@ -190,6 +190,117 @@ class PushinPayDriver implements GatewayDriver
     }
 
     /**
+     * Saque PIX. POST /pix/cashOut. Valor em centavos, mínimo 100 (R$ 1,00).
+     * A PushinPay só liquida chave vinculada ao CPF/CNPJ do titular da conta.
+     *
+     * @param  array<string, mixed>  $credentials
+     * @return array{ok: bool, pending?: bool, transaction_id?: string|null, status?: string|null, error?: string, raw?: array<string, mixed>}
+     */
+    public function createCashOut(
+        array $credentials,
+        int $valueCentavos,
+        string $pixKey,
+        string $receiverNationalRegistration,
+        string $webhookUrl
+    ): array {
+        $token = $this->getToken($credentials);
+        if ($token === null) {
+            return ['ok' => false, 'error' => 'Pushin Pay: API Token não configurado.'];
+        }
+        if ($valueCentavos < 100) {
+            return ['ok' => false, 'error' => 'Pushin Pay: o valor mínimo do saque é R$ 1,00.'];
+        }
+
+        $document = preg_replace('/\D/', '', $receiverNationalRegistration) ?? '';
+        $keyDigits = preg_replace('/\D/', '', $pixKey) ?? '';
+        if ($document === '' || ! in_array(strlen($document), [11, 14], true)) {
+            return ['ok' => false, 'error' => 'Pushin Pay: informe o CPF ou CNPJ do titular da chave PIX.'];
+        }
+        if ($keyDigits === '' || ! in_array(strlen($keyDigits), [11, 14], true)) {
+            return ['ok' => false, 'error' => 'Pushin Pay: o saque só aceita chave PIX do tipo CPF ou CNPJ.'];
+        }
+
+        $body = [
+            'value' => $valueCentavos,
+            'pix_key_type' => 'national_registration',
+            'pix_key' => $keyDigits,
+            'receiver_national_registration' => $document,
+        ];
+        $webhookUrl = trim($webhookUrl);
+        if ($webhookUrl !== '') {
+            $body['webhook_url'] = $webhookUrl;
+        }
+
+        try {
+            $response = $this->http($token)->post($this->getBaseUrl($credentials).'/pix/cashOut', $body);
+        } catch (\Throwable $e) {
+            Log::warning('PushinPayDriver createCashOut request failed', [
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
+
+            return ['ok' => false, 'error' => 'Pushin Pay: falha de comunicação ao solicitar o saque.'];
+        }
+
+        $data = $response->json();
+        $raw = is_array($data) ? $data : [];
+        if (! $response->successful()) {
+            $message = $raw['message'] ?? $raw['error'] ?? 'Não foi possível solicitar o saque.';
+            if (is_array($message)) {
+                $message = json_encode($message);
+            }
+            $errors = $raw['errors'] ?? [];
+            if (is_array($errors) && $errors !== []) {
+                $first = reset($errors);
+                $message = is_array($first) ? (reset($first) ?? $message) : (string) $first;
+            }
+            Log::warning('PushinPayDriver createCashOut failed', [
+                'status' => $response->status(),
+                'message' => $message,
+            ]);
+
+            return [
+                'ok' => false,
+                'error' => 'Pushin Pay: '.trim((string) $message),
+                'raw' => $raw,
+            ];
+        }
+
+        $id = trim((string) ($raw['id'] ?? ''));
+        if ($id === '') {
+            return ['ok' => false, 'error' => 'Pushin Pay: resposta de saque sem identificador.', 'raw' => $raw];
+        }
+
+        $status = strtolower(trim((string) ($raw['status'] ?? 'created')));
+        if (in_array($status, ['canceled', 'cancelled'], true)) {
+            return [
+                'ok' => false,
+                'error' => 'Pushin Pay: o saque foi cancelado. A chave PIX precisa pertencer ao titular da conta.',
+                'transaction_id' => $id,
+                'status' => 'cancelled',
+                'raw' => $raw,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'pending' => $status !== 'paid',
+            'transaction_id' => $id,
+            'status' => $status === 'paid' ? 'paid' : 'pending',
+            'raw' => $raw,
+        ];
+    }
+
+    /**
+     * Status do saque: a consulta é a mesma da cobrança (GET /transactions/{id}).
+     *
+     * @param  array<string, mixed>  $credentials
+     */
+    public function getCashOutStatus(string $transactionId, array $credentials): ?string
+    {
+        return $this->refreshTransactionStatus($transactionId, $credentials);
+    }
+
+    /**
      * Estorno total. POST /transactions/{id}/refund. Prazo da PushinPay: 30 dias.
      * Não cancela uma assinatura PIX recorrente.
      *

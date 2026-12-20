@@ -112,7 +112,7 @@ class GatewaysController extends Controller
         $webhookHelp = null;
         if ($slug === 'pushinpay') {
             $webhookUrl = GatewayWebhookUrl::forGateway('pushinpay');
-            $webhookHelp = 'O sistema já envia esta URL em cada cobrança. O Webhook Secret continua obrigatório: vale como HMAC (X-Webhook-Signature) ou como o valor do header cadastrado no painel da PushinPay. Sem secret, o webhook responde 401. A consulta de status no checkout respeita 1 chamada por minuto.';
+            $webhookHelp = 'O sistema já envia esta URL em cada cobrança e em cada saque. O Webhook Secret continua obrigatório: vale como HMAC (X-Webhook-Signature) ou como o valor do header cadastrado no painel da PushinPay. Sem secret, o webhook responde 401. A consulta de status respeita 1 chamada por minuto. Saque PIX: a Pushin Pay só liquida chave vinculada ao CPF/CNPJ do titular da conta.';
         } elseif ($slug === 'spacepag') {
             $webhookUrl = GatewayWebhookUrl::forGateway('spacepag');
             $webhookHelp = 'Spacepag está oculto da ordem de cobrança padrão, mas o driver/webhook permanecem. Configure Webhook Secret (HMAC). Sem secret, callbacks retornam 401.';

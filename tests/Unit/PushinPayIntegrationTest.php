@@ -124,4 +124,52 @@ class PushinPayIntegrationTest extends TestCase
                 && $request['defense'] === 'Cliente recebeu o acesso.';
         });
     }
+
+    public function test_cash_out_posts_national_registration_payload(): void
+    {
+        Http::fake([
+            'api.pushinpay.com.br/api/pix/cashOut' => Http::response([
+                'id' => 'cashout-1',
+                'status' => 'created',
+                'value' => 5000,
+            ], 200),
+        ]);
+
+        $result = (new PushinPayDriver)->createCashOut(
+            ['api_token' => 'tok'],
+            5000,
+            '123.456.789-00',
+            '12345678900',
+            'https://example.com/webhooks/gateways/pushinpay'
+        );
+
+        $this->assertTrue($result['ok']);
+        $this->assertTrue($result['pending']);
+        $this->assertSame('cashout-1', $result['transaction_id']);
+        Http::assertSent(function ($request) {
+            return $request->method() === 'POST'
+                && str_contains($request->url(), '/pix/cashOut')
+                && $request['value'] === 5000
+                && $request['pix_key_type'] === 'national_registration'
+                && $request['pix_key'] === '12345678900'
+                && $request['receiver_national_registration'] === '12345678900';
+        });
+    }
+
+    public function test_cash_out_below_minimum_is_rejected(): void
+    {
+        Http::fake();
+
+        $result = (new PushinPayDriver)->createCashOut(
+            ['api_token' => 'tok'],
+            50,
+            '12345678900',
+            '12345678900',
+            'https://example.com/hook'
+        );
+
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString('1,00', (string) ($result['error'] ?? ''));
+        Http::assertNothingSent();
+    }
 }

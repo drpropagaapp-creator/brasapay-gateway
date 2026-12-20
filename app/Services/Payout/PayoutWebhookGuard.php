@@ -3,8 +3,10 @@
 namespace App\Services\Payout;
 
 use App\Gateways\Bspay\BspayDriver;
+use App\Gateways\PushinPay\PushinPayDriver;
 use App\Gateways\Xpag\XpagDriver;
 use App\Jobs\ReconcileBspayWithdrawalJob;
+use App\Jobs\ReconcilePushinPayWithdrawalJob;
 use App\Jobs\ReconcileVersellWithdrawalJob;
 use App\Jobs\ReconcileXpagWithdrawalJob;
 use App\Models\GatewayCredential;
@@ -193,6 +195,7 @@ final class PayoutWebhookGuard
         return match ($provider) {
             'bspay' => self::fetchBspay($withdrawal),
             'xpag' => self::fetchXpag($withdrawal),
+            'pushinpay' => self::fetchPushinPay($withdrawal),
             default => null,
         };
     }
@@ -255,6 +258,34 @@ final class PayoutWebhookGuard
         }
     }
 
+    private static function fetchPushinPay(Withdrawal $withdrawal): ?string
+    {
+        $tx = trim((string) $withdrawal->payout_external_id);
+        if ($tx === '') {
+            return null;
+        }
+
+        $cred = GatewayCredential::resolveForPayment(null, 'pushinpay');
+        if ($cred === null || ! $cred->is_connected) {
+            return null;
+        }
+        $credentials = $cred->getDecryptedCredentials();
+        if ($credentials === []) {
+            return null;
+        }
+
+        try {
+            return (new PushinPayDriver)->getCashOutStatus($tx, $credentials);
+        } catch (\Throwable $e) {
+            Log::warning('PayoutWebhookGuard: Pushin Pay consulta falhou', [
+                'withdrawal_id' => $withdrawal->id,
+                'error' => mb_substr($e->getMessage(), 0, 300),
+            ]);
+
+            return null;
+        }
+    }
+
     private static function queueReconcile(Withdrawal $withdrawal, string $provider): void
     {
         $id = (int) $withdrawal->id;
@@ -262,6 +293,7 @@ final class PayoutWebhookGuard
             match ($provider) {
                 'bspay' => ReconcileBspayWithdrawalJob::dispatch($id),
                 'xpag' => ReconcileXpagWithdrawalJob::dispatch($id),
+                'pushinpay' => ReconcilePushinPayWithdrawalJob::dispatch($id),
                 'versell' => ReconcileVersellWithdrawalJob::dispatch($id),
                 default => null,
             };
