@@ -260,6 +260,7 @@ return [
                 ['key' => 'webhook_header_name', 'label' => 'Nome do header do webhook (opcional — o mesmo cadastrado no painel PushinPay)', 'type' => 'text', 'optional' => true],
                 ['key' => 'webhook_secret', 'label' => 'Webhook Secret (HMAC ou o valor do header do painel)', 'type' => 'password'],
                 ['key' => 'sandbox', 'label' => 'Usar ambiente de homologação (sandbox)', 'type' => 'boolean'],
+                ['key' => 'pushinpay_payout_min_brl', 'label' => 'Mínimo líquido de payout (R$)', 'type' => 'text', 'optional' => true],
                 ['key' => 'pushinpay_admin_fee_pix_brl', 'label' => 'Taxa PIX paga à Pushin Pay (R$ fixo)', 'type' => 'text', 'optional' => true],
                 ['key' => 'pushinpay_admin_fee_pix_percent', 'label' => 'Taxa PIX paga à Pushin Pay (% entrada)', 'type' => 'text', 'optional' => true],
                 ['key' => 'pushinpay_admin_fee_payout_brl', 'label' => 'Taxa de saque paga à Pushin Pay (R$ fixo)', 'type' => 'text', 'optional' => true],

@@ -12,6 +12,7 @@ use App\Jobs\ReconcileWooviWithdrawalJob;
 use App\Jobs\ReconcileXflowWithdrawalJob;
 use App\Jobs\ReconcileOktoWithdrawalJob;
 use App\Jobs\ReconcileXpagWithdrawalJob;
+use App\Jobs\ReconcilePushinPayWithdrawalJob;
 use App\Models\Withdrawal;
 use App\Services\Bspay\BspayPayoutService;
 use App\Services\CajuPay\CajuPayAccountResolver;
@@ -26,11 +27,12 @@ use App\Services\Woovi\WooviPayoutService;
 use App\Services\Xflow\XflowPayoutService;
 use App\Services\Okto\OktoPayoutService;
 use App\Services\Xpag\XpagPayoutService;
+use App\Services\PushinPay\PushinPayPayoutService;
 use Plugins\OnlyUp\OnlyUpPayoutService;
 use Plugins\OnlyUp\ReconcileOnlyUpWithdrawalJob;
 
 /**
- * Envia saque ao provedor PIX configurado (CajuPay, Spacepag, Woovi, BSPay, Versell, Xflow, Okto, XPag ou OnlyUp) após solicitação do infoprodutor.
+ * Envia saque ao provedor PIX configurado (CajuPay, Spacepag, Woovi, BSPay, Versell, Xflow, Okto, XPag, Pushin Pay ou OnlyUp) após solicitação do infoprodutor.
  */
 class WithdrawalAutoPayoutService
 {
@@ -60,6 +62,7 @@ class WithdrawalAutoPayoutService
             'xflow' => $this->attemptXflow($withdrawal),
             'okto' => $this->attemptOkto($withdrawal),
             'xpag' => $this->attemptXpag($withdrawal),
+            'pushinpay' => $this->attemptPushinPay($withdrawal),
             'onlyup' => $this->attemptOnlyUp($withdrawal),
             default => ['ok' => false, 'skipped' => true, 'reason' => 'no_payout_gateway'],
         };
@@ -690,6 +693,86 @@ class WithdrawalAutoPayoutService
         $prev = is_array($withdrawal->payout_meta) ? $withdrawal->payout_meta : [];
         $withdrawal->update([
             'payout_provider' => 'xpag',
+            'payout_meta' => $prev + [
+                'last_error' => $result['error'] ?? 'Erro desconhecido',
+                'last_attempt_at' => now()->toIso8601String(),
+                'auto' => true,
+            ],
+        ]);
+
+        return [
+            'ok' => false,
+            'skipped' => false,
+            'error' => $result['error'] ?? 'Falha ao enviar o saque via PIX.',
+        ];
+    }
+
+    /**
+     * Pushin Pay retorna created; conclusão via webhook ou reconciliação (consulta no máximo 1x/min).
+     *
+     * @return array{ok: bool, skipped?: bool, reason?: string, error?: string, pending?: bool}
+     */
+    public function attemptPushinPay(Withdrawal $withdrawal): array
+    {
+        if ($withdrawal->status !== MerchantWithdrawalService::STATUS_PROCESSING) {
+            return ['ok' => false, 'skipped' => true, 'reason' => 'not_processing'];
+        }
+
+        $cred = GatewayCredential::resolveForPayment(null, 'pushinpay');
+        if ($cred === null || ! $cred->is_connected) {
+            return ['ok' => false, 'skipped' => true, 'reason' => 'pushinpay_not_configured'];
+        }
+
+        $tenantId = (int) $withdrawal->tenant_id;
+        $owner = User::query()
+            ->where('tenant_id', $tenantId)
+            ->where('role', User::ROLE_INFOPRODUTOR)
+            ->first();
+        if ($owner === null) {
+            $owner = User::query()->where('id', $tenantId)->where('role', User::ROLE_INFOPRODUTOR)->first();
+        }
+        if ($owner === null) {
+            return ['ok' => false, 'skipped' => true, 'reason' => 'no_owner'];
+        }
+
+        $settings = is_array($owner->payout_settings) ? $owner->payout_settings : [];
+        $fromWithdrawal = WithdrawalPayoutDestination::fromWithdrawal($withdrawal);
+        $pixKey = $fromWithdrawal['pix_key'] ?? PayoutUserSettings::pixKey($settings);
+        if ($pixKey === '') {
+            return ['ok' => false, 'skipped' => true, 'reason' => 'no_pix_key'];
+        }
+
+        $payout = new PushinPayPayoutService;
+        $result = $payout->sendWithdrawalToPix($withdrawal->fresh(), $owner);
+
+        if ($result['ok'] ?? false) {
+            $prev = is_array($withdrawal->payout_meta) ? $withdrawal->payout_meta : [];
+            $withdrawal->update([
+                'payout_manual' => false,
+                'payout_provider' => 'pushinpay',
+                'payout_external_id' => $result['transaction_id'] ?? null,
+                'payout_meta' => array_merge($prev, array_filter([
+                    'api_status' => ($result['pending'] ?? true) ? 'pending' : 'paid',
+                    'requested_at' => now()->toIso8601String(),
+                    'auto' => true,
+                ])),
+            ]);
+
+            if (! ($result['pending'] ?? true)) {
+                MerchantWithdrawalService::markPaid($withdrawal->fresh());
+
+                return ['ok' => true, 'pending' => false];
+            }
+
+            ReconcilePushinPayWithdrawalJob::dispatch($withdrawal->fresh()->id)
+                ->delay(now()->addSeconds(90));
+
+            return ['ok' => true, 'pending' => true];
+        }
+
+        $prev = is_array($withdrawal->payout_meta) ? $withdrawal->payout_meta : [];
+        $withdrawal->update([
+            'payout_provider' => 'pushinpay',
             'payout_meta' => $prev + [
                 'last_error' => $result['error'] ?? 'Erro desconhecido',
                 'last_attempt_at' => now()->toIso8601String(),

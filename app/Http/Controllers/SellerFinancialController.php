@@ -161,6 +161,7 @@ class SellerFinancialController extends Controller
             'cajupay', 'versell' => 'label_and_key',
             'spacepag' => 'key_and_receiver',
             'woovi', 'bspay', 'onlyup', 'xflow', 'okto', 'xpag' => 'pix_key_only',
+            'pushinpay' => 'pix_document_only',
             default => null,
         };
         $cajuPixOwnerDocumentHint = '';
@@ -369,6 +370,32 @@ class SellerFinancialController extends Controller
             return redirect()->route('financeiro.seller.index')->with('success', 'Dados para recebimento de saques salvos.');
         }
 
+        if ($slug === 'pushinpay') {
+            $validated = $request->validate([
+                'pix_key' => ['required', 'string', 'max:120'],
+                'pix_key_type' => ['required', 'string', 'in:cpf,cnpj'],
+            ]);
+
+            $settings = is_array($user->payout_settings) ? $user->payout_settings : [];
+            $pkt = $validated['pix_key_type'];
+            $pk = BrazilianDocumentDigits::onlyDigits($validated['pix_key']);
+            if (! BrazilianDocumentDigits::isValidCpfOrCnpjLength($pk)
+                || ($pkt === 'cpf' && strlen($pk) !== 11)
+                || ($pkt === 'cnpj' && strlen($pk) !== 14)) {
+                throw ValidationException::withMessages([
+                    'pix_key' => 'Informe um CPF ou CNPJ válido. A Pushin Pay só envia saque para chave do titular.',
+                ]);
+            }
+            $settings['payout_pix_key'] = $pk;
+            $settings['payout_pix_key_type'] = $pkt;
+            $user->payout_settings = $settings;
+            $user->save();
+
+            $this->logPayoutSettingsUpdated($user, $settings);
+
+            return redirect()->route('financeiro.seller.index')->with('success', 'Chave PIX para saques salva.');
+        }
+
         if (in_array($slug, ['woovi', 'bspay', 'onlyup', 'xflow', 'okto', 'xpag'], true)) {
             $validated = $request->validate([
                 'pix_key' => ['required', 'string', 'max:120'],
@@ -470,6 +497,16 @@ class SellerFinancialController extends Controller
             if (PayoutUserSettings::pixKey($settings) === '' || PayoutUserSettings::pixKeyType($settings) === '') {
                 throw ValidationException::withMessages([
                     'amount' => 'Cadastre a chave PIX de destino (seção acima) antes de solicitar o saque.',
+                ]);
+            }
+        }
+        if ($slug === 'pushinpay') {
+            $settings = is_array($user->payout_settings) ? $user->payout_settings : [];
+            $pixKeyType = strtolower(PayoutUserSettings::pixKeyType($settings));
+            $pixKey = BrazilianDocumentDigits::onlyDigits(PayoutUserSettings::pixKey($settings));
+            if ($pixKey === '' || ! in_array($pixKeyType, ['cpf', 'cnpj'], true) || ! BrazilianDocumentDigits::isValidCpfOrCnpjLength($pixKey)) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Cadastre a chave PIX de destino (CPF ou CNPJ) antes de solicitar o saque.',
                 ]);
             }
         }

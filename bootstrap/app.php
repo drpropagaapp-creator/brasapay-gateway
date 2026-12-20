@@ -239,6 +239,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('withdrawals:reconcile-xflow --limit=80 --min-age-minutes=0')->everyMinute();
         $schedule->command('withdrawals:reconcile-okto --limit=80 --min-age-minutes=0')->everyMinute();
         $schedule->command('withdrawals:reconcile-xpag --limit=80 --min-age-minutes=0')->everyMinute();
+        $schedule->command('withdrawals:reconcile-pushinpay --limit=80 --min-age-minutes=1')->everyTwoMinutes();
         $schedule->command('versell:reconcile-infractions --hours=72')->everyFiveMinutes()->withoutOverlapping(10);
         $schedule->command('versell:reconcile-pix-auto --limit=80')->everyFiveMinutes()->withoutOverlapping(10);
         $schedule->command('linaopenx:reconcile-pix-auto --limit=80')->everyFiveMinutes()->withoutOverlapping(10);
