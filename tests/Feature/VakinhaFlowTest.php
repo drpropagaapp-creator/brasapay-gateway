@@ -1,0 +1,357 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Events\OrderCompleted;
+use App\Models\Order;
+use App\Models\Setting;
+use App\Models\User;
+use App\Models\VakinhaCampaign;
+use App\Models\WalletTransaction;
+use App\Services\EffectiveMerchantFees;
+use App\Services\PaymentService;
+use App\Services\VakinhaAccess;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
+use Mockery;
+use Tests\TestCase;
+
+class VakinhaFlowTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->allowNullableOrderProductId();
+    }
+
+    private function allowNullableOrderProductId(): void
+    {
+        if (Schema::getConnection()->getDriverName() !== 'sqlite' || ! Schema::hasColumn('orders', 'product_id')) {
+            return;
+        }
+
+        Schema::table('orders', function (Blueprint $table) {
+            $table->unsignedBigInteger('product_id')->nullable()->change();
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        Mockery::close();
+        parent::tearDown();
+    }
+
+    private function approvedSeller(): User
+    {
+        $seller = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $seller->forceFill([
+            'tenant_id' => $seller->id,
+            'kyc_status' => User::KYC_APPROVED,
+            'account_status' => 'approved',
+        ])->save();
+
+        return $seller->fresh();
+    }
+
+    private function platformAdmin(): User
+    {
+        return User::factory()->create([
+            'role' => User::ROLE_PLATFORM_ADMIN,
+            'tenant_id' => null,
+        ]);
+    }
+
+    public function test_vakinha_disabled_by_default_and_seller_cannot_open_menu(): void
+    {
+        $seller = $this->approvedSeller();
+
+        $this->assertFalse(VakinhaAccess::effectiveForTenant((int) $seller->id));
+        $this->actingAs($seller)->get('/vakinhas')->assertNotFound();
+        $this->actingAs($seller)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('vakinha_enabled_effective', false));
+    }
+
+    public function test_admin_can_enable_vakinha_on_merchant_show_and_edit(): void
+    {
+        $admin = $this->platformAdmin();
+        $seller = $this->approvedSeller();
+
+        $this->actingAs($admin)
+            ->post('/plataforma/usuarios/'.$seller->id.'/vakinha', ['enabled' => true])
+            ->assertRedirect();
+
+        $this->assertTrue(VakinhaAccess::effectiveForTenant((int) $seller->id));
+
+        $this->actingAs($admin)
+            ->get('/plataforma/usuarios/'.$seller->id)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('merchant.vakinha_enabled', true));
+
+        $this->actingAs($seller)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('vakinha_enabled_effective', true));
+
+        $this->actingAs($seller)->get('/vakinhas')->assertOk();
+    }
+
+    public function test_seller_can_create_campaign_with_public_slug(): void
+    {
+        $seller = $this->approvedSeller();
+        VakinhaAccess::setTenantEnabled((int) $seller->id, true);
+
+        $response = $this->actingAs($seller)->post('/vakinhas', [
+            'title' => 'Minha Historia Minha Luta',
+            'description' => 'Pedido de ajuda para o tratamento.',
+            'image' => UploadedFile::fake()->image('capa.jpg', 800, 450),
+            'goal_amount' => 90000,
+            'suggested_amounts' => [20, 50, 100],
+        ]);
+
+        $response->assertRedirect();
+
+        $campaign = VakinhaCampaign::query()->where('tenant_id', $seller->id)->first();
+        $this->assertNotNull($campaign);
+        $this->assertSame('minha-historia-minha-luta', $campaign->slug);
+        $this->assertSame(VakinhaCampaign::STATUS_ACTIVE, $campaign->status);
+
+        $this->get('/vakinha/'.$campaign->slug)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Vakinha/Show')
+                ->where('campaign.title', 'Minha Historia Minha Luta')
+                ->where('campaign.can_donate', true));
+    }
+
+    public function test_public_donation_creates_pix_order(): void
+    {
+        $seller = $this->approvedSeller();
+        VakinhaAccess::setTenantEnabled((int) $seller->id, true);
+
+        $campaign = VakinhaCampaign::create([
+            'tenant_id' => $seller->id,
+            'title' => 'Acao Teste',
+            'slug' => 'acao-teste',
+            'description' => 'Descricao',
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+            'suggested_amounts' => [20, 50],
+        ]);
+
+        $mock = Mockery::mock(PaymentService::class);
+        $mock->shouldReceive('createPixPayment')
+            ->once()
+            ->andReturnUsing(function ($order) {
+                $order->update(['gateway' => 'fake', 'gateway_id' => 'tx-vakinha-1']);
+
+                return [
+                    'transaction_id' => 'tx-vakinha-1',
+                    'gateway' => 'fake',
+                    'qrcode' => 'qr-data',
+                    'copy_paste' => '00020126580014br.gov.bcb.pix',
+                ];
+            });
+        $this->instance(PaymentService::class, $mock);
+
+        $response = $this->post('/vakinha/'.$campaign->slug.'/doar', [
+            'amount' => 35.5,
+            'name' => 'Maria Doadora',
+            'email' => 'maria@example.com',
+            'cpf' => '529.982.247-25',
+            'anonymous' => true,
+        ]);
+
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        $this->assertStringContainsString('/vakinha/pix', $location);
+
+        $this->get($location)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Vakinha/Pix')
+                ->where('amount', 35.5)
+                ->where('copy_paste', '00020126580014br.gov.bcb.pix'));
+
+        $order = Order::query()->where('tenant_id', $seller->id)->latest('id')->first();
+        $this->assertNotNull($order);
+        $this->assertTrue($order->isVakinhaSale());
+        $this->assertSame('vakinha', $order->sale_origin);
+        $this->assertSame(35.5, (float) $order->amount);
+        $this->assertSame($campaign->id, (int) ($order->metadata['vakinha_campaign_id'] ?? 0));
+        $this->assertTrue((bool) ($order->metadata['vakinha_anonymous'] ?? false));
+        $this->assertNull($order->product_id);
+    }
+
+    public function test_paid_donation_updates_campaign_totals_and_uses_vakinha_fee(): void
+    {
+        if (! Schema::hasTable('wallet_transactions') || ! Schema::hasTable('tenant_wallets')) {
+            $this->markTestSkipped('wallet tables');
+        }
+
+        Setting::set('merchant_fee_rules', [
+            'pix' => ['percent' => 5.0, 'fixed' => 0.0],
+            'vakinha' => ['percent' => 2.0, 'fixed' => 0.50],
+            'card' => ['percent' => 0, 'fixed' => 0],
+            'boleto' => ['percent' => 0, 'fixed' => 0],
+            'withdrawal' => ['percent' => 0, 'fixed' => 0],
+        ], null);
+
+        Setting::set('merchant_settlement_rules', [
+            'pix' => ['days_to_available' => 0, 'reserve_percent' => 0],
+            'card' => ['days_to_available' => 0, 'reserve_percent' => 0],
+            'boleto' => ['days_to_available' => 0, 'reserve_percent' => 0],
+        ], null);
+
+        $seller = $this->approvedSeller();
+        $campaign = VakinhaCampaign::create([
+            'tenant_id' => $seller->id,
+            'title' => 'Acao Paga',
+            'slug' => 'acao-paga',
+            'description' => 'Descricao',
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+        ]);
+
+        $order = Order::create([
+            'tenant_id' => $seller->id,
+            'product_id' => null,
+            'status' => 'completed',
+            'amount' => 100.00,
+            'email' => 'doador@example.com',
+            'payment_method' => 'pix',
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'checkout_payment_method' => 'pix',
+                'vakinha_campaign_id' => $campaign->id,
+                'vakinha_campaign_title' => $campaign->title,
+                'consumer_name' => 'Doador',
+            ],
+        ]);
+
+        event(new OrderCompleted($order->fresh()));
+
+        $campaign->refresh();
+        $this->assertSame(100.0, (float) $campaign->raised_amount);
+        $this->assertSame(1, (int) $campaign->donations_count);
+
+        $fee = EffectiveMerchantFees::calculateSaleFee((int) $seller->id, 'pix', 100.0, 'vakinha');
+        $this->assertSame(2.0, $fee['percent']);
+        $this->assertSame(2.5, $fee['fee']);
+
+        $tx = WalletTransaction::query()
+            ->where('order_id', $order->id)
+            ->where('type', WalletTransaction::TYPE_CREDIT_SALE)
+            ->first();
+        $this->assertNotNull($tx);
+        $this->assertEqualsWithDelta(2.50, (float) $tx->amount_fee, 0.001);
+    }
+
+    public function test_disabled_seller_or_paused_campaign_cannot_receive_donation(): void
+    {
+        $seller = $this->approvedSeller();
+        VakinhaAccess::setTenantEnabled((int) $seller->id, true);
+
+        $campaign = VakinhaCampaign::create([
+            'tenant_id' => $seller->id,
+            'title' => 'Acao Pausada',
+            'slug' => 'acao-pausada',
+            'description' => 'Descricao',
+            'status' => VakinhaCampaign::STATUS_PAUSED,
+        ]);
+
+        $this->get('/vakinha/acao-pausada')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('campaign.can_donate', false));
+
+        $this->from('/vakinha/acao-pausada')
+            ->post('/vakinha/acao-pausada/doar', [
+                'amount' => 20,
+                'name' => 'Maria',
+                'email' => 'maria@example.com',
+                'cpf' => '52998224725',
+            ])
+            ->assertSessionHasErrors('amount');
+
+        $campaign->status = VakinhaCampaign::STATUS_ACTIVE;
+        $campaign->save();
+        VakinhaAccess::setTenantEnabled((int) $seller->id, false);
+
+        $this->get('/vakinha/acao-pausada')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('campaign.can_donate', false));
+    }
+
+    public function test_admin_lists_campaigns_and_can_filter_vakinha_transactions(): void
+    {
+        $admin = $this->platformAdmin();
+        $seller = $this->approvedSeller();
+        $campaign = VakinhaCampaign::create([
+            'tenant_id' => $seller->id,
+            'title' => 'Acao Admin',
+            'slug' => 'acao-admin',
+            'description' => 'Descricao',
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+            'raised_amount' => 80,
+            'donations_count' => 2,
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/plataforma/vakinhas')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Platform/Vakinhas/Index')
+                ->has('campaigns.data', 1));
+
+        $this->actingAs($admin)
+            ->post('/plataforma/vakinhas/'.$campaign->id.'/status', ['status' => 'paused'])
+            ->assertRedirect();
+        $this->assertSame(VakinhaCampaign::STATUS_PAUSED, $campaign->fresh()->status);
+
+        Order::create([
+            'tenant_id' => $seller->id,
+            'status' => 'completed',
+            'amount' => 40,
+            'email' => 'vakinha@example.com',
+            'payment_method' => 'pix',
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'vakinha_campaign_id' => $campaign->id,
+                'vakinha_campaign_title' => $campaign->title,
+            ],
+        ]);
+        Order::create([
+            'tenant_id' => $seller->id,
+            'status' => 'completed',
+            'amount' => 90,
+            'email' => 'checkout@example.com',
+            'payment_method' => 'pix',
+            'metadata' => ['source' => 'checkout'],
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/plataforma/transacoes?origin=vakinha')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.origin', 'vakinha')
+                ->has('orders.data', 1)
+                ->where('orders.data.0.is_vakinha', true));
+    }
+
+    public function test_vakinha_fee_inherits_pix_when_missing(): void
+    {
+        Setting::set('merchant_fee_rules', [
+            'pix' => ['percent' => 3.5, 'fixed' => 0.4],
+            'card' => ['percent' => 0, 'fixed' => 0],
+            'boleto' => ['percent' => 0, 'fixed' => 0],
+            'withdrawal' => ['percent' => 0, 'fixed' => 0],
+        ], null);
+
+        $defaults = EffectiveMerchantFees::platformDefaults();
+        $this->assertSame(3.5, $defaults['vakinha']['percent']);
+        $this->assertSame(0.4, $defaults['vakinha']['fixed']);
+    }
+}

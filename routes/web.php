@@ -294,6 +294,21 @@ Route::get('/js/checkout-tracking.js', \App\Http\Controllers\CheckoutTrackingScr
     ->name('checkout.tracking-script')
     ->middleware('throttle:120,1');
 
+Route::get('/vakinha/pix', [\App\Http\Controllers\VakinhaPublicController::class, 'pix'])->name('vakinha.pix');
+Route::get('/vakinha/status', [\App\Http\Controllers\VakinhaPublicController::class, 'status'])
+    ->name('vakinha.status')
+    ->middleware('throttle:30,1');
+Route::get('/vakinha/{slug}/obrigado', [\App\Http\Controllers\VakinhaPublicController::class, 'thanks'])
+    ->name('vakinha.thanks')
+    ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*');
+Route::get('/vakinha/{slug}', [\App\Http\Controllers\VakinhaPublicController::class, 'show'])
+    ->name('vakinha.show')
+    ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*');
+Route::post('/vakinha/{slug}/doar', [\App\Http\Controllers\VakinhaPublicController::class, 'donate'])
+    ->name('vakinha.donate')
+    ->middleware('throttle:20,1')
+    ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*');
+
 Route::get('/c/{slug}', [\App\Http\Controllers\CheckoutController::class, 'show'])->name('checkout.show')->where('slug', '[a-z0-9]{6,16}');
 Route::get('/checkout/pix', [\App\Http\Controllers\CheckoutController::class, 'pixPage'])->name('checkout.pix');
 Route::get('/checkout/lina/return/{order}', [\App\Http\Controllers\CheckoutController::class, 'linaReturn'])->name('checkout.lina.return')->where('order', '[0-9]+');
@@ -500,6 +515,9 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
             Route::post('/{user}/resetar-2fa', [\App\Http\Controllers\Platform\UsersController::class, 'resetTotp'])
                 ->middleware('throttle:10,1')
                 ->name('reset-totp');
+            Route::post('/{user}/vakinha', [\App\Http\Controllers\Platform\UsersController::class, 'updateVakinha'])
+                ->middleware('throttle:30,1')
+                ->name('vakinha.update');
             Route::put('/{user}', [\App\Http\Controllers\Platform\UsersController::class, 'update'])->name('update');
             Route::delete('/{user}', [\App\Http\Controllers\Platform\UsersController::class, 'destroy'])->name('destroy');
         });
@@ -673,6 +691,10 @@ Route::prefix('plataforma')->name('plataforma.')->group(function () {
         Route::post('/financeiro/saques/{withdrawal}/rejeitar', [\App\Http\Controllers\Platform\FinancialController::class, 'rejectWithdrawal'])->name('financeiro.saques.reject');
 
         Route::get('/produtos', [\App\Http\Controllers\Platform\PlatformProductsController::class, 'index'])->name('produtos.index');
+        Route::get('/vakinhas', [\App\Http\Controllers\Platform\VakinhasController::class, 'index'])->name('vakinhas.index');
+        Route::post('/vakinhas/{vakinha}/status', [\App\Http\Controllers\Platform\VakinhasController::class, 'updateStatus'])
+            ->name('vakinhas.status')
+            ->middleware('throttle:30,1');
 
         Route::get('/marketplace', [\App\Http\Controllers\Platform\PlatformMarketplaceController::class, 'index'])->name('marketplace.index');
         Route::post('/marketplace/aceitacao-automatica', [\App\Http\Controllers\Platform\PlatformMarketplaceController::class, 'updateAutoAccept'])
@@ -1001,6 +1023,16 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
     Route::post('/indique-e-ganhe/saque', [\App\Http\Controllers\ReferralProgramController::class, 'storeWithdrawal'])
         ->middleware('throttle:20,1')
         ->name('indique-ganhe.saque');
+
+    Route::middleware('team.permission:vakinha.view')->group(function () {
+        Route::get('/vakinhas', [\App\Http\Controllers\VakinhaController::class, 'index'])->name('vakinhas.index');
+        Route::get('/vakinhas/criar', [\App\Http\Controllers\VakinhaController::class, 'create'])->name('vakinhas.create');
+        Route::post('/vakinhas', [\App\Http\Controllers\VakinhaController::class, 'store'])->name('vakinhas.store');
+        Route::get('/vakinhas/{vakinha}', [\App\Http\Controllers\VakinhaController::class, 'show'])->name('vakinhas.show');
+        Route::get('/vakinhas/{vakinha}/editar', [\App\Http\Controllers\VakinhaController::class, 'edit'])->name('vakinhas.edit');
+        Route::post('/vakinhas/{vakinha}', [\App\Http\Controllers\VakinhaController::class, 'update'])->name('vakinhas.update');
+        Route::post('/vakinhas/{vakinha}/status', [\App\Http\Controllers\VakinhaController::class, 'updateStatus'])->name('vakinhas.status');
+    });
 
     Route::middleware('team.permission:pixgo.view')->group(function () {
         Route::get('/pixgo', [\App\Http\Controllers\PixGoController::class, 'index'])->name('pixgo.index');

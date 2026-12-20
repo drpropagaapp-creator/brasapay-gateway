@@ -8,6 +8,7 @@ import MerchantProductsTab from '@/components/platform/MerchantProductsTab.vue';
 import MerchantWalletMovementsTab from '@/components/platform/MerchantWalletMovementsTab.vue';
 import MerchantApiKeysTab from '@/components/platform/MerchantApiKeysTab.vue';
 import Button from '@/components/ui/Button.vue';
+import Toggle from '@/components/ui/Toggle.vue';
 import { BadgeCheck, Shield, MessageCircle, MapPin, User as UserIcon, ContactRound } from 'lucide-vue-next';
 import { buildWhatsAppUrl } from '@/lib/whatsappUrl';
 
@@ -91,6 +92,10 @@ watch(
     () => initUnlockForms(),
     { deep: true }
 );
+
+function toggleVakinha(enabled) {
+    router.post(`/plataforma/usuarios/${props.merchant.id}/vakinha`, { enabled: Boolean(enabled) }, { preserveScroll: true });
+}
 
 function nextRewardStatus(current) {
     if (current === 'pending') return 'in_production';
@@ -655,6 +660,22 @@ function formatFeePreview(percent, fixed) {
                     CEP {{ profile.address_zip }}
                 </p>
                 <p v-else class="mt-4 text-sm text-zinc-500">Endereço não informado.</p>
+            </div>
+        </section>
+
+        <section class="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-500">Permitir Vakinha</h2>
+                    <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                        Ligado: este infoprodutor cria Vakinhas e recebe doações via PIX. Desligado: o menu some e as ações param de receber.
+                    </p>
+                </div>
+                <Toggle
+                    :model-value="Boolean(merchant.vakinha_enabled)"
+                    label="Permitir Vakinha"
+                    @update:model-value="toggleVakinha"
+                />
             </div>
         </section>
 

@@ -1,0 +1,223 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Order;
+use App\Models\User;
+use App\Models\VakinhaCampaign;
+use App\Services\MinimumChargeService;
+use App\Services\StorageService;
+use App\Services\VakinhaAccess;
+use App\Support\HtmlSanitizer;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+class VakinhaController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $tenantId = $this->assertAvailable($request);
+
+        $campaigns = VakinhaCampaign::query()
+            ->where('tenant_id', $tenantId)
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (VakinhaCampaign $c) => $c->toSellerArray())
+            ->values()
+            ->all();
+
+        return Inertia::render('Vakinhas/Index', [
+            'campaigns' => $campaigns,
+        ]);
+    }
+
+    public function create(Request $request): Response
+    {
+        $this->assertAvailable($request);
+
+        return Inertia::render('Vakinhas/Form', [
+            'campaign' => null,
+            'defaults' => [
+                'suggested_amounts' => VakinhaCampaign::DEFAULT_SUGGESTED_AMOUNTS,
+            ],
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $tenantId = $this->assertAvailable($request);
+        $validated = $this->validateCampaign($request, creating: true);
+
+        $path = app(StorageService::class)->putFile('vakinhas', $request->file('image'));
+
+        $campaign = VakinhaCampaign::create([
+            'tenant_id' => $tenantId,
+            'title' => $validated['title'],
+            'slug' => VakinhaCampaign::uniqueSlugFromTitle($validated['title']),
+            'description' => HtmlSanitizer::sanitize($validated['description']),
+            'image' => $path,
+            'goal_amount' => $validated['goal_amount'] ?? null,
+            'ends_at' => $validated['ends_at'] ?? null,
+            'suggested_amounts' => $this->normalizeSuggested($validated['suggested_amounts'] ?? null),
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+        ]);
+
+        return redirect()
+            ->route('vakinhas.show', $campaign)
+            ->with('success', 'Vakinha publicada. O link já pode ser compartilhado.');
+    }
+
+    public function show(Request $request, VakinhaCampaign $vakinha): Response
+    {
+        $tenantId = $this->assertAvailable($request);
+        $this->assertOwned($vakinha, $tenantId);
+
+        $donations = Order::query()
+            ->where('tenant_id', $tenantId)
+            ->where('metadata->source', 'vakinha')
+            ->where('metadata->vakinha_campaign_id', $vakinha->id)
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get()
+            ->map(fn (Order $order) => $this->mapDonation($order))
+            ->values()
+            ->all();
+
+        return Inertia::render('Vakinhas/Show', [
+            'campaign' => $vakinha->toSellerArray(),
+            'donations' => $donations,
+        ]);
+    }
+
+    public function edit(Request $request, VakinhaCampaign $vakinha): Response
+    {
+        $tenantId = $this->assertAvailable($request);
+        $this->assertOwned($vakinha, $tenantId);
+
+        return Inertia::render('Vakinhas/Form', [
+            'campaign' => $vakinha->toSellerArray(),
+            'defaults' => [
+                'suggested_amounts' => VakinhaCampaign::DEFAULT_SUGGESTED_AMOUNTS,
+            ],
+        ]);
+    }
+
+    public function update(Request $request, VakinhaCampaign $vakinha): RedirectResponse
+    {
+        $tenantId = $this->assertAvailable($request);
+        $this->assertOwned($vakinha, $tenantId);
+        $validated = $this->validateCampaign($request, creating: false);
+
+        $vakinha->title = $validated['title'];
+        $vakinha->description = HtmlSanitizer::sanitize($validated['description']);
+        $vakinha->goal_amount = $validated['goal_amount'] ?? null;
+        $vakinha->ends_at = $validated['ends_at'] ?? null;
+        $vakinha->suggested_amounts = $this->normalizeSuggested($validated['suggested_amounts'] ?? null);
+
+        if ($request->hasFile('image')) {
+            $vakinha->image = app(StorageService::class)->putFile('vakinhas', $request->file('image'));
+        }
+
+        $vakinha->save();
+
+        return redirect()
+            ->route('vakinhas.show', $vakinha)
+            ->with('success', 'Vakinha atualizada.');
+    }
+
+    public function updateStatus(Request $request, VakinhaCampaign $vakinha): RedirectResponse
+    {
+        $tenantId = $this->assertAvailable($request);
+        $this->assertOwned($vakinha, $tenantId);
+
+        $validated = $request->validate([
+            'status' => ['required', 'string', 'in:active,paused,closed'],
+        ]);
+
+        $vakinha->status = $validated['status'];
+        $vakinha->save();
+
+        return back()->with('success', 'Status da Vakinha atualizado.');
+    }
+
+    private function assertAvailable(Request $request): int
+    {
+        $user = $request->user();
+        if (! $user instanceof User) {
+            abort(403);
+        }
+
+        $tenantId = (int) ($user->tenant_id ?: $user->id);
+        if ($tenantId < 1 || ! VakinhaAccess::effectiveForTenant($tenantId)) {
+            throw new NotFoundHttpException;
+        }
+
+        return $tenantId;
+    }
+
+    private function assertOwned(VakinhaCampaign $campaign, int $tenantId): void
+    {
+        if ((int) $campaign->tenant_id !== $tenantId) {
+            abort(404);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validateCampaign(Request $request, bool $creating): array
+    {
+        $min = app(MinimumChargeService::class)->platformMinimumBrl();
+
+        return $request->validate([
+            'title' => ['required', 'string', 'max:160'],
+            'description' => ['required', 'string', 'max:20000'],
+            'image' => [$creating ? 'required' : 'nullable', 'file', 'mimes:jpg,jpeg,png,webp,gif', 'max:2048'],
+            'goal_amount' => ['nullable', 'numeric', 'min:'.max(0.01, $min), 'max:9999999'],
+            'ends_at' => ['nullable', 'date'],
+            'suggested_amounts' => ['nullable', 'array', 'max:8'],
+            'suggested_amounts.*' => ['nullable', 'numeric', 'min:0.01', 'max:9999999'],
+        ]);
+    }
+
+    /**
+     * @param  mixed  $raw
+     * @return list<float>
+     */
+    private function normalizeSuggested(mixed $raw): array
+    {
+        if (! is_array($raw) || $raw === []) {
+            return VakinhaCampaign::DEFAULT_SUGGESTED_AMOUNTS;
+        }
+
+        $out = [];
+        foreach ($raw as $value) {
+            $amount = round((float) $value, 2);
+            if ($amount > 0) {
+                $out[] = $amount;
+            }
+        }
+
+        return $out !== [] ? array_values(array_unique($out)) : VakinhaCampaign::DEFAULT_SUGGESTED_AMOUNTS;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function mapDonation(Order $order): array
+    {
+        $meta = is_array($order->metadata) ? $order->metadata : [];
+
+        return [
+            'id' => $order->id,
+            'amount' => (float) $order->amount,
+            'status' => $order->status,
+            'name' => ! empty($meta['vakinha_anonymous']) ? 'Anônimo' : (string) ($meta['consumer_name'] ?? 'Apoiador'),
+            'email' => $order->email,
+            'created_at' => $order->created_at?->toIso8601String(),
+        ];
+    }
+}

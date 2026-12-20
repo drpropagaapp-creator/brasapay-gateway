@@ -58,6 +58,7 @@ class TransactionsController extends Controller
         $perPage = PlatformTransactionsListing::normalizePerPage($request->query('per_page'));
         $gateway = PlatformTransactionsListing::normalizeGateway($request->query('gateway'));
         $method = PlatformTransactionsListing::normalizePaymentMethod($request->query('method'));
+        $origin = PlatformTransactionsListing::normalizeOrigin($request->query('origin'));
 
         if (DemoMode::isEnabled()) {
             $payload = DemoPlatformData::transactions(
@@ -86,6 +87,7 @@ class TransactionsController extends Controller
             PlatformTransactionsListing::applyStatusFilter($query, $status);
             PlatformTransactionsListing::applyGatewayFilter($query, $gateway);
             PlatformTransactionsListing::applyPaymentMethodFilter($query, $method);
+            PlatformTransactionsListing::applyOriginFilter($query, $origin);
             PlatformTransactionsListing::applySearchFilter($query, $q);
 
             if ($status === PlatformTransactionsListing::STATUS_REFUND_REQUESTS) {
@@ -114,6 +116,7 @@ class TransactionsController extends Controller
                 'per_page' => $perPage,
                 'gateway' => $gateway ?? '',
                 'method' => $method ?? '',
+                'origin' => $origin ?? '',
             ],
             'gateway_options' => PlatformTransactionsListing::gatewayOptions(),
             'payment_method_options' => PlatformTransactionsListing::paymentMethodOptions(),
@@ -279,6 +282,9 @@ class TransactionsController extends Controller
         $arr['api_application_name'] = $o->apiApplication?->name;
         $arr['is_pixgo'] = $o->isPixGoSale();
         $arr['pixgo_label'] = \App\Services\PixGoAccess::sidebarLabel();
+        $arr['is_vakinha'] = $o->isVakinhaSale();
+        $meta = is_array($o->metadata) ? $o->metadata : [];
+        $arr['vakinha_title'] = $o->isVakinhaSale() ? (string) ($meta['vakinha_campaign_title'] ?? 'Vakinha') : null;
         $cajupayBadge = $this->cajupayAccountBadge($o);
         $arr['cajupay_account_id'] = $o->cajupay_account_id;
         $arr['cajupay_account_badge'] = $cajupayBadge;
@@ -594,6 +600,12 @@ class TransactionsController extends Controller
     {
         if ($order->isPixGoSale()) {
             return 'Venda '.\App\Services\PixGoAccess::sidebarLabel();
+        }
+        if ($order->isVakinhaSale()) {
+            $meta = is_array($order->metadata) ? $order->metadata : [];
+            $title = trim((string) ($meta['vakinha_campaign_title'] ?? ''));
+
+            return $title !== '' ? 'Vakinha: '.$title : 'Vakinha';
         }
 
         $product = $order->product;

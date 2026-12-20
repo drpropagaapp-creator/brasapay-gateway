@@ -36,6 +36,7 @@ import {
     ChartNoAxesCombined,
     Webhook,
     Store,
+    HeartHandshake,
 } from 'lucide-vue-next';
 import { useSidebar } from '@/composables/useSidebar';
 
@@ -111,6 +112,7 @@ const navGroupsCore = [
             { name: 'Disputas MED', href: '/plataforma/disputas', icon: AlertTriangle, badgeKey: 'disputas' },
             { name: 'Produtos', href: '/plataforma/produtos?filter=pending', icon: Package, badgeKey: 'produtos' },
             { name: 'Marketplace', href: '/plataforma/marketplace', icon: Store },
+            { name: 'Vakinha', href: '/plataforma/vakinhas', icon: HeartHandshake },
         ],
     },
     {
@@ -216,6 +218,9 @@ function isActive(href) {
     }
     if (href === '/plataforma/marketplace') {
         return url === '/plataforma/marketplace' || url.startsWith('/plataforma/marketplace/');
+    }
+    if (href === '/plataforma/vakinhas') {
+        return url === '/plataforma/vakinhas' || url.startsWith('/plataforma/vakinhas/');
     }
     if (href === '/plataforma/verificacoes-kyc') {
         return url === '/plataforma/verificacoes-kyc' || url.startsWith('/plataforma/verificacoes-kyc/');

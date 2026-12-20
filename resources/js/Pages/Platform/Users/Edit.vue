@@ -4,6 +4,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import LayoutPlatform from '@/Layouts/LayoutPlatform.vue';
 import Button from '@/components/ui/Button.vue';
+import Toggle from '@/components/ui/Toggle.vue';
 import FeeFixedInput from '@/components/ui/FeeFixedInput.vue';
 import FeePercentInput from '@/components/ui/FeePercentInput.vue';
 import MerchantAdminNotesPanel from '@/components/platform/MerchantAdminNotesPanel.vue';
@@ -78,6 +79,7 @@ const feeRows = [
     { key: 'pix', label: 'PIX (checkout)' },
     { key: 'api_pix', label: 'PIX (API)', hint: 'Se não personalizado, acompanha PIX checkout' },
     { key: 'pixgo', label: 'PixGo', hint: 'Se não personalizado, acompanha PIX checkout' },
+    { key: 'vakinha', label: 'Pix - Vakinha', hint: 'Se não personalizado, acompanha PIX checkout' },
     { key: 'open_finance', label: 'Open Finance', hint: 'Se não personalizado, acompanha PIX checkout' },
     { key: 'card', label: 'Cartão' },
     { key: 'apple_pay', label: 'Apple Pay', hint: 'Se não personalizado, acompanha Cartão' },
@@ -218,7 +220,7 @@ const form = useForm({
     address_neighborhood: '', address_city: '', address_state: '', monthly_revenue_range: '',
     admin_withdrawal_blocked: false, admin_blocked_amount: '', admin_block_until: '', admin_block_note: '',
     merchant_fees: defaultFees(), merchant_settlement_overrides: defaultSettlement(),
-    referral_commission_percent: '', api_pix_mode: 'inherit', pixgo_mode: 'inherit', integration_modes: defaultIntegrationModes(), med_zero_enabled: false,
+    referral_commission_percent: '', api_pix_mode: 'inherit', pixgo_mode: 'inherit', vakinha_enabled: false, integration_modes: defaultIntegrationModes(), med_zero_enabled: false,
     api_pix_minimum_charge_brl: '', platform_minimum_charge_brl: '',
     use_platform_api_pix_minimum: true, use_platform_platform_minimum: true, cajupay_account_id: '',
 });
@@ -405,6 +407,7 @@ function initialize() {
         referral_commission_percent: merchant.referral_commission_percent != null ? String(merchant.referral_commission_percent) : '',
         api_pix_mode: merchant.api_pix_mode || 'inherit',
         pixgo_mode: merchant.pixgo_mode || 'inherit',
+        vakinha_enabled: Boolean(merchant.vakinha_enabled),
         integration_modes: { ...defaultIntegrationModes(), ...(merchant.integration_modes || {}) },
         med_zero_enabled: Boolean(merchant.med_zero_enabled),
         api_pix_minimum_charge_brl: limits.api_pix_minimum_charge_brl != null ? String(limits.api_pix_minimum_charge_brl) : '',
@@ -446,7 +449,7 @@ function updateFee(key, field, value) {
     touchedFees.value = { ...touchedFees.value, [key]: true };
     const block = { ...form.merchant_fees[key], [field]: value };
     form.merchant_fees = { ...form.merchant_fees, [key]: block };
-    const children = key === 'pix' ? ['api_pix', 'pixgo', 'open_finance'] : key === 'card' ? ['apple_pay', 'google_pay'] : [];
+    const children = key === 'pix' ? ['api_pix', 'pixgo', 'vakinha', 'open_finance'] : key === 'card' ? ['apple_pay', 'google_pay'] : [];
     for (const child of children) {
         if (!touchedFees.value[child] && !explicitOverride(savedFees.value, child)) form.merchant_fees = { ...form.merchant_fees, [child]: { ...block } };
     }
@@ -818,6 +821,16 @@ function putMerchant() {
                     >
                         Resetar 2FA
                     </Button>
+                </div>
+            </section>
+
+            <section class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
+                <h2 class="font-semibold">Permitir Vakinha</h2>
+                <p class="mt-1 text-xs text-zinc-500">
+                    Quando ativado, este infoprodutor pode criar ações de doação e receber via PIX. Desativado, o menu some e as Vakinhas dele param de receber.
+                </p>
+                <div class="mt-4">
+                    <Toggle v-model="form.vakinha_enabled" label="Permitir Vakinha" />
                 </div>
             </section>
 

@@ -41,6 +41,8 @@ use App\Listeners\SendPanelPushOnOrderCompleted;
 use App\Listeners\SendPanelPushOnPixGenerated;
 use App\Listeners\SpedyEventSubscriber;
 use App\Listeners\SyncSalesAchievementsOnOrderCompleted;
+use App\Listeners\SyncVakinhaTotalsOnOrderCompleted;
+use App\Listeners\SyncVakinhaTotalsOnOrderRefunded;
 use App\Listeners\UtmifyEventSubscriber;
 use App\Listeners\WebhookEventSubscriber;
 use App\Models\Order;
@@ -369,6 +371,7 @@ class AppServiceProvider extends ServiceProvider
         });
         Event::listen(OrderCompleted::class, SendPanelPushOnOrderCompleted::class, 100);
         Event::listen(OrderCompleted::class, CreditTenantWalletOnOrderCompleted::class);
+        Event::listen(OrderCompleted::class, SyncVakinhaTotalsOnOrderCompleted::class);
         Event::listen(OrderCompleted::class, NotifyCoproducersOnOrderCompleted::class);
         Event::listen(OrderCompleted::class, RecordAffiliateCommissionOnOrderCompleted::class);
         Event::listen(OrderPending::class, RecordAffiliateCommissionOnOrderPending::class);
@@ -385,6 +388,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(OrderRejected::class, RevokeProductAccessOnOrderRejected::class);
         Event::listen(OrderRejected::class, RevokeTelegramAccessOnOrderRejected::class);
         Event::listen(OrderRefunded::class, RevokeTelegramAccessOnOrderRefunded::class);
+        Event::listen(OrderRefunded::class, SyncVakinhaTotalsOnOrderRefunded::class);
         Event::listen(SubscriptionCancelled::class, HandleTelegramAccessOnSubscriptionCancelled::class);
         Event::listen(PixGenerated::class, SendPanelPushOnPixGenerated::class);
         Event::listen(BoletoGenerated::class, SendPanelPushOnBoletoGenerated::class);

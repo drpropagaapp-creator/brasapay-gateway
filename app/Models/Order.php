@@ -636,6 +636,13 @@ class Order extends Model
         return is_array($m) && ($m['source'] ?? null) === 'pixgo';
     }
 
+    public function isVakinhaSale(): bool
+    {
+        $m = $this->metadata ?? [];
+
+        return is_array($m) && ($m['source'] ?? null) === 'vakinha';
+    }
+
     /**
      * Venda originada por afiliado (quando o módulo de afiliados gravar metadata).
      */
