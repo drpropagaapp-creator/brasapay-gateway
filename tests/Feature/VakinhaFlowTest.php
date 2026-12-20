@@ -328,6 +328,7 @@ class VakinhaFlowTest extends TestCase
                 'source' => 'vakinha',
                 'vakinha_campaign_id' => $campaign->id,
                 'vakinha_campaign_title' => $campaign->title,
+                'consumer_name' => 'Maria Doadora',
             ],
         ]);
         Order::create([
@@ -345,7 +346,9 @@ class VakinhaFlowTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('filters.origin', 'vakinha')
                 ->has('orders.data', 1)
-                ->where('orders.data.0.is_vakinha', true));
+                ->where('orders.data.0.is_vakinha', true)
+                ->where('orders.data.0.customer_name', 'Maria Doadora')
+                ->where('orders.data.0.customer_email', 'vakinha@example.com'));
     }
 
     public function test_vakinha_fee_inherits_pix_when_missing(): void

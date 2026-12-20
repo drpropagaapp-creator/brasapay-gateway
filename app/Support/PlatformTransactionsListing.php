@@ -305,7 +305,8 @@ final class PlatformTransactionsListing
                 })
                 ->orWhereHas('product', function ($p) use ($likeLower) {
                     $p->whereRaw('LOWER(name) LIKE ?', [$likeLower]);
-                });
+                })
+                ->orWhere('orders.metadata->consumer_name', 'like', $like);
 
             if (Schema::hasColumn('orders', 'gateway_id')) {
                 $w->orWhere('orders.gateway_id', 'like', $like);
