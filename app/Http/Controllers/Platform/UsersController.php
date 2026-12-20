@@ -22,6 +22,7 @@ use App\Services\EffectiveMerchantFees;
 use App\Services\MinimumChargeService;
 use App\Services\ApiPixAccess;
 use App\Services\PixGoAccess;
+use App\Services\VakinhaAccess;
 use App\Services\SellerIntegrationVisibility;
 use App\Services\Med\MedPolicyService;
 use App\Services\Platform\MerchantRevenueBreakdownService;
@@ -417,6 +418,7 @@ class UsersController extends Controller
             'cajupay_account_id' => $user->cajupay_account_id,
             'api_pix_mode' => $tenantId > 0 ? ApiPixAccess::tenantMode($tenantId) : ApiPixAccess::MODE_INHERIT,
             'pixgo_mode' => $tenantId > 0 ? PixGoAccess::tenantMode($tenantId) : PixGoAccess::MODE_INHERIT,
+            'vakinha_enabled' => $tenantId > 0 ? VakinhaAccess::effectiveForTenant($tenantId) : false,
             'integration_modes' => $tenantId > 0 ? SellerIntegrationVisibility::tenantModes($tenantId) : SellerIntegrationVisibility::tenantModes(null),
             'med_zero_enabled' => $tenantId > 0 ? app(MedPolicyService::class)->medZeroForTenant($tenantId) : false,
             'charge_limits' => $tenantId > 0 ? $this->chargeLimitsPayloadForTenant($tenantId) : $this->emptyChargeLimitsPayload(),
@@ -582,6 +584,7 @@ class UsersController extends Controller
                     ? ($user->referral_commission_percent !== null ? (float) $user->referral_commission_percent : null)
                     : null,
                 'referral_commission_percent_effective' => \App\Support\ReferralProgramSettings::commissionPercentForReferrer($user),
+                'vakinha_enabled' => VakinhaAccess::effectiveForTenant($tenantId),
             ],
             'platform_referral_commission_percent' => \App\Support\ReferralProgramSettings::commissionPercent(),
             'revenue_breakdown' => $revenueBreakdown,
@@ -967,6 +970,37 @@ class UsersController extends Controller
             ]);
     }
 
+    public function updateVakinha(Request $request, User $user): RedirectResponse
+    {
+        Gate::authorize('manageMerchantForPlatform', $user);
+
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        $tenantId = (int) ($user->tenant_id ?? $user->id);
+        if ($tenantId < 1) {
+            return back()->with('error', 'Infoprodutor inválido.');
+        }
+
+        $prevEnabled = VakinhaAccess::effectiveForTenant($tenantId);
+        $newEnabled = (bool) $validated['enabled'];
+        VakinhaAccess::setTenantEnabled($tenantId, $newEnabled);
+
+        if ($prevEnabled !== $newEnabled) {
+            PlatformAuditService::log('platform.merchant.vakinha_enabled', [
+                'merchant_user_id' => $user->id,
+                'tenant_id' => $tenantId,
+                'from' => $prevEnabled,
+                'to' => $newEnabled,
+            ], $request);
+        }
+
+        return back()->with('success', $newEnabled
+            ? 'Vakinha liberada para este infoprodutor.'
+            : 'Vakinha desativada para este infoprodutor.');
+    }
+
     public function update(Request $request, User $user): RedirectResponse
     {
         Gate::authorize('manageMerchantForPlatform', $user);
@@ -1012,6 +1046,7 @@ class UsersController extends Controller
             'admin_block_note' => ['nullable', 'string', 'max:500'],
             'api_pix_mode' => ['nullable', 'string', 'in:inherit,enabled,disabled'],
             'pixgo_mode' => ['nullable', 'string', 'in:inherit,enabled,disabled'],
+            'vakinha_enabled' => ['nullable', 'boolean'],
             'integration_modes' => ['nullable', 'array'],
             'integration_modes.*' => ['nullable', 'string', 'in:inherit,enabled,disabled'],
             'med_zero_enabled' => ['nullable', 'boolean'],
@@ -1144,6 +1179,20 @@ class UsersController extends Controller
                         'tenant_id' => $tenantId,
                         'from' => $prevMode,
                         'to' => $newMode,
+                    ], $request);
+                }
+            }
+
+            if ($request->exists('vakinha_enabled')) {
+                $prevEnabled = VakinhaAccess::effectiveForTenant($tenantId);
+                $newEnabled = $request->boolean('vakinha_enabled');
+                if ($prevEnabled !== $newEnabled) {
+                    VakinhaAccess::setTenantEnabled($tenantId, $newEnabled);
+                    PlatformAuditService::log('platform.merchant.vakinha_enabled', [
+                        'merchant_user_id' => $user->id,
+                        'tenant_id' => $tenantId,
+                        'from' => $prevEnabled,
+                        'to' => $newEnabled,
                     ], $request);
                 }
             }
@@ -1344,7 +1393,7 @@ class UsersController extends Controller
         }
 
         $out = [];
-        foreach (['pix', 'api_pix', 'pixgo', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto', 'withdrawal'] as $key) {
+        foreach (['pix', 'api_pix', 'pixgo', 'vakinha', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto', 'withdrawal'] as $key) {
             $block = $raw[$key] ?? null;
             if (! is_array($block)) {
                 continue;
@@ -1450,6 +1499,7 @@ class UsersController extends Controller
             'pix' => 'PIX (checkout)',
             'api_pix' => 'PIX (API)',
             'pixgo' => 'PixGo',
+            'vakinha' => 'Pix - Vakinha',
             'open_finance' => 'Open Finance',
             'card' => 'Cartão',
             'apple_pay' => 'Apple Pay',
@@ -1459,7 +1509,7 @@ class UsersController extends Controller
         ];
 
         $rows = [];
-        foreach (['pix', 'api_pix', 'pixgo', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto', 'withdrawal'] as $key) {
+        foreach (['pix', 'api_pix', 'pixgo', 'vakinha', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto', 'withdrawal'] as $key) {
             $block = $fees[$key] ?? ['percent' => 0.0, 'fixed' => 0.0];
             $overrideBlock = is_array($rawOverrides) ? ($rawOverrides[$key] ?? null) : null;
             $hasOverride = is_array($overrideBlock) && (
@@ -1643,6 +1693,7 @@ class UsersController extends Controller
         if (Schema::hasTable('settings')) {
             $recursos[] = ['value' => 'api_pix', 'label' => 'API PIX'];
             $recursos[] = ['value' => 'pixgo', 'label' => 'PixGo'];
+            $recursos[] = ['value' => 'vakinha', 'label' => 'Vakinha'];
             $recursos[] = ['value' => 'med_zero', 'label' => 'MED Zero'];
         }
 
@@ -1718,6 +1769,11 @@ class UsersController extends Controller
                 $usersQuery,
                 PixGoAccess::SETTING_ENABLED,
                 PixGoAccess::globalEnabled()
+            ),
+            'vakinha' => $this->whereEffectiveTenantSetting(
+                $usersQuery,
+                VakinhaAccess::SETTING_ENABLED,
+                VakinhaAccess::globalEnabled()
             ),
             'med_zero' => $this->whereEffectiveTenantSetting($usersQuery, MedPolicyService::SETTING_MED_ZERO, false),
             default => null,

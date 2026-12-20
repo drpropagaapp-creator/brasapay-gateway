@@ -335,7 +335,7 @@ class FinancialController extends Controller
             'low_ticket_max_order_amount_enabled' => ['nullable', 'boolean'],
             'low_ticket_fee_rules' => ['nullable', 'array'],
         ]);
-        $rules = ['pix', 'api_pix', 'pixgo', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto', 'withdrawal'];
+        $rules = ['pix', 'api_pix', 'pixgo', 'vakinha', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto', 'withdrawal'];
         foreach ($rules as $key) {
             $request->validate([
                 "merchant_fee_rules.$key" => ['nullable', 'array'],
@@ -351,6 +351,9 @@ class FinancialController extends Controller
                 'percent' => PercentDecimal::toFloat(PercentDecimal::normalize($block['percent'] ?? 0)),
                 'fixed' => round((float) ($block['fixed'] ?? 0), 2),
             ];
+        }
+        if (! isset($validated['merchant_fee_rules']['vakinha']) || ! is_array($validated['merchant_fee_rules']['vakinha'])) {
+            $out['vakinha'] = $out['pix'];
         }
 
         $existingRaw = Setting::get('merchant_fee_rules', null, null);

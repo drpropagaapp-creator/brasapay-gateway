@@ -30,6 +30,7 @@ import {
     Repeat,
     ShieldAlert,
     HeartPulse,
+    HeartHandshake,
 } from 'lucide-vue-next';
 import { useI18n } from '@/composables/useI18n';
 
@@ -154,6 +155,13 @@ export function useAppSidebarNav() {
 
         if (canView('produtos.view')) {
             items.push({ name: t('sidebar.products', 'Produtos'), href: '/produtos', icon: Package });
+            if (page.props.vakinha_enabled_effective && canView('vakinha.view')) {
+                items.push({
+                    name: t('sidebar.vakinha', 'Vakinhas'),
+                    href: '/vakinhas',
+                    icon: HeartHandshake,
+                });
+            }
             if (page.props.pixgo_enabled_effective && canView('pixgo.view')) {
                 items.push({
                     name: page.props.pixgo_sidebar_label || 'PixGO',
@@ -282,6 +290,9 @@ export function useAppSidebarNav() {
         }
         if (href === '/pixgo') {
             return url === '/pixgo' || url.startsWith('/pixgo/');
+        }
+        if (href === '/vakinhas') {
+            return url === '/vakinhas' || url.startsWith('/vakinhas/');
         }
         return url === href || url.startsWith(href + '/');
     }

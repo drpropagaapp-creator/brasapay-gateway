@@ -14,10 +14,10 @@ class EffectiveMerchantFees
     public const API_ORDER_SOURCES = ['api', 'api_checkout_pro'];
 
     /** @var list<string> */
-    private const RULE_KEYS = ['pix', 'api_pix', 'pixgo', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto', 'withdrawal'];
+    private const RULE_KEYS = ['pix', 'api_pix', 'pixgo', 'vakinha', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto', 'withdrawal'];
 
     /** Canais de venda que aceitam tabela low ticket (saque fica de fora). */
-    private const SALE_RULE_KEYS = ['pix', 'api_pix', 'pixgo', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto'];
+    private const SALE_RULE_KEYS = ['pix', 'api_pix', 'pixgo', 'vakinha', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto'];
 
     /**
      * @return array{
@@ -44,6 +44,7 @@ class EffectiveMerchantFees
             'pix' => ['percent' => 0.0, 'fixed' => 0.0],
             'api_pix' => ['percent' => 0.0, 'fixed' => 0.0],
             'pixgo' => ['percent' => 0.0, 'fixed' => 0.0],
+            'vakinha' => ['percent' => 0.0, 'fixed' => 0.0],
             'open_finance' => ['percent' => 0.0, 'fixed' => 0.0],
             'card' => ['percent' => 0.0, 'fixed' => 0.0],
             'apple_pay' => ['percent' => 0.0, 'fixed' => 0.0],
@@ -67,6 +68,10 @@ class EffectiveMerchantFees
         // Legado: sem bloco `pixgo`, herda PIX checkout (comportamento anterior).
         if (! is_array($raw) || ! isset($raw['pixgo']) || ! is_array($raw['pixgo'])) {
             $base['pixgo'] = $base['pix'];
+        }
+        // Sem bloco `vakinha`, herda PIX checkout.
+        if (! is_array($raw) || ! isset($raw['vakinha']) || ! is_array($raw['vakinha'])) {
+            $base['vakinha'] = $base['pix'];
         }
         // Legado: sem bloco `open_finance`, herda PIX (comportamento anterior à taxa dedicada).
         if (! is_array($raw) || ! isset($raw['open_finance']) || ! is_array($raw['open_finance'])) {
@@ -204,6 +209,10 @@ class EffectiveMerchantFees
             && self::overrideBlockIsExplicit($rawOverrides, 'pix')) {
             $effective['pixgo'] = $effective['pix'];
         }
+        if (! self::overrideBlockIsExplicit($rawOverrides, 'vakinha')
+            && self::overrideBlockIsExplicit($rawOverrides, 'pix')) {
+            $effective['vakinha'] = $effective['pix'];
+        }
         if (! self::overrideBlockIsExplicit($rawOverrides, 'open_finance')
             && self::overrideBlockIsExplicit($rawOverrides, 'pix')) {
             $effective['open_finance'] = $effective['pix'];
@@ -258,6 +267,8 @@ class EffectiveMerchantFees
         $rules = self::forTenant($tenantId);
         if ($key === 'pix' && $source === 'pixgo') {
             $key = 'pixgo';
+        } elseif ($key === 'pix' && $source === 'vakinha') {
+            $key = 'vakinha';
         } elseif ($key === 'pix' && $source !== null && in_array($source, self::API_ORDER_SOURCES, true)) {
             $key = 'api_pix';
         }
