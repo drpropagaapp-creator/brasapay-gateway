@@ -349,6 +349,18 @@ class VakinhaFlowTest extends TestCase
                 ->where('orders.data.0.is_vakinha', true)
                 ->where('orders.data.0.customer_name', 'Maria Doadora')
                 ->where('orders.data.0.customer_email', 'vakinha@example.com'));
+
+        $sales = $this->actingAs($seller)
+            ->get('/vendas')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Vendas/Index'))
+            ->original
+            ->getData()['page']['props']['vendas']['data'] ?? [];
+        $vakinhaSale = collect($sales)->first(fn ($row) => ($row['email'] ?? null) === 'vakinha@example.com');
+        $this->assertNotNull($vakinhaSale);
+        $this->assertSame('Maria Doadora', $vakinhaSale['customer_name']);
+        $this->assertSame('Vakinha', $vakinhaSale['product_type_label']);
+        $this->assertSame('Acao Admin', $vakinhaSale['product_display_name']);
     }
 
     public function test_vakinha_fee_inherits_pix_when_missing(): void

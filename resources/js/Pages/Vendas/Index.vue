@@ -109,7 +109,7 @@ function customerDisplayName(v) {
         if (v.customer_hidden) return 'Oculto';
         return v.customer_name ?? v.customer_email ?? '—';
     }
-    return v.user?.name ?? '—';
+    return v.user?.name || v.customer_name || '—';
 }
 
 function customerDisplayEmail(v) {
