@@ -53,7 +53,7 @@ class VakinhaPublicController extends Controller
             'campaign' => [
                 'title' => $campaign->title,
                 'slug' => $campaign->slug,
-                'description' => HtmlSanitizer::sanitize($campaign->description),
+                'description' => HtmlSanitizer::sanitizeLessonHtml($campaign->description),
                 'image_url' => $campaign->imageUrl(),
                 'goal_amount' => $goal,
                 'raised_amount' => $raised,

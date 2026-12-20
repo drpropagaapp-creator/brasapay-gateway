@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import LayoutInfoprodutor from '@/Layouts/LayoutInfoprodutor.vue';
 import Button from '@/components/ui/Button.vue';
@@ -33,6 +33,8 @@ async function copyLink() {
 function setStatus(status) {
     router.post(`/vakinhas/${props.campaign.id}/status`, { status }, { preserveScroll: true });
 }
+
+const descriptionIsHtml = computed(() => /<\/?[a-z][\s\S]*>/i.test(props.campaign.description || ''));
 </script>
 
 <template>
@@ -50,7 +52,8 @@ function setStatus(status) {
             <div class="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900 lg:col-span-2">
                 <img v-if="campaign.image_url" :src="campaign.image_url" :alt="campaign.title" class="max-h-72 w-full object-cover" />
                 <div class="space-y-3 p-5">
-                    <p class="whitespace-pre-wrap text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">{{ campaign.description }}</p>
+                    <div v-if="descriptionIsHtml" class="prose prose-zinc max-w-none text-sm leading-relaxed dark:prose-invert" v-html="campaign.description" />
+                    <p v-else class="whitespace-pre-wrap text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">{{ campaign.description }}</p>
                     <p class="text-xs text-zinc-500">{{ campaign.public_url }}</p>
                 </div>
             </div>
@@ -62,7 +65,10 @@ function setStatus(status) {
                     <p class="mt-2 text-sm text-zinc-500">{{ campaign.donations_count }} {{ campaign.donations_count === 1 ? 'doação' : 'doações' }}</p>
                 </div>
                 <div class="flex flex-col gap-2">
-                    <Button type="button" @click="copyLink">{{ copied ? 'Link copiado' : 'Copiar link público' }}</Button>
+                    <Link :href="`/vakinhas/${campaign.id}/compartilhar`">
+                        <Button type="button" class="w-full">Compartilhar</Button>
+                    </Link>
+                    <Button type="button" variant="secondary" @click="copyLink">{{ copied ? 'Link copiado' : 'Copiar link público' }}</Button>
                     <a :href="campaign.public_url" target="_blank" rel="noopener noreferrer">
                         <Button type="button" variant="secondary" class="w-full">Abrir página</Button>
                     </a>

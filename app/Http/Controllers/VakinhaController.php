@@ -57,7 +57,7 @@ class VakinhaController extends Controller
             'tenant_id' => $tenantId,
             'title' => $validated['title'],
             'slug' => VakinhaCampaign::uniqueSlugFromTitle($validated['title']),
-            'description' => HtmlSanitizer::sanitize($validated['description']),
+            'description' => HtmlSanitizer::sanitizeLessonHtml($validated['description']),
             'image' => $path,
             'goal_amount' => $validated['goal_amount'] ?? null,
             'ends_at' => $validated['ends_at'] ?? null,
@@ -66,7 +66,7 @@ class VakinhaController extends Controller
         ]);
 
         return redirect()
-            ->route('vakinhas.show', $campaign)
+            ->route('vakinhas.share', $campaign)
             ->with('success', 'Vakinha publicada. O link já pode ser compartilhado.');
     }
 
@@ -92,6 +92,16 @@ class VakinhaController extends Controller
         ]);
     }
 
+    public function share(Request $request, VakinhaCampaign $vakinha): Response
+    {
+        $tenantId = $this->assertAvailable($request);
+        $this->assertOwned($vakinha, $tenantId);
+
+        return Inertia::render('Vakinhas/Share', [
+            'campaign' => $vakinha->toSellerArray(),
+        ]);
+    }
+
     public function edit(Request $request, VakinhaCampaign $vakinha): Response
     {
         $tenantId = $this->assertAvailable($request);
@@ -112,7 +122,7 @@ class VakinhaController extends Controller
         $validated = $this->validateCampaign($request, creating: false);
 
         $vakinha->title = $validated['title'];
-        $vakinha->description = HtmlSanitizer::sanitize($validated['description']);
+        $vakinha->description = HtmlSanitizer::sanitizeLessonHtml($validated['description']);
         $vakinha->goal_amount = $validated['goal_amount'] ?? null;
         $vakinha->ends_at = $validated['ends_at'] ?? null;
         $vakinha->suggested_amounts = $this->normalizeSuggested($validated['suggested_amounts'] ?? null);
@@ -172,15 +182,24 @@ class VakinhaController extends Controller
     {
         $min = app(MinimumChargeService::class)->platformMinimumBrl();
 
-        return $request->validate([
+        $validated = $request->validate([
             'title' => ['required', 'string', 'max:160'],
             'description' => ['required', 'string', 'max:20000'],
-            'image' => [$creating ? 'required' : 'nullable', 'file', 'mimes:jpg,jpeg,png,webp,gif', 'max:2048'],
+            'image' => [$creating ? 'required' : 'nullable', 'file', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
             'goal_amount' => ['nullable', 'numeric', 'min:'.max(0.01, $min), 'max:9999999'],
             'ends_at' => ['nullable', 'date'],
             'suggested_amounts' => ['nullable', 'array', 'max:8'],
             'suggested_amounts.*' => ['nullable', 'numeric', 'min:0.01', 'max:9999999'],
         ]);
+
+        $plain = trim(html_entity_decode(strip_tags((string) $validated['description']), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if ($plain === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'description' => 'Conte a história da sua Vakinha.',
+            ]);
+        }
+
+        return $validated;
     }
 
     /**

@@ -106,18 +106,25 @@ class VakinhaFlowTest extends TestCase
 
         $response = $this->actingAs($seller)->post('/vakinhas', [
             'title' => 'Minha Historia Minha Luta',
-            'description' => 'Pedido de ajuda para o tratamento.',
+            'description' => '<p>Pedido de ajuda para o <strong>tratamento</strong>.</p>',
             'image' => UploadedFile::fake()->image('capa.jpg', 800, 450),
             'goal_amount' => 90000,
             'suggested_amounts' => [20, 50, 100],
         ]);
 
-        $response->assertRedirect();
-
         $campaign = VakinhaCampaign::query()->where('tenant_id', $seller->id)->first();
         $this->assertNotNull($campaign);
+        $response->assertRedirect(route('vakinhas.share', $campaign));
         $this->assertSame('minha-historia-minha-luta', $campaign->slug);
         $this->assertSame(VakinhaCampaign::STATUS_ACTIVE, $campaign->status);
+        $this->assertStringContainsString('<strong>tratamento</strong>', (string) $campaign->description);
+
+        $this->actingAs($seller)
+            ->get('/vakinhas/'.$campaign->id.'/compartilhar')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Vakinhas/Share')
+                ->where('campaign.slug', 'minha-historia-minha-luta'));
 
         $this->get('/vakinha/'.$campaign->slug)
             ->assertOk()
