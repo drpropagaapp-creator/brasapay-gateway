@@ -62,6 +62,7 @@ class VakinhaController extends Controller
             'goal_amount' => $validated['goal_amount'] ?? null,
             'ends_at' => $validated['ends_at'] ?? null,
             'suggested_amounts' => $this->normalizeSuggested($validated['suggested_amounts'] ?? null),
+            'require_cpf' => $request->has('require_cpf') ? $request->boolean('require_cpf') : true,
             'status' => VakinhaCampaign::STATUS_ACTIVE,
         ]);
 
@@ -126,6 +127,9 @@ class VakinhaController extends Controller
         $vakinha->goal_amount = $validated['goal_amount'] ?? null;
         $vakinha->ends_at = $validated['ends_at'] ?? null;
         $vakinha->suggested_amounts = $this->normalizeSuggested($validated['suggested_amounts'] ?? null);
+        if ($request->has('require_cpf')) {
+            $vakinha->require_cpf = $request->boolean('require_cpf');
+        }
 
         if ($request->hasFile('image')) {
             $vakinha->image = app(StorageService::class)->putFile('vakinhas', $request->file('image'));
@@ -190,6 +194,7 @@ class VakinhaController extends Controller
             'ends_at' => ['nullable', 'date'],
             'suggested_amounts' => ['nullable', 'array', 'max:8'],
             'suggested_amounts.*' => ['nullable', 'numeric', 'min:0.01', 'max:9999999'],
+            'require_cpf' => ['nullable'],
         ]);
 
         $plain = trim(html_entity_decode(strip_tags((string) $validated['description']), ENT_QUOTES | ENT_HTML5, 'UTF-8'));

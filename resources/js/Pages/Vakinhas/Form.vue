@@ -30,6 +30,7 @@ const form = useForm({
     goal_amount: props.campaign?.goal_amount != null ? String(props.campaign.goal_amount).replace('.', ',') : '',
     ends_at: props.campaign?.ends_at ? String(props.campaign.ends_at).slice(0, 16) : '',
     suggested_amounts: defaultAmounts,
+    require_cpf: props.campaign?.require_cpf !== false,
 });
 
 const customAmount = ref('');
@@ -159,6 +160,7 @@ function submit() {
         goal_amount: goal == null || Number.isNaN(goal) ? null : goal,
         ends_at: form.ends_at === '' ? null : form.ends_at,
         suggested_amounts: form.suggested_amounts,
+        require_cpf: form.require_cpf ? 1 : 0,
     };
 
     if (isEdit.value) {
@@ -260,6 +262,13 @@ onBeforeUnmount(() => {
                             Selecionados: {{ form.suggested_amounts.map((value) => formatBRL(value)).join(', ') }}
                         </p>
                     </div>
+                    <label class="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-200">
+                        <input v-model="form.require_cpf" type="checkbox" class="mt-1" />
+                        <span>
+                            Pedir CPF do doador
+                            <span class="mt-0.5 block text-xs text-zinc-500">Desmarque para o campo de CPF não aparecer na página da Vakinha.</span>
+                        </span>
+                    </label>
                 </section>
 
                 <section v-else-if="step === 2" class="space-y-4">
