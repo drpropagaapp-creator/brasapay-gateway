@@ -59,7 +59,7 @@ const empty = computed(() => !props.campaigns.length);
             <div v-if="empty" class="rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-16 text-center dark:border-zinc-700 dark:bg-zinc-900">
                 <HeartHandshake class="mx-auto h-10 w-10 text-zinc-400" />
                 <p class="mt-3 font-medium text-zinc-800 dark:text-zinc-100">Nenhuma Vakinha ainda</p>
-                <p class="mt-1 text-sm text-zinc-500">Crie a primeira ação com nome, descrição e imagem.</p>
+                <p class="mt-1 text-sm text-zinc-500">Crie a primeira ação em três passos: nome, história e imagem.</p>
                 <Link href="/vakinhas/criar" class="mt-4 inline-flex">
                     <Button type="button">Criar Vakinha</Button>
                 </Link>

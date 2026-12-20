@@ -46,18 +46,16 @@ function submit() {
     form.post(`/vakinha/${props.campaign.slug}/doar`);
 }
 
-async function share() {
-    const url = props.campaign.public_url;
-    const text = `${props.campaign.title} — ${url}`;
-    if (navigator.share) {
-        try {
-            await navigator.share({ title: props.campaign.title, text, url });
-            return;
-        } catch {
-            // fallback
-        }
-    }
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+function shareText() {
+    return `Oi! Vi a Vakinha "${props.campaign.title}" e queria compartilhar. Qualquer ajuda faz diferença.\n\n${props.campaign.public_url}`;
+}
+
+function shareWhatsApp() {
+    window.open(`https://wa.me/?text=${encodeURIComponent(shareText())}`, '_blank', 'noopener');
+}
+
+function shareFacebook() {
+    window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(props.campaign.public_url)}`, '_blank', 'noopener');
 }
 
 async function copyLink() {
@@ -81,7 +79,7 @@ const descriptionIsHtml = computed(() => /<\/?[a-z][\s\S]*>/i.test(props.campaig
             </div>
         </header>
 
-        <main class="mx-auto grid max-w-5xl gap-6 px-4 py-8 lg:grid-cols-[1.4fr_0.8fr]">
+        <main class="mx-auto grid max-w-5xl gap-6 px-4 py-8 pb-28 lg:grid-cols-[1.4fr_0.8fr] lg:pb-8">
             <section class="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
                 <img v-if="campaign.image_url" :src="campaign.image_url" :alt="campaign.title" class="max-h-[420px] w-full object-cover" />
                 <div class="space-y-4 p-6">
@@ -115,9 +113,12 @@ const descriptionIsHtml = computed(() => /<\/?[a-z][\s\S]*>/i.test(props.campaig
                         Doar agora
                     </button>
                     <div class="mt-3 grid grid-cols-2 gap-2">
-                        <button type="button" class="rounded-xl border border-zinc-200 px-3 py-2 text-sm" @click="share">Compartilhar</button>
+                        <button type="button" class="rounded-xl border border-zinc-200 px-3 py-2 text-sm" @click="shareWhatsApp">WhatsApp</button>
                         <button type="button" class="rounded-xl border border-zinc-200 px-3 py-2 text-sm" @click="copyLink">{{ copied ? 'Copiado' : 'Copiar link' }}</button>
                     </div>
+                    <button type="button" class="mt-2 w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm" @click="shareFacebook">
+                        Compartilhar no Facebook
+                    </button>
                 </div>
 
                 <div class="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
@@ -132,6 +133,26 @@ const descriptionIsHtml = computed(() => /<\/?[a-z][\s\S]*>/i.test(props.campaig
                 </div>
             </aside>
         </main>
+
+        <div
+            v-if="campaign.can_donate"
+            class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 p-3 backdrop-blur lg:hidden"
+        >
+            <div class="mx-auto flex max-w-5xl items-center gap-3">
+                <div class="min-w-0 flex-1">
+                    <p class="text-xs text-zinc-500">Arrecadado</p>
+                    <p class="truncate text-sm font-semibold" :style="{ color: primary }">{{ formatBRL(campaign.raised_amount) }}</p>
+                </div>
+                <button
+                    type="button"
+                    class="rounded-xl px-4 py-3 text-sm font-semibold text-white"
+                    :style="{ background: primary }"
+                    @click="donateOpen = true"
+                >
+                    Doar agora
+                </button>
+            </div>
+        </div>
 
         <div v-if="donateOpen" class="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center">
             <form class="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl" @submit.prevent="submit">
