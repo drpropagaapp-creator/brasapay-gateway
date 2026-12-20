@@ -404,7 +404,7 @@ const shippingDeliveryLabel = computed(() => {
                         <div v-show="activeTab === 'cliente'" class="space-y-5">
                             <div class="space-y-1">
                                 <p class="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Nome</p>
-                                <p class="text-sm text-zinc-900 dark:text-white">{{ venda.user?.name ?? venda.email ?? '–' }}</p>
+                                <p class="text-sm text-zinc-900 dark:text-white">{{ venda.user?.name || venda.customer_name || venda.email || '–' }}</p>
                             </div>
                             <div class="space-y-1">
                                 <p class="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">E-mail</p>

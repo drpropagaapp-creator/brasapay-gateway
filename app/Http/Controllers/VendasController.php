@@ -145,6 +145,7 @@ class VendasController extends Controller
             $sub->where('orders.id', 'like', $like)
                 ->orWhere('orders.email', 'like', $like)
                 ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', $like)->orWhere('email', 'like', $like))
+                ->orWhere('orders.metadata->consumer_name', 'like', $like)
                 ->orWhereHas('product', fn ($pq) => $pq->where('name', 'like', $like))
                 ->orWhereHas('orderItems.product', fn ($pq) => $pq->where('name', 'like', $like))
                 ->orWhereHas('productOffer', fn ($oq) => $oq->where('name', 'like', $like))
@@ -390,8 +391,9 @@ class VendasController extends Controller
         $arr = $o->toArray();
         $arr['gateway_label'] = $o->paymentMethodDisplayLabel();
         $arr['product_display_name'] = $this->productDisplayName($o);
-        $arr['product_type'] = $o->product?->type;
-        $arr['product_type_label'] = Product::typeLabel($o->product?->type);
+        $arr['product_type'] = $o->isVakinhaSale() ? 'vakinha' : $o->product?->type;
+        $arr['product_type_label'] = $o->isVakinhaSale() ? 'Vakinha' : Product::typeLabel($o->product?->type);
+        $arr['customer_name'] = $this->customerNameForSale($o);
         $arr['checkout_url'] = url('/c/'.$o->getCheckoutSlug());
         $arr['payment_type_label'] = $this->paymentTypeLabel($o);
         $breakdown = OrderFeeBreakdownService::forOrder($o);
@@ -1258,7 +1260,7 @@ class VendasController extends Controller
             'metodo' => $o->paymentMethodDisplayLabel(),
             'adquirente' => $o->acquirerDisplayName(),
             'cliente' => [
-                'nome' => $this->blankToNull($o->user?->name ?? $o->email),
+                'nome' => $this->blankToNull($this->customerNameForSale($o) ?? $o->email),
                 'email' => $this->blankToNull($o->email ?? $o->user?->email),
                 'telefone' => $this->blankToNull($o->phone),
                 'cpf' => $this->blankToNull($o->cpf),
@@ -1325,7 +1327,7 @@ class VendasController extends Controller
             'parcelas' => $installments > 1 ? $installments.'x' : '1x',
             'metodo' => $o->paymentMethodDisplayLabel(),
             'adquirente' => $o->acquirerDisplayName(),
-            'cliente' => (string) ($o->user?->name ?? $o->email ?? ''),
+            'cliente' => (string) ($this->customerNameForSale($o) ?? $o->email ?? ''),
             'email' => (string) ($o->email ?? $o->user?->email ?? ''),
             'telefone' => (string) ($o->phone ?? ''),
             'cpf' => (string) ($o->cpf ?? ''),
@@ -1526,10 +1528,29 @@ class VendasController extends Controller
         ], 403);
     }
 
+    private function customerNameForSale(Order $order): ?string
+    {
+        $userName = trim((string) ($order->user?->name ?? ''));
+        if ($userName !== '') {
+            return $userName;
+        }
+
+        $meta = is_array($order->metadata) ? $order->metadata : [];
+        $informed = trim((string) ($meta['consumer_name'] ?? $meta['customer_name'] ?? ''));
+
+        return $informed !== '' ? $informed : null;
+    }
+
     private function productDisplayName(Order $order): string
     {
         if ($order->isPixGoSale()) {
             return 'Venda '.PixGoAccess::sidebarLabel();
+        }
+        if ($order->isVakinhaSale()) {
+            $meta = is_array($order->metadata) ? $order->metadata : [];
+            $title = trim((string) ($meta['vakinha_campaign_title'] ?? ''));
+
+            return $title !== '' ? $title : 'Vakinha';
         }
 
         $product = $order->product;
