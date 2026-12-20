@@ -654,7 +654,7 @@ class AccessEmailService
     {
         $productLogo = trim((string) ($template['logo_url'] ?? ''));
         if ($productLogo !== '') {
-            return $productLogo;
+            return BrandingEmailData::absoluteAssetUrl($productLogo) ?? $productLogo;
         }
 
         $brandingLogo = BrandingEmailData::forTenant($tenantId)['logo_url'] ?? null;

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Http\Middleware\ApplyBrandingConfig;
 use App\Models\BrandingSetting;
 use App\Support\BrandingAssetUrls;
+use App\Support\PublicAppUrl;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -40,6 +41,27 @@ class BrandingEmailData
     }
 
     /**
+     * Converte path/URL de logo em URL absoluta utilizável em clientes de e-mail.
+     */
+    public static function absoluteAssetUrl(?string $url): ?string
+    {
+        if (! is_string($url) || trim($url) === '') {
+            return null;
+        }
+
+        $resolved = BrandingAssetUrls::resolve(trim($url));
+        if ($resolved === '') {
+            return null;
+        }
+
+        if (preg_match('#^https?://#i', $resolved)) {
+            return $resolved;
+        }
+
+        return PublicAppUrl::to('/'.ltrim($resolved, '/'));
+    }
+
+    /**
      * @param  array<string, mixed>  $merged
      * @return array{app_name: string, theme_primary: string, logo_url: ?string}
      */
@@ -55,10 +77,12 @@ class BrandingEmailData
             $primary = (string) config('getfy.theme_primary', '#0050fc');
         }
 
-        $logo = $merged['app_logo'] ?? '';
-        if (! is_string($logo)) {
-            $logo = '';
-        }
+        $logo = self::firstNonEmptyString(
+            $merged['app_logo'] ?? null,
+            config('getfy.app_logo'),
+            $merged['app_logo_icon'] ?? null,
+            config('getfy.app_logo_icon'),
+        );
 
         return [
             'app_name' => $appName,
@@ -72,21 +96,17 @@ class BrandingEmailData
      */
     private static function fallback(): array
     {
-        return [
-            'app_name' => (string) config('app.name', 'Getfy'),
-            'theme_primary' => (string) config('getfy.theme_primary', '#0050fc'),
-            'logo_url' => null,
-        ];
+        return self::normalize([]);
     }
 
-    private static function absoluteAssetUrl(string $url): ?string
+    private static function firstNonEmptyString(mixed ...$values): string
     {
-        if ($url === '') {
-            return null;
+        foreach ($values as $value) {
+            if (is_string($value) && trim($value) !== '') {
+                return trim($value);
+            }
         }
 
-        $resolved = BrandingAssetUrls::resolve($url);
-
-        return $resolved !== '' ? $resolved : null;
+        return '';
     }
 }
