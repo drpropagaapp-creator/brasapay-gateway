@@ -310,7 +310,11 @@ class Order extends Model
     public function saleApprovedPushTitle(bool $isOrderBump = false): string
     {
         $prefs = $this->salePushContentPreferences();
-        $base = $isOrderBump ? 'Venda aprovada — Order bump' : 'Venda aprovada';
+        if ($this->isVakinhaSale()) {
+            $base = 'Doação Recebida';
+        } else {
+            $base = $isOrderBump ? 'Venda aprovada — Order bump' : 'Venda aprovada';
+        }
         if (! empty($prefs['show_payment_method'])) {
             return $base.' ('.$this->paymentMethodPushLabel().')';
         }
@@ -323,7 +327,9 @@ class Order extends Model
         $lines = $this->salePushContentLines($item);
 
         if ($lines === []) {
-            return 'Você recebeu uma nova venda aprovada.';
+            return $this->isVakinhaSale()
+                ? 'Você recebeu uma nova doação.'
+                : 'Você recebeu uma nova venda aprovada.';
         }
 
         return implode("\n", $lines);
@@ -415,16 +421,21 @@ class Order extends Model
     private function salePushContentLines(?OrderItem $item = null): array
     {
         $prefs = $this->salePushContentPreferences();
-        $product = $item?->product ?? $this->product;
-        $displayName = null;
-        if ($product) {
-            $custom = trim((string) ($product->notification_name ?? ''));
-            $displayName = $custom !== '' ? $custom : (string) $product->name;
-        }
-
         $lines = [];
-        if (! empty($prefs['show_product_name']) && $displayName) {
-            $lines[] = 'Produto: '.$displayName;
+        if ($this->isVakinhaSale()) {
+            $meta = is_array($this->metadata) ? $this->metadata : [];
+            $vakinhaName = trim((string) ($meta['vakinha_campaign_title'] ?? ''));
+            $lines[] = 'Vakinha: '.($vakinhaName !== '' ? $vakinhaName : 'Vakinha');
+        } else {
+            $product = $item?->product ?? $this->product;
+            $displayName = null;
+            if ($product) {
+                $custom = trim((string) ($product->notification_name ?? ''));
+                $displayName = $custom !== '' ? $custom : (string) $product->name;
+            }
+            if (! empty($prefs['show_product_name']) && $displayName) {
+                $lines[] = 'Produto: '.$displayName;
+            }
         }
         if (! empty($prefs['show_sale_amount'])) {
             $mode = UserPushPreference::normalizeSaleAmountMode($prefs['sale_amount_mode'] ?? null);

@@ -100,6 +100,28 @@ class OrderSalePushNotificationTest extends TestCase
         $this->assertStringContainsString('Valor: R$ 50,00', $messages[1]['body']);
     }
 
+    public function test_vakinha_sale_push_says_donation_received_and_shows_campaign_name(): void
+    {
+        $order = new Order([
+            'amount' => 35.50,
+            'tenant_id' => 1,
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'checkout_payment_method' => 'pix',
+                'vakinha_campaign_title' => 'Ajuda para o tratamento',
+            ],
+        ]);
+
+        $this->assertSame('Doação Recebida (PIX)', $order->saleApprovedPushTitle());
+        $this->assertSame(
+            "Vakinha: Ajuda para o tratamento\nValor: R$ 35,50\nPagamento: PIX",
+            $order->saleApprovedPushBody()
+        );
+        $this->assertStringNotContainsString('Venda aprovada', $order->saleApprovedPushTitle());
+        $this->assertStringNotContainsString('Produto:', $order->saleApprovedPushBody());
+    }
+
     public function test_payment_method_push_label_falls_back_to_payment_method_column(): void
     {
         $order = new Order([

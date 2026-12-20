@@ -266,7 +266,7 @@ class TransactionsController extends Controller
         $arr['customer_url'] = ($customerId !== null && isset($viewableCustomerIds[$customerId]))
             ? route('plataforma.clientes.show', ['user' => $customerId])
             : null;
-        $arr['customer_name'] = $o->user?->name ?? '—';
+        $arr['customer_name'] = $this->customerDisplayName($o, $meta);
         $arr['customer_email'] = $o->user?->email ?? $o->email ?? '—';
         $affiliate = $o->resolvedAffiliateContact();
         $arr['is_affiliate_sale'] = $o->isAffiliateSale();
@@ -294,6 +294,21 @@ class TransactionsController extends Controller
         $arr['pending_refund_request'] = $this->mapPendingRefundRequest($o);
 
         return $arr;
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    private function customerDisplayName(Order $o, array $meta): string
+    {
+        $userName = trim((string) ($o->user?->name ?? ''));
+        if ($userName !== '') {
+            return $userName;
+        }
+
+        $informed = trim((string) ($meta['consumer_name'] ?? $meta['customer_name'] ?? ''));
+
+        return $informed !== '' ? $informed : '—';
     }
 
     /**
