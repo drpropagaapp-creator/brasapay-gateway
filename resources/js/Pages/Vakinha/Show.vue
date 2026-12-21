@@ -1,14 +1,16 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { usePlatformBranding } from '@/composables/usePlatformBranding';
 import { copyTextToClipboard } from '@/lib/copyText';
+import { htmlToText } from '@/lib/sanitizeHtml';
 
 defineOptions({ layout: null });
 
 const props = defineProps({
     campaign: { type: Object, required: true },
     recent_donations: { type: Array, default: () => [] },
+    messages: { type: Object, default: () => ({ data: [], links: [], total: 0 }) },
     minimum_charge_brl: { type: Number, default: 0 },
     maximum_charge_brl: { type: Number, default: 0 },
 });
@@ -27,7 +29,11 @@ const form = useForm({
     email: '',
     cpf: '',
     anonymous: false,
+    message: '',
 });
+
+const messageList = computed(() => (Array.isArray(props.messages?.data) ? props.messages.data : []));
+const messageLinks = computed(() => (Array.isArray(props.messages?.links) ? props.messages.links : []));
 
 function formatBRL(value) {
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
@@ -83,7 +89,8 @@ const descriptionIsHtml = computed(() => /<\/?[a-z][\s\S]*>/i.test(props.campaig
             </div>
         </header>
 
-        <main class="mx-auto grid max-w-5xl gap-6 px-4 py-8 pb-28 lg:grid-cols-[1.4fr_0.8fr] lg:pb-8">
+        <main class="mx-auto max-w-5xl space-y-6 px-4 py-8 pb-28 lg:pb-8">
+        <div class="grid gap-6 lg:grid-cols-[1.4fr_0.8fr]">
             <section class="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
                 <img v-if="campaign.image_url" :src="campaign.image_url" :alt="campaign.title" class="max-h-[420px] w-full object-cover" />
                 <div class="space-y-4 p-6">
@@ -136,6 +143,39 @@ const descriptionIsHtml = computed(() => /<\/?[a-z][\s\S]*>/i.test(props.campaig
                     </ul>
                 </div>
             </aside>
+        </div>
+
+        <section class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="font-semibold">Mensagens</h2>
+                <p class="text-sm text-zinc-500">{{ messages.total || 0 }}</p>
+            </div>
+            <p v-if="!messageList.length" class="mt-3 text-sm text-zinc-500">As mensagens de quem doar aparecem aqui depois do pagamento.</p>
+            <ul v-else class="mt-4 space-y-4">
+                <li v-for="item in messageList" :key="item.id" class="rounded-xl border border-zinc-100 p-4">
+                    <div class="flex items-start justify-between gap-3 text-sm">
+                        <p class="font-medium">{{ item.name }}</p>
+                        <p class="shrink-0 text-zinc-500">{{ formatBRL(item.amount) }} · {{ formatDate(item.created_at) }}</p>
+                    </div>
+                    <p class="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-zinc-700">{{ item.body }}</p>
+                    <div v-if="item.reply" class="mt-3 rounded-xl bg-zinc-50 px-3 py-2">
+                        <p class="text-xs font-medium text-zinc-500">{{ item.reply.author }} · organizador</p>
+                        <p class="mt-1 whitespace-pre-wrap text-sm text-zinc-700">{{ item.reply.body }}</p>
+                    </div>
+                </li>
+            </ul>
+            <div v-if="messageLinks.length > 3" class="mt-4 flex flex-wrap gap-1">
+                <Link
+                    v-for="(link, index) in messageLinks"
+                    :key="index"
+                    :href="link.url || '#'"
+                    class="rounded-lg px-3 py-1.5 text-sm"
+                    :class="link.active ? 'text-white' : link.url ? 'text-zinc-600 hover:bg-zinc-100' : 'pointer-events-none text-zinc-300'"
+                    :style="link.active ? { background: primary } : {}"
+                    v-text="htmlToText(link.label)"
+                />
+            </div>
+        </section>
         </main>
 
         <div
@@ -159,7 +199,7 @@ const descriptionIsHtml = computed(() => /<\/?[a-z][\s\S]*>/i.test(props.campaig
         </div>
 
         <div v-if="donateOpen" class="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-            <form class="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl" @submit.prevent="submit">
+            <form class="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-white p-5 shadow-xl" @submit.prevent="submit">
                 <div class="flex items-center justify-between">
                     <h2 class="text-lg font-semibold">Fazer uma doação</h2>
                     <button type="button" class="text-sm text-zinc-500" @click="donateOpen = false">Fechar</button>
@@ -201,6 +241,12 @@ const descriptionIsHtml = computed(() => /<\/?[a-z][\s\S]*>/i.test(props.campaig
                     <input v-model="form.anonymous" type="checkbox" />
                     Aparecer como anônimo
                 </label>
+                <div>
+                    <label class="text-sm font-medium">Mensagem (opcional)</label>
+                    <textarea v-model="form.message" maxlength="280" rows="3" placeholder="Deixe um recado para quem acompanha esta Vakinha" class="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2" />
+                    <p class="mt-1 text-xs text-zinc-500">{{ form.message.length }}/280</p>
+                    <p v-if="form.errors.message" class="mt-1 text-sm text-red-600">{{ form.errors.message }}</p>
+                </div>
                 <p v-if="page.props.flash?.error" class="text-sm text-red-600">{{ page.props.flash.error }}</p>
                 <button type="submit" class="w-full rounded-xl px-4 py-3 text-sm font-semibold text-white" :style="{ background: primary }" :disabled="form.processing">
                     Gerar PIX

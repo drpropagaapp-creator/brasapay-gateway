@@ -1046,6 +1046,12 @@ Route::middleware(['auth', 'admin.tenant', 'seller.panel', 'stacker.license', 'r
         Route::get('/vakinhas/{vakinha}/editar', [\App\Http\Controllers\VakinhaController::class, 'edit'])->name('vakinhas.edit');
         Route::post('/vakinhas/{vakinha}', [\App\Http\Controllers\VakinhaController::class, 'update'])->name('vakinhas.update');
         Route::post('/vakinhas/{vakinha}/status', [\App\Http\Controllers\VakinhaController::class, 'updateStatus'])->name('vakinhas.status');
+        Route::post('/vakinhas/{vakinha}/mensagens/{message}/resposta', [\App\Http\Controllers\VakinhaController::class, 'replyMessage'])
+            ->middleware('throttle:30,1')
+            ->name('vakinhas.messages.reply');
+        Route::delete('/vakinhas/{vakinha}/mensagens/{message}', [\App\Http\Controllers\VakinhaController::class, 'destroyMessage'])
+            ->middleware('throttle:30,1')
+            ->name('vakinhas.messages.destroy');
     });
 
     Route::middleware('team.permission:pixgo.view')->group(function () {

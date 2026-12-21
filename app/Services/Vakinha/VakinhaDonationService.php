@@ -6,6 +6,7 @@ use App\Events\OrderPending;
 use App\Events\PixGenerated;
 use App\Models\Order;
 use App\Models\VakinhaCampaign;
+use App\Models\VakinhaMessage;
 use App\Services\CajuPay\CajuPayAccountResolver;
 use App\Services\MerchantOperationalGuard;
 use App\Services\MinimumChargeService;
@@ -23,7 +24,7 @@ class VakinhaDonationService
     public const CACHE_TTL_HOURS = 25;
 
     /**
-     * @param  array{name: string, email: string, cpf: string, anonymous?: bool}  $donor
+     * @param  array{name: string, email: string, cpf: string, anonymous?: bool, message?: string}  $donor
      * @return array{order: Order, token: string, qrcode: ?string, copy_paste: ?string}
      */
     public function donate(VakinhaCampaign $campaign, float $amountBrl, array $donor): array
@@ -117,6 +118,8 @@ class VakinhaDonationService
             'transaction_id' => $result['transaction_id'] ?? null,
         ]));
 
+        $this->storeMessage($campaign, $order, $name, $anonymous, $donor['message'] ?? null);
+
         $token = Str::random(32);
         Cache::put(self::CACHE_PREFIX.$token, [
             'order_id' => $order->id,
@@ -159,6 +162,8 @@ class VakinhaDonationService
 
         $meta = is_array($order->metadata) ? $order->metadata : [];
         if (! empty($meta['vakinha_counted'])) {
+            self::publishMessage($order);
+
             return;
         }
 
@@ -179,6 +184,8 @@ class VakinhaDonationService
         $meta['vakinha_counted'] = true;
         $order->metadata = $meta;
         $order->save();
+
+        self::publishMessage($order);
     }
 
     public static function reversePaidDonation(Order $order): void
@@ -186,6 +193,8 @@ class VakinhaDonationService
         if (! $order->isVakinhaSale()) {
             return;
         }
+
+        self::hideMessage($order);
 
         $meta = is_array($order->metadata) ? $order->metadata : [];
         if (empty($meta['vakinha_counted']) || ! empty($meta['vakinha_reversed'])) {
@@ -203,5 +212,40 @@ class VakinhaDonationService
         $meta['vakinha_reversed'] = true;
         $order->metadata = $meta;
         $order->save();
+    }
+
+    private function storeMessage(VakinhaCampaign $campaign, Order $order, string $name, bool $anonymous, mixed $raw): void
+    {
+        $body = VakinhaMessage::clean(is_string($raw) ? $raw : '');
+        if ($body === '') {
+            return;
+        }
+
+        VakinhaMessage::query()->create([
+            'vakinha_campaign_id' => $campaign->id,
+            'tenant_id' => $campaign->tenant_id,
+            'order_id' => $order->id,
+            'donor_name' => $name !== '' ? $name : 'Apoiador',
+            'anonymous' => $anonymous,
+            'amount' => $order->amount,
+            'body' => $body,
+        ]);
+    }
+
+    public static function publishMessage(Order $order): void
+    {
+        VakinhaMessage::query()
+            ->where('order_id', $order->id)
+            ->whereNull('published_at')
+            ->whereNull('hidden_at')
+            ->update(['published_at' => now()]);
+    }
+
+    public static function hideMessage(Order $order): void
+    {
+        VakinhaMessage::query()
+            ->where('order_id', $order->id)
+            ->whereNull('hidden_at')
+            ->update(['hidden_at' => now()]);
     }
 }
