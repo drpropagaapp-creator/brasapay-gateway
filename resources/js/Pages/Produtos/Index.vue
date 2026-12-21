@@ -477,6 +477,8 @@ function pluginActions(productId) {
                 :class="[
                     'group relative flex flex-row gap-3 p-3 pr-2 transition lg:items-center lg:px-4 lg:py-2.5',
                     mobileCardClass,
+                    // O hover do card aplica transform e prende o menu nele; sem isto os cards seguintes o cobrem.
+                    openMenuId === p.id ? 'z-40' : '',
                 ]"
             >
                 <!-- Coluna da imagem: clicável → edição -->
@@ -572,7 +574,7 @@ function pluginActions(productId) {
                                 type="button"
                                 class="flex h-9 w-9 items-center sm:h-7 sm:w-7 justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
                                 aria-label="Abrir menu"
-                                aria-expanded="openMenuId === p.id"
+                                :aria-expanded="openMenuId === p.id"
                                 @click="toggleMenu(p.id)"
                             >
                                 <MoreVertical class="h-3.5 w-3.5" />
