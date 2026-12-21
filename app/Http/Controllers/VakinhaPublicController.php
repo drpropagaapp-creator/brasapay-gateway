@@ -7,6 +7,7 @@ use App\Jobs\ProcessPaymentWebhook;
 use App\Models\Order;
 use App\Models\User;
 use App\Models\VakinhaCampaign;
+use App\Models\VakinhaMessage;
 use App\Services\MinimumChargeService;
 use App\Services\Vakinha\VakinhaDonationService;
 use App\Support\GatewayPaymentCredentials;
@@ -45,6 +46,16 @@ class VakinhaPublicController extends Controller
             ->values()
             ->all();
 
+        $organizerName = $owner?->trade_name ?: ($owner?->name ?: 'Organizador');
+        $messages = VakinhaMessage::query()
+            ->where('vakinha_campaign_id', $campaign->id)
+            ->visible()
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->paginate(VakinhaMessage::PER_PAGE, ['*'], 'mensagens')
+            ->withQueryString()
+            ->through(fn (VakinhaMessage $message) => $message->toPublicArray($organizerName));
+
         $goal = $campaign->goal_amount !== null ? (float) $campaign->goal_amount : null;
         $raised = (float) $campaign->raised_amount;
         $progress = ($goal !== null && $goal > 0) ? min(100, round(($raised / $goal) * 100, 1)) : null;
@@ -81,10 +92,11 @@ class VakinhaPublicController extends Controller
                 'can_donate' => $campaign->canAcceptDonations(),
                 'require_cpf' => $campaign->require_cpf !== false,
                 'status_label' => $campaign->statusLabel(),
-                'organizer_name' => $owner?->trade_name ?: ($owner?->name ?: 'Organizador'),
+                'organizer_name' => $organizerName,
                 'public_url' => $campaign->publicUrl(),
             ],
             'recent_donations' => $recent,
+            'messages' => $messages,
             'minimum_charge_brl' => app(MinimumChargeService::class)->platformMinimumBrlForTenant((int) $campaign->tenant_id),
             'maximum_charge_brl' => app(MinimumChargeService::class)->platformMaximumBrlForTenant((int) $campaign->tenant_id),
         ]);
@@ -101,6 +113,7 @@ class VakinhaPublicController extends Controller
             'email' => ['required', 'email', 'max:255'],
             'cpf' => [$requireCpf ? 'required' : 'nullable', 'string', 'max:14'],
             'anonymous' => ['nullable', 'boolean'],
+            'message' => ['nullable', 'string', 'max:'.VakinhaMessage::MAX_LENGTH],
         ]);
 
         $result = $service->donate($campaign, round((float) $validated['amount'], 2), [
@@ -108,6 +121,7 @@ class VakinhaPublicController extends Controller
             'email' => $validated['email'],
             'cpf' => (string) ($validated['cpf'] ?? ''),
             'anonymous' => $request->boolean('anonymous'),
+            'message' => (string) ($validated['message'] ?? ''),
         ]);
 
         return redirect()->route('vakinha.pix', ['token' => $result['token']]);

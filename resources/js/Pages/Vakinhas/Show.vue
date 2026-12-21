@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { Link, router, usePage } from '@inertiajs/vue3';
+import { computed, reactive, ref } from 'vue';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import LayoutInfoprodutor from '@/Layouts/LayoutInfoprodutor.vue';
 import Button from '@/components/ui/Button.vue';
 import AuroraPageHeader from '@/components/aurora/AuroraPageHeader.vue';
@@ -13,11 +13,21 @@ const props = defineProps({
     campaign: { type: Object, required: true },
     report: { type: Object, required: true },
     donations: { type: Object, required: true },
+    messages: { type: Object, default: () => ({ data: [], links: [], total: 0 }) },
 });
 
 const page = usePage();
 const copied = ref(false);
+const replyForm = useForm({ body: '' });
+const replyingId = ref(null);
+const drafts = reactive({});
 const paginationLinks = computed(() => (Array.isArray(props.donations?.links) ? props.donations.links : []));
+const messageList = computed(() => (Array.isArray(props.messages?.data) ? props.messages.data : []));
+const messageLinks = computed(() => (Array.isArray(props.messages?.links) ? props.messages.links : []));
+const activeTab = computed(() => {
+    const query = String(page.url || '').split('?')[1] || '';
+    return new URLSearchParams(query).get('aba') === 'mensagens' ? 'mensagens' : 'doadores';
+});
 const descriptionIsHtml = computed(() => /<\/?[a-z][\s\S]*>/i.test(props.campaign.description || ''));
 
 function formatBRL(value) {
@@ -44,6 +54,27 @@ function downloadFile(url) {
 
 function openPublicPage() {
     window.open(props.campaign.public_url, '_blank', 'noopener,noreferrer');
+}
+
+function setTab(tab) {
+    router.get(`/vakinhas/${props.campaign.id}`, tab === 'mensagens' ? { aba: 'mensagens' } : {}, { preserveScroll: true });
+}
+
+function sendReply(message) {
+    replyingId.value = message.id;
+    replyForm.body = drafts[message.id] || '';
+    replyForm.post(`/vakinhas/${props.campaign.id}/mensagens/${message.id}/resposta`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            drafts[message.id] = '';
+            replyForm.reset();
+        },
+    });
+}
+
+function removeMessage(message) {
+    if (!window.confirm('Apagar esta mensagem da página pública?')) return;
+    router.delete(`/vakinhas/${props.campaign.id}/mensagens/${message.id}`, { preserveScroll: true });
 }
 </script>
 
@@ -117,7 +148,72 @@ function openPublicPage() {
             </div>
         </section>
 
-        <section class="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+        <div class="flex gap-2">
+            <button
+                type="button"
+                class="rounded-xl px-4 py-2 text-sm font-medium"
+                :class="activeTab === 'doadores'
+                    ? 'bg-[var(--color-primary)] text-white'
+                    : 'border border-zinc-200 bg-white text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200'"
+                @click="setTab('doadores')"
+            >
+                Doadores
+            </button>
+            <button
+                type="button"
+                class="rounded-xl px-4 py-2 text-sm font-medium"
+                :class="activeTab === 'mensagens'
+                    ? 'bg-[var(--color-primary)] text-white'
+                    : 'border border-zinc-200 bg-white text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200'"
+                @click="setTab('mensagens')"
+            >
+                Mensagens recebidas
+            </button>
+        </div>
+
+        <section v-if="activeTab === 'mensagens'" class="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="font-semibold">Mensagens recebidas</h2>
+                <p class="text-sm text-zinc-500">{{ messages.total ?? 0 }} mensagem(ns)</p>
+            </div>
+            <p v-if="!messageList.length" class="mt-3 text-sm text-zinc-500">Nenhuma mensagem publicada ainda.</p>
+            <ul v-else class="mt-4 space-y-4">
+                <li v-for="item in messageList" :key="item.id" class="rounded-xl border border-zinc-100 p-4 dark:border-zinc-800">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <p class="font-medium">{{ item.name }}</p>
+                            <p class="text-xs text-zinc-500">
+                                {{ formatBRL(item.amount) }} · {{ formatDate(item.created_at) }}
+                                <span v-if="item.anonymous"> · anônima na página pública</span>
+                            </p>
+                        </div>
+                        <Button type="button" variant="secondary" @click="removeMessage(item)">Apagar</Button>
+                    </div>
+                    <p class="mt-3 whitespace-pre-wrap text-sm">{{ item.body }}</p>
+                    <div v-if="item.reply_body" class="mt-3 rounded-xl bg-zinc-50 px-3 py-2 text-sm dark:bg-zinc-800">
+                        <p class="text-xs font-medium text-zinc-500">Sua resposta · {{ formatDate(item.replied_at) }}</p>
+                        <p class="mt-1 whitespace-pre-wrap">{{ item.reply_body }}</p>
+                    </div>
+                    <form v-else class="mt-3 space-y-2" @submit.prevent="sendReply(item)">
+                        <textarea v-model="drafts[item.id]" maxlength="280" rows="3" placeholder="Agradeça como criador da Vakinha" class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950" />
+                        <p v-if="replyingId === item.id && replyForm.errors.body" class="text-sm text-red-600">{{ replyForm.errors.body }}</p>
+                        <Button type="submit" :disabled="replyForm.processing">Responder</Button>
+                    </form>
+                </li>
+            </ul>
+            <div v-if="messageLinks.length > 3" class="mt-4 flex flex-wrap gap-1">
+                <Link
+                    v-for="(link, index) in messageLinks"
+                    :key="index"
+                    :href="link.url || '#'"
+                    class="rounded-lg px-3 py-1.5 text-sm"
+                    :class="link.active ? 'bg-[var(--color-primary)] text-white' : link.url ? 'text-zinc-600 hover:bg-zinc-100' : 'pointer-events-none text-zinc-300'"
+                    v-text="htmlToText(link.label)"
+                />
+            </div>
+        </section>
+
+        <section v-else class="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <h2 class="font-semibold">Doadores</h2>
                 <p class="text-sm text-zinc-500">{{ donations.total ?? 0 }} registro(s)</p>

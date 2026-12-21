@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\User;
 use App\Models\VakinhaCampaign;
+use App\Models\VakinhaMessage;
 use App\Services\MinimumChargeService;
 use App\Services\StorageService;
 use App\Services\Vakinha\VakinhaCampaignReportService;
@@ -12,6 +13,7 @@ use App\Services\VakinhaAccess;
 use App\Support\HtmlSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -82,15 +84,66 @@ class VakinhaController extends Controller
 
         $donations = $this->reports->donationsQuery($vakinha)
             ->orderByDesc('id')
-            ->paginate(25)
+            ->paginate(25, ['*'], 'doadores')
             ->withQueryString()
             ->through(fn (Order $order) => $this->reports->mapDonation($order));
+
+        $messages = VakinhaMessage::query()
+            ->where('vakinha_campaign_id', $vakinha->id)
+            ->where('tenant_id', $tenantId)
+            ->visible()
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->paginate(VakinhaMessage::PER_PAGE, ['*'], 'mensagens')
+            ->withQueryString()
+            ->through(fn (VakinhaMessage $message) => $message->toSellerArray());
 
         return Inertia::render('Vakinhas/Show', [
             'campaign' => $vakinha->toSellerArray(),
             'report' => $this->reports->report($vakinha),
             'donations' => $donations,
+            'messages' => $messages,
         ]);
+    }
+
+    public function replyMessage(Request $request, VakinhaCampaign $vakinha, VakinhaMessage $message): RedirectResponse
+    {
+        $tenantId = $this->assertAvailable($request);
+        $this->assertOwned($vakinha, $tenantId);
+        $message = $this->ownedMessage($vakinha, $message);
+
+        if ($message->reply_body) {
+            throw ValidationException::withMessages([
+                'body' => 'Esta mensagem já tem uma resposta.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'max:'.VakinhaMessage::MAX_LENGTH],
+        ]);
+        $body = VakinhaMessage::clean($validated['body']);
+        if ($body === '') {
+            throw ValidationException::withMessages([
+                'body' => 'Escreva a resposta.',
+            ]);
+        }
+
+        $message->reply_body = $body;
+        $message->replied_at = now();
+        $message->save();
+
+        return back()->with('success', 'Resposta publicada.');
+    }
+
+    public function destroyMessage(Request $request, VakinhaCampaign $vakinha, VakinhaMessage $message): RedirectResponse
+    {
+        $tenantId = $this->assertAvailable($request);
+        $this->assertOwned($vakinha, $tenantId);
+        $message = $this->ownedMessage($vakinha, $message);
+        $message->hidden_at = now();
+        $message->save();
+
+        return back()->with('success', 'Mensagem removida da página pública.');
     }
 
     public function exportDonors(Request $request, VakinhaCampaign $vakinha): StreamedResponse
@@ -210,6 +263,15 @@ class VakinhaController extends Controller
         if ((int) $campaign->tenant_id !== $tenantId) {
             abort(404);
         }
+    }
+
+    private function ownedMessage(VakinhaCampaign $campaign, VakinhaMessage $message): VakinhaMessage
+    {
+        if ((int) $message->vakinha_campaign_id !== (int) $campaign->id || ! $message->isVisible()) {
+            abort(404);
+        }
+
+        return $message;
     }
 
     /**

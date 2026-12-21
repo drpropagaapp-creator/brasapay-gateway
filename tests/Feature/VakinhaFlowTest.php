@@ -7,9 +7,11 @@ use App\Models\Order;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\VakinhaCampaign;
+use App\Models\VakinhaMessage;
 use App\Models\WalletTransaction;
 use App\Services\EffectiveMerchantFees;
 use App\Services\PaymentService;
+use App\Services\Vakinha\VakinhaDonationService;
 use App\Services\VakinhaAccess;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
@@ -715,5 +717,182 @@ class VakinhaFlowTest extends TestCase
         $order = Order::query()->where('tenant_id', $seller->id)->latest('id')->first();
         $this->assertNotNull($order);
         $this->assertNull($order->cpf);
+    }
+
+    public function test_donor_message_is_public_only_after_payment_and_seller_can_reply_or_delete(): void
+    {
+        $seller = $this->approvedSeller();
+        $other = $this->approvedSeller();
+        VakinhaAccess::setTenantEnabled((int) $seller->id, true);
+        VakinhaAccess::setTenantEnabled((int) $other->id, true);
+
+        $campaign = VakinhaCampaign::create([
+            'tenant_id' => $seller->id,
+            'title' => 'Acao Mensagem',
+            'slug' => 'acao-mensagem',
+            'description' => 'Descricao',
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+        ]);
+
+        $mock = Mockery::mock(PaymentService::class);
+        $mock->shouldReceive('createPixPayment')->once()->andReturn([
+            'transaction_id' => 'tx-msg',
+            'gateway' => 'fake',
+            'qrcode' => 'qr-data',
+            'copy_paste' => '00020126580014br.gov.bcb.pix',
+        ]);
+        $this->instance(PaymentService::class, $mock);
+
+        $this->post('/vakinha/acao-mensagem/doar', [
+            'amount' => 40,
+            'name' => 'Maria Doadora',
+            'email' => 'maria.mensagem@example.com',
+            'cpf' => '52998224725',
+            'anonymous' => true,
+            'message' => '  <b>Força</b> nessa caminhada.  ',
+        ])->assertRedirect();
+
+        $message = VakinhaMessage::query()->where('vakinha_campaign_id', $campaign->id)->first();
+        $this->assertNotNull($message);
+        $this->assertSame('Força nessa caminhada.', $message->body);
+        $this->assertNull($message->published_at);
+        $this->assertTrue($message->anonymous);
+
+        $this->get('/vakinha/acao-mensagem')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('messages.total', 0)
+                ->has('messages.data', 0));
+
+        $order = Order::query()->findOrFail($message->order_id);
+        event(new OrderCompleted($order->fresh()));
+
+        $this->get('/vakinha/acao-mensagem')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('messages.total', 1)
+                ->where('messages.data.0.name', 'Anônimo')
+                ->where('messages.data.0.body', 'Força nessa caminhada.')
+                ->where('messages.data.0.reply', null))
+            ->assertDontSee('maria.mensagem@example.com')
+            ->assertDontSee('Maria Doadora');
+
+        $this->actingAs($seller)
+            ->get('/vakinhas/'.$campaign->id.'?aba=mensagens')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('messages.data.0.name', 'Maria Doadora')
+                ->where('messages.data.0.anonymous', true)
+                ->where('messages.data.0.body', 'Força nessa caminhada.'));
+
+        $this->actingAs($other)
+            ->post('/vakinhas/'.$campaign->id.'/mensagens/'.$message->id.'/resposta', ['body' => 'Obrigado'])
+            ->assertNotFound();
+
+        $this->actingAs($seller)
+            ->post('/vakinhas/'.$campaign->id.'/mensagens/'.$message->id.'/resposta', ['body' => '  Obrigado pelo carinho.  '])
+            ->assertRedirect();
+
+        $this->assertSame('Obrigado pelo carinho.', $message->fresh()->reply_body);
+
+        $this->get('/vakinha/acao-mensagem')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('messages.data.0.reply.body', 'Obrigado pelo carinho.')
+                ->where('messages.data.0.reply.author', $seller->name));
+
+        $this->actingAs($seller)
+            ->from('/vakinhas/'.$campaign->id.'?aba=mensagens')
+            ->post('/vakinhas/'.$campaign->id.'/mensagens/'.$message->id.'/resposta', ['body' => 'De novo'])
+            ->assertSessionHasErrors('body');
+
+        $this->actingAs($seller)
+            ->delete('/vakinhas/'.$campaign->id.'/mensagens/'.$message->id)
+            ->assertRedirect();
+
+        $this->assertNotNull($message->fresh()->hidden_at);
+        $this->get('/vakinha/acao-mensagem')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('messages.total', 0));
+    }
+
+    public function test_refund_hides_vakinha_message_and_public_list_paginates(): void
+    {
+        $seller = $this->approvedSeller();
+        VakinhaAccess::setTenantEnabled((int) $seller->id, true);
+        $campaign = VakinhaCampaign::create([
+            'tenant_id' => $seller->id,
+            'title' => 'Acao Lista',
+            'slug' => 'acao-lista',
+            'description' => 'Descricao',
+            'status' => VakinhaCampaign::STATUS_ACTIVE,
+        ]);
+
+        $order = Order::create([
+            'tenant_id' => $seller->id,
+            'status' => 'completed',
+            'amount' => 30,
+            'email' => 'refund@example.com',
+            'payment_method' => 'pix',
+            'sale_origin' => 'vakinha',
+            'metadata' => [
+                'source' => 'vakinha',
+                'vakinha_campaign_id' => $campaign->id,
+                'vakinha_counted' => true,
+                'consumer_name' => 'Doador Reembolso',
+            ],
+        ]);
+        $hiddenCandidate = VakinhaMessage::query()->create([
+            'vakinha_campaign_id' => $campaign->id,
+            'tenant_id' => $seller->id,
+            'order_id' => $order->id,
+            'donor_name' => 'Doador Reembolso',
+            'anonymous' => false,
+            'amount' => 30,
+            'body' => 'Mensagem reembolsada',
+            'published_at' => now(),
+        ]);
+
+        VakinhaDonationService::reversePaidDonation($order->fresh());
+        $this->assertNotNull($hiddenCandidate->fresh()->hidden_at);
+
+        VakinhaMessage::query()->create([
+            'vakinha_campaign_id' => $campaign->id,
+            'tenant_id' => $seller->id,
+            'donor_name' => 'Ainda nao',
+            'amount' => 10,
+            'body' => 'Mensagem pendente',
+        ]);
+
+        foreach (range(1, 21) as $index) {
+            VakinhaMessage::query()->create([
+                'vakinha_campaign_id' => $campaign->id,
+                'tenant_id' => $seller->id,
+                'donor_name' => 'Doador '.$index,
+                'amount' => 10,
+                'body' => 'Recado '.$index,
+                'published_at' => now()->subMinutes($index),
+            ]);
+        }
+
+        $this->get('/vakinha/acao-lista')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('messages.total', 21)
+                ->where('messages.per_page', 20)
+                ->has('messages.data', 20)
+                ->where('messages.data.0.body', 'Recado 1')
+                ->missing('messages.data.20'));
+
+        $this->get('/vakinha/acao-lista?mensagens=2')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('messages.data', 1)
+                ->where('messages.data.0.body', 'Recado 21'));
+
+        $this->actingAs($seller)
+            ->get('/vakinhas/'.$campaign->id.'?aba=mensagens')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('messages.total', 21));
     }
 }
