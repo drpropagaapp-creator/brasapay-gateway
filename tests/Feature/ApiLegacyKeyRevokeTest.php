@@ -124,4 +124,17 @@ class ApiLegacyKeyRevokeTest extends TestCase
             ->assertStatus(403)
             ->assertJsonPath('message', fn ($m) => str_starts_with((string) $m, 'API application is disabled.'));
     }
+
+    /** A migração da Stacker (2.8.2) usa a mesma coluna: não pode reativar o que já foi revogado. */
+    public function test_migracao_da_stacker_nao_reativa_chave_revogada_nem_aplicacao_desligada(): void
+    {
+        $ctx = $this->context();
+        $ctx['app']->forceFill(['legacy_key_active' => false, 'is_active' => false])->save();
+
+        (require database_path('migrations/2026_12_19_150000_add_legacy_key_active_to_api_applications.php'))->up();
+
+        $app = $ctx['app']->fresh();
+        $this->assertFalse($app->legacyKeyActive());
+        $this->assertFalse((bool) $app->is_active);
+    }
 }

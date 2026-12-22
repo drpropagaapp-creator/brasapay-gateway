@@ -381,6 +381,13 @@ class HandleInertiaRequests extends Middleware
             'pixgo_sidebar_label' => $user && $user->canAccessSellerPanel()
                 ? \App\Services\PixGoAccess::sidebarLabel()
                 : \App\Services\PixGoAccess::DEFAULT_SIDEBAR_LABEL,
+            'vakinha_enabled_effective' => $user && $user->canAccessSellerPanel()
+                ? \App\Services\VakinhaAccess::effectiveForTenant(
+                    (int) ($user->tenant_id ?: $user->id) > 0
+                        ? (int) ($user->tenant_id ?: $user->id)
+                        : null
+                )
+                : false,
             'telegram_subscribers_menu_visible' => $user && $user->canAccessSellerPanel()
                 ? app(TelegramSellerSubscribersService::class)->tenantHasActiveTelegramProduct(
                     (int) ($user->tenant_id ?? $user->id),

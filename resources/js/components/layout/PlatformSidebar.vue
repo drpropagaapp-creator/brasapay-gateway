@@ -43,6 +43,7 @@ import {
     LibraryBig,
     Building2,
     Sparkles,
+    HeartHandshake,
 } from 'lucide-vue-next';
 import { useSidebar } from '@/composables/useSidebar';
 import { useNavGroups } from '@/composables/useNavGroups';
@@ -112,6 +113,7 @@ const navGroupsCore = [
             { name: 'Transações API', href: '/plataforma/transacoes-api', icon: Code2 },
             { name: 'Marketplace', href: '/plataforma/marketplace', icon: Store },
             { name: 'Biblioteca de templates', href: '/plataforma/biblioteca', icon: LibraryBig },
+            { name: 'Vakinha', href: '/plataforma/vakinhas', icon: HeartHandshake },
         ],
     },
     {
@@ -234,6 +236,9 @@ function isActive(href) {
     }
     if (href === '/plataforma/marketplace') {
         return url === '/plataforma/marketplace' || url.startsWith('/plataforma/marketplace/');
+    }
+    if (href === '/plataforma/vakinhas') {
+        return url === '/plataforma/vakinhas' || url.startsWith('/plataforma/vakinhas/');
     }
     if (href === '/plataforma/verificacoes-kyc') {
         return url === '/plataforma/verificacoes-kyc' || url.startsWith('/plataforma/verificacoes-kyc/');

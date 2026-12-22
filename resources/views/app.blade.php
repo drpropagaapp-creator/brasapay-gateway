@@ -33,7 +33,36 @@
     @endif
     @include('partials.panel-theme-init')
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @php
+        $sharePreview = $sharePreview ?? null;
+    @endphp
+    @if(is_array($sharePreview) && ! empty($sharePreview['title']))
+    <title>{{ $sharePreview['title'] }}</title>
+    @if(! empty($sharePreview['description']))
+    <meta name="description" content="{{ $sharePreview['description'] }}">
+    @endif
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ $sharePreview['title'] }}">
+    @if(! empty($sharePreview['description']))
+    <meta property="og:description" content="{{ $sharePreview['description'] }}">
+    @endif
+    @if(! empty($sharePreview['url']))
+    <meta property="og:url" content="{{ $sharePreview['url'] }}">
+    @endif
+    @if(! empty($sharePreview['image']))
+    <meta property="og:image" content="{{ $sharePreview['image'] }}">
+    @endif
+    <meta name="twitter:card" content="{{ ! empty($sharePreview['image']) ? 'summary_large_image' : 'summary' }}">
+    <meta name="twitter:title" content="{{ $sharePreview['title'] }}">
+    @if(! empty($sharePreview['description']))
+    <meta name="twitter:description" content="{{ $sharePreview['description'] }}">
+    @endif
+    @if(! empty($sharePreview['image']))
+    <meta name="twitter:image" content="{{ $sharePreview['image'] }}">
+    @endif
+    @else
     <title>{{ config('getfy.app_name', config('app.name', 'Stacker')) }}</title>
+    @endif
     @unless($skipPanelPwa)
     @php
         $wlFavicon = config('getfy.favicon_url');

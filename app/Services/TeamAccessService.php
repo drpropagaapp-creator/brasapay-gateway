@@ -87,6 +87,7 @@ class TeamAccessService
             'email_marketing.view' => true,
             'api_pagamentos.view' => true,
             'pixgo.view' => true,
+            'vakinha.view' => true,
             'configuracoes.view' => true,
             'equipe.manage' => true,
         ];

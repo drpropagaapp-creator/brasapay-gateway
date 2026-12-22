@@ -130,6 +130,9 @@ class ApiApplicationsController extends Controller
         if (Schema::hasColumn($apiApplication->getTable(), 'secret_encrypted')) {
             $payload['secret_encrypted'] = ApiApplication::encryptSecretForStorage($secretKey);
         }
+        if (Schema::hasColumn($apiApplication->getTable(), 'legacy_key_active')) {
+            $payload['legacy_key_active'] = true;
+        }
         $apiApplication->update($payload);
 
         $this->logActivity(SellerActivityLogService::API_CREDENTIALS_ROTATED, $apiApplication, [
@@ -333,6 +336,24 @@ class ApiApplicationsController extends Controller
         $apiKey->delete();
 
         return redirect()->route('api-applications.index')->with('success', 'Chave API removida.');
+    }
+
+    public function destroyLegacyKey(ApiApplication $apiApplication): RedirectResponse
+    {
+        $this->authorizeTenant($apiApplication);
+
+        if (! $apiApplication->hasLegacyCredentials()) {
+            return redirect()->route('api-applications.index')->with('error', 'A chave principal já foi removida.');
+        }
+
+        $this->logActivity(SellerActivityLogService::API_KEY_DELETED, $apiApplication, [
+            'name' => $apiApplication->name ?: 'Integração principal',
+            'public_key_masked' => self::maskPublicKey($apiApplication->public_key),
+        ]);
+
+        $apiApplication->revokeAndClearLegacyCredentials();
+
+        return redirect()->route('api-applications.index')->with('success', 'Chave principal removida. Você pode criar outra chave.');
     }
 
     public function updateWebhook(Request $request, ApiApplication $apiApplication): RedirectResponse
@@ -596,8 +617,9 @@ class ApiApplicationsController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $keys = collect([
-            [
+        $legacyKeys = [];
+        if ($app->hasLegacyCredentials()) {
+            $legacyKeys[] = [
                 'id' => 'legacy',
                 'type' => 'legacy',
                 'name' => $app->name ?: 'Integração principal',
@@ -607,11 +629,13 @@ class ApiApplicationsController extends Controller
                 'environment' => ApiKey::ENV_LIVE,
                 'is_active' => $app->legacyKeyActive(),
                 'can_reveal_secret' => self::apiApplicationCanRevealSecret($app),
-                'can_delete' => false,
+                'can_delete' => true,
                 'can_edit' => true,
                 'created_at' => $app->created_at?->toIso8601String(),
-            ],
-        ])->merge($additionalKeys->map(fn (ApiKey $k) => [
+            ];
+        }
+
+        $keys = collect($legacyKeys)->merge($additionalKeys->map(fn (ApiKey $k) => [
             'id' => $k->id,
             'type' => 'scoped',
             'name' => $k->name,

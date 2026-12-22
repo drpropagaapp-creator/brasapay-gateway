@@ -36,6 +36,10 @@ class AuthenticateApiApplication
             ], 403);
         }
 
+        if ($apiKey === null && ! $application->legacyKeyActive()) {
+            return response()->json(['message' => 'API key is disabled.'], 403);
+        }
+
         if ($apiKey !== null && ! $apiKey->is_active) {
             return response()->json(['message' => 'API key is disabled.'], 403);
         }

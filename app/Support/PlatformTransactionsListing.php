@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Gateways\GatewayRegistry;
 use App\Models\GatewayCredential;
 use App\Services\PlatformPaymentMethods;
+use App\Support\SaleOrigin;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -80,6 +81,53 @@ final class PlatformTransactionsListing
         }
 
         return $gateway;
+    }
+
+    public static function normalizeOrigin(mixed $origin): ?string
+    {
+        $origin = is_string($origin) ? strtolower(trim($origin)) : '';
+        if ($origin === '' || $origin === 'all') {
+            return null;
+        }
+        if (! in_array($origin, ['vakinha', 'pixgo', 'checkout'], true)) {
+            return null;
+        }
+
+        return $origin;
+    }
+
+    /**
+     * @param  Builder<\App\Models\Order>  $query
+     */
+    public static function applyOriginFilter(Builder $query, ?string $origin): void
+    {
+        $origin = self::normalizeOrigin($origin);
+        if ($origin === null) {
+            return;
+        }
+
+        if ($origin === 'vakinha') {
+            $query->where(function (Builder $w) {
+                $w->where('orders.sale_origin', SaleOrigin::VAKINHA)
+                    ->orWhere('orders.metadata->source', 'vakinha');
+            });
+
+            return;
+        }
+
+        if ($origin === 'pixgo') {
+            $query->where(function (Builder $w) {
+                $w->where('orders.sale_origin', SaleOrigin::PIXGO)
+                    ->orWhere('orders.metadata->source', 'pixgo');
+            });
+
+            return;
+        }
+
+        $query->where(function (Builder $w) {
+            $w->whereNull('orders.metadata->source')
+                ->orWhereNotIn('orders.metadata->source', ['vakinha', 'pixgo', 'api', 'api_checkout_pro']);
+        });
     }
 
     public static function normalizePaymentMethod(mixed $method): ?string
@@ -257,7 +305,8 @@ final class PlatformTransactionsListing
                 })
                 ->orWhereHas('product', function ($p) use ($likeLower) {
                     $p->whereRaw('LOWER(name) LIKE ?', [$likeLower]);
-                });
+                })
+                ->orWhere('orders.metadata->consumer_name', 'like', $like);
 
             if (Schema::hasColumn('orders', 'gateway_id')) {
                 $w->orWhere('orders.gateway_id', 'like', $like);

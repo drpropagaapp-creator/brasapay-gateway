@@ -333,17 +333,28 @@ async function validateCurrentStep() {
             wizardStepError.value = 'Você precisa aceitar os Termos de Uso e a Política de Privacidade.';
             return false;
         }
+        if (turnstileRequired.value && !String(turnstileToken.value || '').trim()) {
+            wizardStepError.value = 'Aguarde a verificação de segurança ou recarregue a página.';
+            return false;
+        }
         return true;
     }
 
     return true;
 }
 
-watch(step, () => {
-    wizardStepError.value = '';
-});
-
 const turnstileToken = ref('');
+const turnstileMountKey = ref(0);
+const turnstileRequired = computed(
+    () => Boolean(props.registration_turnstile?.enabled && props.registration_turnstile?.site_key)
+);
+
+watch(step, (next, prev) => {
+    wizardStepError.value = '';
+    if (prev === totalSteps && next !== totalSteps) {
+        turnstileToken.value = '';
+    }
+});
 
 const form = useForm({
     person_type: 'pf',
@@ -444,16 +455,7 @@ async function lookupCnpjFromWizard(cnpj) {
     cnpjSituacaoWarning.value = '';
     cnpjOfficialRazaoHint.value = '';
     try {
-        // Com Turnstile obrigatório, não consultar razão social sem token (R2-20 / R3-31).
-        if (props.registration_turnstile?.enabled && !String(turnstileToken.value || '').trim()) {
-            form.cnpj_suggested_razao_social = '';
-            return;
-        }
-        const payload = { document: cnpj };
-        if (String(turnstileToken.value || '').trim()) {
-            payload.turnstile_token = turnstileToken.value;
-        }
-        const res = await window.axios.post('/cadastro/consultar-cnpj', payload);
+        const res = await window.axios.post('/cadastro/consultar-cnpj', { document: cnpj });
         if (seq !== cnpjLookupSeq) {
             return;
         }
@@ -717,6 +719,10 @@ function submitRegistration() {
         .post('/cadastro', {
             preserveScroll: true,
             onError: (errors) => {
+                if (errors?.turnstile_token) {
+                    turnstileToken.value = '';
+                    turnstileMountKey.value += 1;
+                }
                 revealServerErrors(errors);
             },
             onFinish: () => {
@@ -1000,12 +1006,9 @@ function submitRegistration() {
                 </p>
             </div>
 
-            <!-- P1.4: Turnstile disponível cedo para oráculos (ex.: consultar-cnpj), não só no submit. -->
-            <div
-                v-if="registration_turnstile?.enabled && registration_turnstile?.site_key"
-                class="pt-4"
-            >
+            <div v-if="step === totalSteps && turnstileRequired" class="pt-4">
                 <AuthTurnstileField
+                    :key="turnstileMountKey"
                     :config="registration_turnstile"
                     v-model="turnstileToken"
                     :error="form.errors.turnstile_token"
@@ -1021,8 +1024,16 @@ function submitRegistration() {
                     <ChevronLeft class="h-4 w-4" />
                     Voltar
                 </button>
-                <button type="submit" class="bp-btn bp-btn--primary rw-next" :disabled="form.processing">
-                    {{ step === totalSteps ? (form.processing ? 'Criando sua conta…' : 'Criar minha conta') : 'Continuar' }}
+                <button
+                    type="submit"
+                    class="bp-btn bp-btn--primary rw-next"
+                    :disabled="form.processing || (step === totalSteps && turnstileRequired && !turnstileToken)"
+                >
+                    {{ step === totalSteps
+                        ? (form.processing
+                            ? 'Criando sua conta…'
+                            : (turnstileRequired && !turnstileToken ? 'Aguardando verificação…' : 'Criar minha conta'))
+                        : 'Continuar' }}
                     <span v-if="!form.processing" class="bp-arrow" aria-hidden="true">→</span>
                 </button>
             </div>

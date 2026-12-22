@@ -310,4 +310,24 @@ class PlatformPayoutGatewayTest extends TestCase
 
         GatewayCredential::query()->where('gateway_slug', 'xpag')->delete();
     }
+
+    public function test_pushinpay_wins_when_only_pushinpay_connected(): void
+    {
+        $cred = GatewayCredential::query()->firstOrNew([
+            'tenant_id' => null,
+            'gateway_slug' => 'pushinpay',
+        ]);
+        $cred->is_connected = true;
+        $cred->setEncryptedCredentials([
+            'api_token' => 'tok',
+            'webhook_secret' => 'test-webhook-secret',
+        ]);
+        $cred->save();
+
+        $this->assertSame('pushinpay', PlatformPayoutGateway::activeSlug());
+        $this->assertTrue(PlatformPayoutGateway::isConnected('pushinpay'));
+        $this->assertContains('pushinpay', PlatformPayoutGateway::PAYOUT_ORDER);
+
+        GatewayCredential::query()->where('gateway_slug', 'pushinpay')->delete();
+    }
 }

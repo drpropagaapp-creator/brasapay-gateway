@@ -14,6 +14,8 @@ use Carbon\Carbon;
 use App\Services\AffiliateCommissionQuery;
 use App\Services\Checkout\CheckoutAbandonmentMetrics;
 use App\Services\TeamAccessService;
+use App\Services\Vakinha\VakinhaDashboardService;
+use App\Services\VakinhaAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -49,9 +51,11 @@ class DashboardController extends Controller
         $tenantId = auth()->user()->tenant_id;
         $userId = (int) auth()->id();
         $hasAffiliateEnrollments = AffiliateCommissionQuery::userHasApprovedEnrollments($userId);
-        $cacheKey = 'dashboard:v8:'.($tenantId ?? 'global').':'.$userId.':'.$period.':'.($from ?? '').':'.($to ?? '');
+        $vakinhaTenantId = (int) ($tenantId ?: $userId);
+        $showVakinhaDashboard = $this->canSeeVakinhaDashboard($vakinhaTenantId);
+        $cacheKey = 'dashboard:v9:'.($tenantId ?? 'global').':'.$userId.':'.$period.':'.($from ?? '').':'.($to ?? '').':'.($showVakinhaDashboard ? 'vakinha' : 'vendas');
 
-        $payload = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($tenantId, $period, $userId, $hasAffiliateEnrollments, $start, $end, $from, $to, $chartGranularity) {
+        $payload = Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($tenantId, $vakinhaTenantId, $period, $userId, $hasAffiliateEnrollments, $start, $end, $from, $to, $chartGranularity, $showVakinhaDashboard) {
 
             $ordersQuery = Order::forTenant($tenantId);
             if (auth()->user()?->isTeam()) {
@@ -160,6 +164,9 @@ class DashboardController extends Controller
                 'reembolsos_total' => round($reembolsosTotal, 2),
                 'quantidade_produtos' => $quantidadeProdutos,
                 'grafico_vendas' => $graficoVendas,
+                'vakinha_dashboard' => $showVakinhaDashboard
+                    ? app(VakinhaDashboardService::class)->forTenant($vakinhaTenantId, $start, $end, $chartGranularity)
+                    : null,
             ];
         });
 
@@ -293,6 +300,20 @@ class DashboardController extends Controller
         }
 
         return Request::create('/', 'GET', $params);
+    }
+
+    private function canSeeVakinhaDashboard(?int $tenantId): bool
+    {
+        if ($tenantId === null || $tenantId < 1 || ! VakinhaAccess::effectiveForTenant($tenantId)) {
+            return false;
+        }
+
+        $user = auth()->user();
+        if ($user?->isTeam()) {
+            return app(TeamAccessService::class)->can($user, 'vakinha.view');
+        }
+
+        return true;
     }
 
     /**

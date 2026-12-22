@@ -24,6 +24,8 @@ final class SaleOrigin
 
     public const PIXGO = 'pixgo';
 
+    public const VAKINHA = 'vakinha';
+
     public const MEMBER_MODULE_RENEWAL = 'member_module_renewal';
 
     /** @return array<string, string> */
@@ -39,6 +41,7 @@ final class SaleOrigin
             self::API => 'API',
             self::API_CHECKOUT => 'Checkout Personalizado',
             self::PIXGO => 'PixGO',
+            self::VAKINHA => 'Vakinha',
             self::MEMBER_MODULE_RENEWAL => 'Renovação de módulo',
         ];
     }
@@ -65,6 +68,9 @@ final class SaleOrigin
         $source = is_string($meta['source'] ?? null) ? $meta['source'] : null;
         if ($source === 'pixgo') {
             return self::PIXGO;
+        }
+        if ($source === 'vakinha') {
+            return self::VAKINHA;
         }
         if (in_array($source, ['api', 'api_checkout_pro'], true)) {
             return $source === 'api_checkout_pro' ? self::API_CHECKOUT : self::API;

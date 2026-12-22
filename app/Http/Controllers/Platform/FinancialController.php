@@ -13,6 +13,7 @@ use App\Jobs\ReconcileWooviWithdrawalJob;
 use App\Jobs\ReconcileXflowWithdrawalJob;
 use App\Jobs\ReconcileOktoWithdrawalJob;
 use App\Jobs\ReconcileXpagWithdrawalJob;
+use App\Jobs\ReconcilePushinPayWithdrawalJob;
 use Plugins\OnlyUp\OnlyUpPayoutService;
 use Plugins\OnlyUp\ReconcileOnlyUpWithdrawalJob;
 use App\Http\Controllers\Platform\CajuPayAccountsController;
@@ -29,6 +30,7 @@ use App\Services\Woovi\WooviPayoutService;
 use App\Services\Xflow\XflowPayoutService;
 use App\Services\Okto\OktoPayoutService;
 use App\Services\Xpag\XpagPayoutService;
+use App\Services\PushinPay\PushinPayPayoutService;
 use App\Services\EffectiveMerchantFees;
 use App\Support\CardInstallmentEconomics;
 use App\Support\PercentDecimal;
@@ -273,7 +275,7 @@ class FinancialController extends Controller
     public function updatePayoutGatewayPreference(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'preference' => ['required', 'string', 'in:auto,cajupay,woovi,assetpay,versell,xflow,okto,xpag,onlyup'],
+            'preference' => ['required', 'string', 'in:auto,cajupay,woovi,assetpay,versell,xflow,okto,xpag,pushinpay,onlyup'],
         ]);
 
         $pref = $validated['preference'];
@@ -337,7 +339,7 @@ class FinancialController extends Controller
             'low_ticket_max_order_amount_enabled' => ['nullable', 'boolean'],
             'low_ticket_fee_rules' => ['nullable', 'array'],
         ]);
-        $rules = ['pix', 'api_pix', 'pixgo', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto', 'withdrawal'];
+        $rules = ['pix', 'api_pix', 'pixgo', 'vakinha', 'open_finance', 'card', 'apple_pay', 'google_pay', 'boleto', 'withdrawal'];
         foreach ($rules as $key) {
             $request->validate([
                 "merchant_fee_rules.$key" => ['nullable', 'array'],
@@ -353,6 +355,9 @@ class FinancialController extends Controller
                 'percent' => PercentDecimal::toFloat(PercentDecimal::normalize($block['percent'] ?? 0)),
                 'fixed' => round((float) ($block['fixed'] ?? 0), 2),
             ];
+        }
+        if (! isset($validated['merchant_fee_rules']['vakinha']) || ! is_array($validated['merchant_fee_rules']['vakinha'])) {
+            $out['vakinha'] = $out['pix'];
         }
 
         $existingRaw = Setting::get('merchant_fee_rules', null, null);
@@ -1032,6 +1037,64 @@ class FinancialController extends Controller
 
             return redirect()->route('plataforma.saques.index')
                 ->with('success', 'Saque enviado à AssetPay. Será marcado como pago após confirmação do PIX (webhook).');
+        }
+
+        if ($slug === 'pushinpay') {
+            $pixKey = PayoutUserSettings::pixKey($settings);
+            if ($pixKey === '' && WithdrawalPayoutDestination::fromWithdrawal($withdrawal) === null) {
+                MerchantWithdrawalService::releasePayoutApproval($withdrawal);
+
+                return redirect()->route('plataforma.saques.index')
+                    ->with('error', 'O infoprodutor precisa cadastrar uma chave PIX (CPF ou CNPJ) para saque em Financeiro (painel do vendedor).');
+            }
+
+            $payout = new PushinPayPayoutService;
+            $result = $payout->sendWithdrawalToPix($withdrawal->fresh(), $owner);
+
+            if (! ($result['ok'] ?? false)) {
+                $prev = is_array($withdrawal->payout_meta) ? $withdrawal->payout_meta : [];
+                $withdrawal->update([
+                    'payout_provider' => 'pushinpay',
+                    'payout_meta' => $prev + [
+                        'last_error' => $result['error'] ?? 'Erro desconhecido',
+                        'last_attempt_at' => now()->toIso8601String(),
+                    ],
+                ]);
+                MerchantWithdrawalService::releasePayoutApproval($withdrawal->fresh());
+                $this->notifyWithdrawalPayoutError($withdrawal, 'Pushin Pay: '.($result['error'] ?? 'Falha ao enviar o saque.'));
+
+                return redirect()->route('plataforma.saques.index')
+                    ->with('error', 'Pushin Pay: '.($result['error'] ?? 'Falha ao enviar o saque.'));
+            }
+
+            $withdrawal->update([
+                'payout_manual' => false,
+                'payout_provider' => 'pushinpay',
+                'payout_external_id' => $result['transaction_id'] ?? null,
+                'payout_meta' => WithdrawalPayoutDestination::withSnapshot($withdrawal, [
+                    'api_status' => ($result['pending'] ?? true) ? 'pending' : 'paid',
+                    'requested_at' => now()->toIso8601String(),
+                ]),
+            ]);
+
+            if (! ($result['pending'] ?? true)) {
+                MerchantWithdrawalService::markPaid($withdrawal->fresh());
+                MerchantWithdrawalService::releasePayoutApproval($withdrawal->fresh());
+                PlatformAuditService::log('platform.withdrawal.approved', ['withdrawal_id' => $withdrawal->id, 'pushinpay' => true, 'pending' => false], $request);
+
+                return redirect()->route('plataforma.saques.index')
+                    ->with('success', 'Saque enviado à Pushin Pay e confirmado como pago.');
+            }
+
+            ReconcilePushinPayWithdrawalJob::dispatch($withdrawal->fresh()->id)
+                ->delay(now()->addSeconds(90));
+
+            MerchantWithdrawalService::releasePayoutApproval($withdrawal->fresh());
+
+            PlatformAuditService::log('platform.withdrawal.approved', ['withdrawal_id' => $withdrawal->id, 'pushinpay' => true, 'pending' => true], $request);
+
+            return redirect()->route('plataforma.saques.index')
+                ->with('success', 'Saque enviado à Pushin Pay. Será marcado como pago após confirmação do PIX (webhook).');
         }
 
         if ($slug === 'onlyup') {

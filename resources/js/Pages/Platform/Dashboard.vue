@@ -234,7 +234,7 @@ function displayCurrency(value, currency = 'BRL') {
     return valuesVisible.value ? formatMoney(value, currency) : '••••••';
 }
 
-const FUNDING_LABELS = { cajupay: 'CajuPay', woovi: 'Woovi', assetpay: 'AssetPay', versell: 'Versell', xflow: 'Xflow', okto: 'Okto', xpag: 'XPag', onlyup: 'OnlyUp' };
+const FUNDING_LABELS = { cajupay: 'CajuPay', woovi: 'Woovi', assetpay: 'AssetPay', versell: 'Versell', xflow: 'Xflow', okto: 'Okto', xpag: 'XPag', pushinpay: 'Pushin Pay', onlyup: 'OnlyUp' };
 
 function fundingName(group) {
     const base = FUNDING_LABELS[group?.slug] || String(group?.slug || 'conta de saque');

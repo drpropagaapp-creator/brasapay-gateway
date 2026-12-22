@@ -286,6 +286,9 @@ class ApiApplication extends Model
         if (Schema::hasColumn((new static)->getTable(), 'secret_encrypted')) {
             $row['secret_encrypted'] = static::encryptSecretForStorage($secretKey);
         }
+        if (Schema::hasColumn((new static)->getTable(), 'legacy_key_active')) {
+            $row['legacy_key_active'] = true;
+        }
 
         return static::create($row);
     }
@@ -293,5 +296,39 @@ class ApiApplication extends Model
     public function isGlobalPixApplication(): bool
     {
         return $this->slug === self::SLUG_GLOBAL_PIX_API;
+    }
+
+    public function hasLegacyCredentials(): bool
+    {
+        return is_string($this->public_key) && $this->public_key !== '';
+    }
+
+    /** Chave principal existe e não foi revogada. */
+    public function isLegacyKeyActive(): bool
+    {
+        return $this->hasLegacyCredentials() && $this->legacyKeyActive();
+    }
+
+    /**
+     * Remove a chave principal sem apagar a aplicação, webhooks ou chaves extras.
+     */
+    public function revokeAndClearLegacyCredentials(): void
+    {
+        $payload = [
+            'public_key' => null,
+            'secret_key_hash' => null,
+            'api_key_hash' => static::hashApiKey(Str::random(64)),
+        ];
+        if (Schema::hasColumn($this->getTable(), 'secret_encrypted')) {
+            $payload['secret_encrypted'] = null;
+        }
+        if (Schema::hasColumn($this->getTable(), 'legacy_api_key_sha256')) {
+            $payload['legacy_api_key_sha256'] = null;
+        }
+        if (Schema::hasColumn($this->getTable(), 'legacy_key_active')) {
+            $payload['legacy_key_active'] = false;
+        }
+
+        $this->forceFill($payload)->save();
     }
 }
