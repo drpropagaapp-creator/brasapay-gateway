@@ -13,6 +13,12 @@ use Illuminate\Support\Facades\Log;
 
 class ReconcilePendingPaymentsCommand extends Command
 {
+    /** Pedido CajuPay mais novo que isso é consultado em toda execução. */
+    private const CAJUPAY_FRESH_HOURS = 2;
+
+    /** Os mais antigos se revezam: cada um é consultado uma vez a cada N janelas de 2 minutos (2 h). */
+    private const CAJUPAY_OLD_SLOTS = 60;
+
     protected $signature = 'payments:reconcile-pending
                             {--limit=200 : Máximo de pedidos para checar por execução}
                             {--days=30 : Considerar pedidos criados nos últimos X dias}
@@ -46,6 +52,7 @@ class ReconcilePendingPaymentsCommand extends Command
 
         $activeCredentials = GatewayCredential::activePaymentCredentialIndex();
         $this->restrictToActiveAcquirers($query, $activeCredentials);
+        $this->spreadOldCajuPayOrders($query);
 
         $orders = $query
             ->orderByDesc('updated_at')
@@ -134,6 +141,12 @@ class ReconcilePendingPaymentsCommand extends Command
                 continue;
             }
 
+            // Na CajuPay só confirmamos pagamento. PIX não pago aparece como "failed" (= cancelled) lá, e
+            // cancelar aqui dispararia aviso de cancelamento de todos os pendentes antigos de uma vez.
+            if ($apiStatus === 'cancelled' && $gatewaySlug === 'cajupay') {
+                continue;
+            }
+
             if ($apiStatus === 'cancelled') {
                 ProcessPaymentWebhook::dispatchSync($gatewaySlug, $transactionId, 'order.cancelled', 'cancelled', [
                     'source' => 'reconcile_pending',
@@ -214,6 +227,23 @@ class ReconcilePendingPaymentsCommand extends Command
                     $started = true;
                 }
             }
+        });
+    }
+
+    /**
+     * PIX não pago da CajuPay continua pendente aqui, então os antigos ocupariam o limite do lote e
+     * gerariam centenas de consultas a cada 2 minutos. O rodízio pelo id mantém todos cobertos.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<Order>  $query
+     */
+    private function spreadOldCajuPayOrders($query): void
+    {
+        $slot = intdiv(now()->getTimestamp(), 120) % self::CAJUPAY_OLD_SLOTS;
+
+        $query->where(function ($w) use ($slot) {
+            $w->where('gateway', '!=', 'cajupay')
+                ->orWhere('created_at', '>=', now()->subHours(self::CAJUPAY_FRESH_HOURS))
+                ->orWhereRaw('(id % '.self::CAJUPAY_OLD_SLOTS.') = '.$slot);
         });
     }
 

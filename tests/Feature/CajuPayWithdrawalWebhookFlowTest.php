@@ -207,6 +207,13 @@ class CajuPayWithdrawalWebhookFlowTest extends TestCase
         $response->assertOk();
 
         $withdrawal->refresh();
+        $this->assertSame('pending', $withdrawal->status);
+
+        Http::fake(['https://api.cajupay.com.br/api/payouts/*' => Http::response(['id' => $withdrawal->payout_external_id, 'status' => 'cancelled'], 200)]);
+        $this->travel(16)->minutes();
+        $this->artisan('withdrawals:reconcile-cajupay', ['--withdrawal' => $withdrawal->id])->assertSuccessful();
+
+        $withdrawal->refresh();
         $this->assertSame('failed', $withdrawal->status);
         $this->assertEqualsWithDelta(75.0, (float) TenantWallet::query()->where('tenant_id', $seller->id)->value('available_pix'), 0.01);
         $this->assertTrue(
@@ -271,6 +278,13 @@ class CajuPayWithdrawalWebhookFlowTest extends TestCase
             'HTTP_X_CAJUPAY_EVENT' => 'payout.failed',
         ], $raw);
         $response->assertOk();
+
+        $withdrawal->refresh();
+        $this->assertSame('pending', $withdrawal->status);
+
+        Http::fake(['https://api.cajupay.com.br/api/payouts/*' => Http::response(['id' => 'payout-caju-failed-evt', 'status' => 'cancelled'], 200)]);
+        $this->travel(16)->minutes();
+        $this->artisan('withdrawals:reconcile-cajupay', ['--withdrawal' => $withdrawal->id])->assertSuccessful();
 
         $withdrawal->refresh();
         $this->assertSame('failed', $withdrawal->status);
@@ -339,6 +353,13 @@ class CajuPayWithdrawalWebhookFlowTest extends TestCase
             'HTTP_X_CAJUPAY_EVENT' => 'payout.failed',
         ], $raw);
         $response->assertOk();
+
+        $withdrawal->refresh();
+        $this->assertSame('pending', $withdrawal->status);
+
+        Http::fake(['https://api.cajupay.com.br/api/payouts/*' => Http::response(['id' => $payoutId, 'status' => 'cancelled'], 200)]);
+        $this->travel(16)->minutes();
+        $this->artisan('withdrawals:reconcile-cajupay', ['--withdrawal' => $withdrawal->id])->assertSuccessful();
 
         $withdrawal->refresh();
         $this->assertSame('failed', $withdrawal->status);

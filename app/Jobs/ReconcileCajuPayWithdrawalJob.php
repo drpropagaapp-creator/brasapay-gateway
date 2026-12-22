@@ -4,7 +4,6 @@ namespace App\Jobs;
 
 use App\Models\Withdrawal;
 use App\Services\CajuPay\CajuPayWithdrawalReconcileService;
-use App\Services\MerchantWithdrawalService;
 use App\Support\Rls\AppliesRlsJobCleanup;
 use App\Support\Rls\RunsUnderRls;
 use Illuminate\Bus\Queueable;
@@ -85,13 +84,8 @@ class ReconcileCajuPayWithdrawalJob implements ShouldQueue
                 return;
             }
 
-            // Só estorna se a Caju confirmou falha. Status null/desconhecido pode ser PIX já pago.
+            // Falha ainda na espera: o comando agendado withdrawals:reconcile-cajupay devolve o saldo no fim dela.
             if ($apiStatus === 'failed') {
-                MerchantWithdrawalService::markFailed(
-                    $withdrawal->fresh(),
-                    'Payout CajuPay falhou na API (reconciliação).'
-                );
-
                 return;
             }
 

@@ -106,6 +106,10 @@ class WithdrawalFailureRefundTest extends TestCase
         ]);
 
         (new ReconcileCajuPayWithdrawalJob($withdrawal->id))->handle();
+        $this->assertSame('pending', $withdrawal->fresh()->status);
+
+        $this->travel(16)->minutes();
+        (new ReconcileCajuPayWithdrawalJob($withdrawal->id))->handle();
 
         $withdrawal->refresh();
         $this->assertSame('failed', $withdrawal->status);
@@ -157,6 +161,11 @@ class WithdrawalFailureRefundTest extends TestCase
             'payout_external_id' => 'payout-cancel-cron',
         ]);
 
+        $this->artisan(ReconcileCajuPayWithdrawalsCommand::class, ['--withdrawal' => $withdrawal->id])->run();
+        $this->assertSame('pending', $withdrawal->fresh()->status);
+        $this->assertEqualsWithDelta(5.0, (float) TenantWallet::query()->where('tenant_id', $seller->id)->value('available_pix'), 0.01);
+
+        $this->travel(16)->minutes();
         $this->artisan(ReconcileCajuPayWithdrawalsCommand::class, [
             '--withdrawal' => $withdrawal->id,
         ])->assertSuccessful();

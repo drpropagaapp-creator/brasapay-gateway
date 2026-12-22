@@ -138,6 +138,13 @@ class GatewayCredential extends Model
             $tenants[(int) $row->tenant_id][$slug] = true;
         }
 
+        // A CajuPay fica em cajupay_accounts (multi-conta), não em gateway_credentials.
+        if (! isset($global['cajupay'])
+            && Schema::hasTable('cajupay_accounts')
+            && CajuPayAccount::query()->connected()->enabled()->exists()) {
+            $global['cajupay'] = true;
+        }
+
         return ['global' => $global, 'tenants' => $tenants];
     }
 
