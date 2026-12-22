@@ -35,6 +35,7 @@ class TreasuryReconciliationService
         'settlement_release_overdue' => ['attention', 'Liberação de saldo atrasada'],
         'withdrawal_paid_without_debit' => ['critical', 'Saque pago sem débito na carteira'],
         'withdrawal_failed_without_refund' => ['high', 'Saque falho sem devolução do saldo'],
+        'withdrawal_paid_after_refund' => ['critical', 'Saque pago pela adquirente depois de o saldo ter sido devolvido'],
         'withdrawal_reconcile_exhausted' => ['high', 'Saque sem confirmação da adquirente (em investigação)'],
         'withdrawal_stuck_at_provider' => ['attention', 'Saque enviado à adquirente sem confirmação há mais de 6 h'],
         'withdrawal_awaiting_approval' => ['info', 'Saque aguardando aprovação há mais de 48 h'],
@@ -324,6 +325,13 @@ class TreasuryReconciliationService
             ->limit(self::ROW_LIMIT)->get()
             ->tap(fn ($rows) => $this->markTruncated('withdrawal_failed_without_refund', $rows->count()))
             ->each(fn ($w) => $add('withdrawal_failed_without_refund', $w));
+
+        $base()->whereIn('status', ['failed', 'rejected'])
+            ->where('payout_meta->webhook_last_status', 'paid')
+            ->whereExists($ledger(WalletTransaction::TYPE_WITHDRAWAL_REFUND))
+            ->limit(self::ROW_LIMIT)->get()
+            ->tap(fn ($rows) => $this->markTruncated('withdrawal_paid_after_refund', $rows->count()))
+            ->each(fn ($w) => $add('withdrawal_paid_after_refund', $w));
 
         $base()->whereIn('status', ['pending', 'processing'])->limit(self::ROW_LIMIT * 4)->get()
             ->tap(function ($rows) {

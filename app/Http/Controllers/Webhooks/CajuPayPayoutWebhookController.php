@@ -7,6 +7,7 @@ use App\Models\GatewayCredential;
 use App\Models\Withdrawal;
 use App\Services\CajuPay\CajuPayAccountResolver;
 use App\Services\CajuPay\CajuPayPayoutStatuses;
+use App\Services\CajuPay\CajuPayWithdrawalReconcileService;
 use App\Services\MerchantWithdrawalService;
 use App\Services\WithdrawalPixReceiptService;
 use Illuminate\Http\Request;
@@ -103,10 +104,10 @@ class CajuPayPayoutWebhookController extends Controller
                 ? 'Payout CajuPay falhou (webhook): '.$eventType
                 : 'Payout CajuPay falhou (webhook): '.($cancelMessage !== '' ? $cancelMessage : ($status !== '' ? $status : $eventType));
 
-            MerchantWithdrawalService::markFailed(
-                $withdrawal->fresh(),
-                $reason
-            );
+            // Não devolve o saldo na hora: a CajuPay pode pagar o mesmo saque logo depois.
+            if (in_array($withdrawal->status, ['pending', 'processing'], true)) {
+                app(CajuPayWithdrawalReconcileService::class)->registerFailure($withdrawal->fresh(), $reason);
+            }
 
             return response('ok', 200);
         }
@@ -121,6 +122,14 @@ class CajuPayPayoutWebhookController extends Controller
         }
         if (is_array($receiptPayload)) {
             app(WithdrawalPixReceiptService::class)->persistReceiptFromPayload($withdrawal->fresh(), $receiptPayload);
+        }
+
+        if (in_array($withdrawal->status, ['failed', 'rejected'], true)) {
+            Log::error('CajuPayPayoutWebhook: saque pago depois de falho/recusado; conferir saldo devolvido.', [
+                'withdrawal_id' => $withdrawal->id,
+                'tenant_id' => $withdrawal->tenant_id,
+                'status' => $withdrawal->status,
+            ]);
         }
 
         MerchantWithdrawalService::markPaid($withdrawal->fresh());
