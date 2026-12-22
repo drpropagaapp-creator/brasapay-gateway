@@ -34,6 +34,7 @@ const feeMethodRows = [
     { key: 'pix', label: 'PIX' },
     { key: 'api_pix', label: 'API — PIX' },
     { key: 'pixgo', label: 'PixGo' },
+    { key: 'vakinha', label: 'Pix - Vakinha' },
     { key: 'open_finance', label: 'Open Finance' },
     { key: 'card', label: 'Cartão' },
     { key: 'apple_pay', label: 'Apple Pay' },
@@ -86,7 +87,7 @@ const props = defineProps({
     platform_minimum_withdrawal_brl: { type: Number, default: 0 },
     effective_minimum_withdrawal_brl: { type: Number, default: 0 },
     payout_gateway_min_brl: { type: Number, default: 0 },
-    /** @type {'auto'|'cajupay'|'woovi'|'assetpay'|'versell'|'xflow'|'okto'|'xpag'|'onlyup'} */
+    /** @type {'auto'|'cajupay'|'woovi'|'assetpay'|'versell'|'xflow'|'okto'|'xpag'|'pushinpay'|'onlyup'} */
     payout_gateway_preference: { type: String, default: 'auto' },
     /** Slug efetivo usado hoje (pode diferir do preferido se este não estiver conectado). */
     payout_gateway_active: { type: String, default: null },
@@ -493,7 +494,7 @@ watch(
     () => props.payout_gateway_preference,
     (v) => {
         payoutPref.value =
-            v === 'cajupay' || v === 'woovi' || v === 'assetpay' || v === 'versell' || v === 'xflow' || v === 'okto' || v === 'xpag' || v === 'onlyup' ? v : 'auto';
+            v === 'cajupay' || v === 'woovi' || v === 'assetpay' || v === 'versell' || v === 'xflow' || v === 'okto' || v === 'xpag' || v === 'pushinpay' || v === 'onlyup' ? v : 'auto';
     },
     { immediate: true }
 );
@@ -1011,6 +1012,7 @@ const feeForm = useForm({
         pix: feeBlock('pix'),
         api_pix: feeBlock('api_pix'),
         pixgo: feeBlock('pixgo'),
+        vakinha: feeBlock('vakinha'),
         open_finance: feeBlock('open_finance'),
         card: feeBlock('card'),
         apple_pay: feeBlock('apple_pay'),
@@ -1637,6 +1639,7 @@ function submitSettlement() {
                                 <option value="xflow">Forçar Xflow</option>
                                 <option value="okto">Forçar Okto</option>
                                 <option value="xpag">Forçar XPag</option>
+                                <option value="pushinpay">Forçar Pushin Pay</option>
                                 <option value="onlyup">Forçar OnlyUp</option>
                             </select>
                         </div>
@@ -1746,6 +1749,7 @@ function submitSettlement() {
                         (Apple Pay e Google Pay via CajuPay SDK usam as taxas próprias; se não configuradas, herdam a taxa de <strong class="font-medium">cartão</strong> até você definir valores distintos).
                         <strong class="font-medium text-zinc-800 dark:text-zinc-200">API — PIX</strong> aplica-se só ao PIX criado pela API REST ou pelo link de checkout hospedado gerado pela API (cartão e boleto usam sempre as taxas de checkout).
                         <strong class="font-medium text-zinc-800 dark:text-zinc-200">PixGo</strong> aplica-se às cobranças geradas pelo PixGo (se não configurada, herda a taxa de PIX do checkout).
+                        <strong class="font-medium text-zinc-800 dark:text-zinc-200">Pix - Vakinha</strong> aplica-se às doações recebidas pelas Vakinhas (se não configurada, herda a taxa de PIX do checkout).
                         Cada infoprodutor pode sobrescrever em Infoprodutores → editar.
                     </p>
                     <p class="mb-6 text-xs text-zinc-500 dark:text-zinc-400">

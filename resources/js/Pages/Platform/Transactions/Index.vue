@@ -28,7 +28,7 @@ const props = defineProps({
     },
     filters: {
         type: Object,
-        default: () => ({ status: 'all', q: '', per_page: 25, gateway: '', method: '' }),
+        default: () => ({ status: 'all', q: '', per_page: 25, gateway: '', method: '', origin: '' }),
     },
     gateway_options: {
         type: Array,
@@ -49,6 +49,7 @@ const filterQ = ref(props.filters?.q ?? '');
 const filterPerPage = ref(String(props.filters?.per_page ?? 25));
 const filterGateway = ref(props.filters?.gateway ?? '');
 const filterMethod = ref(props.filters?.method ?? '');
+const filterOrigin = ref(props.filters?.origin ?? '');
 
 const sidebarOpen = ref(false);
 const selectedVenda = ref(null);
@@ -84,6 +85,7 @@ watch(
         filterPerPage.value = String(f?.per_page ?? 25);
         filterGateway.value = f?.gateway ?? '';
         filterMethod.value = f?.method ?? '';
+        filterOrigin.value = f?.origin ?? '';
     },
     { deep: true }
 );
@@ -130,6 +132,7 @@ function listQueryParams(extra = {}) {
         per_page: Number(filterPerPage.value) || 25,
         gateway: filterGateway.value || undefined,
         method: filterMethod.value || undefined,
+        origin: filterOrigin.value || undefined,
         ...extra,
     };
 }
@@ -220,6 +223,7 @@ function approveQuerySuffix() {
     if (filterPerPage.value) params.set('per_page', filterPerPage.value);
     if (filterGateway.value) params.set('gateway', filterGateway.value);
     if (filterMethod.value) params.set('method', filterMethod.value);
+    if (filterOrigin.value) params.set('origin', filterOrigin.value);
     const s = params.toString();
     return s ? `?${s}` : '';
 }
@@ -398,6 +402,7 @@ function submitBulkDelete() {
             per_page: Number(filterPerPage.value) || 25,
             gateway: filterGateway.value || undefined,
             method: filterMethod.value || undefined,
+            origin: filterOrigin.value || undefined,
         },
         {
             preserveScroll: true,
@@ -613,6 +618,22 @@ const tableColCount = computed(() => (isRefundRequestsFilter.value ? 12 : 11));
                         </option>
                     </select>
                 </div>
+                <div class="w-full sm:w-44">
+                    <label for="tx-origin" class="mb-1 block text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                        Origem
+                    </label>
+                    <select
+                        id="tx-origin"
+                        v-model="filterOrigin"
+                        class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-900"
+                        @change="applyFilters"
+                    >
+                        <option value="">Todas</option>
+                        <option value="vakinha">Vakinha</option>
+                        <option value="pixgo">PixGO</option>
+                        <option value="checkout">Checkout</option>
+                    </select>
+                </div>
                 <div class="w-full sm:w-48">
                     <label for="tx-method" class="mb-1 block text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         Método
@@ -783,6 +804,10 @@ const tableColCount = computed(() => (isRefundRequestsFilter.value ? 12 : 11));
                                 v-if="o.is_pixgo"
                                 class="mt-1 inline-flex rounded-full bg-lime-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-lime-900 dark:bg-lime-900/40 dark:text-lime-200"
                             >{{ o.pixgo_label || 'PixGO' }}</span>
+                            <span
+                                v-if="o.is_vakinha"
+                                class="mt-1 inline-flex rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-rose-900 dark:bg-rose-900/40 dark:text-rose-200"
+                            >Vakinha</span>
                         </div>
                     </div>
                     <div class="min-w-0 space-y-3 border-l border-zinc-100 pl-3 dark:border-zinc-700">
@@ -938,6 +963,10 @@ const tableColCount = computed(() => (isRefundRequestsFilter.value ? 12 : 11));
                                     v-if="o.is_pixgo"
                                     class="mt-1 inline-flex rounded-full bg-lime-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-lime-900 dark:bg-lime-900/40 dark:text-lime-200"
                                 >{{ o.pixgo_label || 'PixGO' }}</span>
+                                <span
+                                    v-if="o.is_vakinha"
+                                    class="mt-1 inline-flex rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-rose-900 dark:bg-rose-900/40 dark:text-rose-200"
+                                >Vakinha</span>
                             </td>
                             <td class="px-2 py-2.5 align-top">
                                 <div class="flex flex-wrap items-center gap-1">

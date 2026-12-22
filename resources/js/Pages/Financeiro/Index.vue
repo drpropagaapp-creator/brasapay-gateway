@@ -356,7 +356,7 @@ function submitPayoutPix() {
             });
         return;
     }
-    if (props.payout_pix_setup === 'pix_key_only') {
+    if (props.payout_pix_setup === 'pix_key_only' || props.payout_pix_setup === 'pix_document_only') {
         payoutPixForm
             .transform((data) => ({
                 pix_key: normalizePixKeyForSubmit(data.pix_key_type, data.pix_key),
@@ -402,8 +402,11 @@ function syncPayoutPixFormFromProps() {
                 : formatCpfCnpjMask(rd, 'cnpj')
             : (s.receiver_document || '').trim();
         payoutPixForm.receiver_email = (s.receiver_email || '').trim();
-    } else if (props.payout_pix_setup === 'pix_key_only') {
-        payoutPixForm.pix_key_type = s.payout_pix_key_type || s.woovi_pix_key_type || 'cpf';
+    } else if (props.payout_pix_setup === 'pix_key_only' || props.payout_pix_setup === 'pix_document_only') {
+        const fallbackType = props.payout_pix_setup === 'pix_document_only' ? 'cpf' : (s.payout_pix_key_type || s.woovi_pix_key_type || 'cpf');
+        payoutPixForm.pix_key_type = props.payout_pix_setup === 'pix_document_only'
+            ? (['cpf', 'cnpj'].includes(s.payout_pix_key_type) ? s.payout_pix_key_type : 'cpf')
+            : fallbackType;
         const rawKey = (s.payout_pix_key || s.woovi_pix_key || '').trim();
         payoutPixForm.pix_key =
             payoutPixForm.pix_key_type === 'cpf' || payoutPixForm.pix_key_type === 'cnpj'
@@ -638,7 +641,7 @@ const hasPayoutPixRegistered = computed(() => {
     if (props.payout_pix_setup === 'label_and_key') {
         return !!(s.cajupay_pix_key_id || s.cajupay_pix_key || s.payout_pix_key);
     }
-    if (props.payout_pix_setup === 'key_and_receiver' || props.payout_pix_setup === 'pix_key_only') {
+    if (props.payout_pix_setup === 'key_and_receiver' || props.payout_pix_setup === 'pix_key_only' || props.payout_pix_setup === 'pix_document_only') {
         const k = (s.payout_pix_key || s.spacepag_pix_key || s.woovi_pix_key || '').trim();
         return k !== '';
     }
@@ -1409,7 +1412,7 @@ const inputClass =
                                     </div>
                                 </dl>
                             </template>
-                            <template v-else-if="payout_pix_setup === 'pix_key_only'">
+                            <template v-else-if="payout_pix_setup === 'pix_key_only' || payout_pix_setup === 'pix_document_only'">
                                 <dl class="space-y-3 text-sm">
                                     <div>
                                         <dt class="text-xs font-medium uppercase text-zinc-500">Tipo da chave</dt>
@@ -1510,15 +1513,21 @@ const inputClass =
                                     <p v-if="payoutPixForm.errors.key_owner_document" class="mt-1 text-sm text-red-600">{{ payoutPixForm.errors.key_owner_document }}</p>
                                 </div>
                             </template>
-                            <template v-else-if="payout_pix_setup === 'pix_key_only'">
+                            <template v-else-if="payout_pix_setup === 'pix_key_only' || payout_pix_setup === 'pix_document_only'">
+                                <p
+                                    v-if="payout_pix_setup === 'pix_document_only'"
+                                    class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-100"
+                                >
+                                    O saque desta adquirente só aceita chave PIX do tipo CPF ou CNPJ, vinculada ao titular.
+                                </p>
                                 <div>
                                     <label class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Tipo da chave</label>
                                     <select v-model="payoutPixForm.pix_key_type" :class="inputClass" @change="onPixKeyTypeChange">
                                         <option value="cpf">CPF</option>
                                         <option value="cnpj">CNPJ</option>
-                                        <option value="email">E-mail</option>
-                                        <option value="phone">Telefone</option>
-                                        <option value="evp">Chave aleatória</option>
+                                        <option v-if="payout_pix_setup !== 'pix_document_only'" value="email">E-mail</option>
+                                        <option v-if="payout_pix_setup !== 'pix_document_only'" value="phone">Telefone</option>
+                                        <option v-if="payout_pix_setup !== 'pix_document_only'" value="evp">Chave aleatória</option>
                                     </select>
                                 </div>
                                 <div>
@@ -1592,7 +1601,7 @@ const inputClass =
                                         ? payout_settings?.cajupay_pix_key_id
                                             ? 'Salvar alterações'
                                             : 'Cadastrar dados'
-                                        : payout_pix_setup === 'pix_key_only'
+                                        : payout_pix_setup === 'pix_key_only' || payout_pix_setup === 'pix_document_only'
                                           ? hasPayoutPixRegistered
                                               ? 'Salvar chave PIX'
                                               : 'Cadastrar chave PIX'
@@ -1871,15 +1880,21 @@ const inputClass =
                                     <p v-if="payoutPixForm.errors.key_owner_document" class="mt-1 text-sm text-red-600">{{ payoutPixForm.errors.key_owner_document }}</p>
                                 </div>
                             </template>
-                            <template v-else-if="payout_pix_setup === 'pix_key_only'">
+                            <template v-else-if="payout_pix_setup === 'pix_key_only' || payout_pix_setup === 'pix_document_only'">
+                                <p
+                                    v-if="payout_pix_setup === 'pix_document_only'"
+                                    class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-100"
+                                >
+                                    O saque desta adquirente só aceita chave PIX do tipo CPF ou CNPJ, vinculada ao titular.
+                                </p>
                                 <div>
                                     <label class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Tipo da chave</label>
                                     <select v-model="payoutPixForm.pix_key_type" :class="inputClass" @change="onPixKeyTypeChange">
                                         <option value="cpf">CPF</option>
                                         <option value="cnpj">CNPJ</option>
-                                        <option value="email">E-mail</option>
-                                        <option value="phone">Telefone</option>
-                                        <option value="evp">Chave aleatória</option>
+                                        <option v-if="payout_pix_setup !== 'pix_document_only'" value="email">E-mail</option>
+                                        <option v-if="payout_pix_setup !== 'pix_document_only'" value="phone">Telefone</option>
+                                        <option v-if="payout_pix_setup !== 'pix_document_only'" value="evp">Chave aleatória</option>
                                     </select>
                                 </div>
                                 <div>

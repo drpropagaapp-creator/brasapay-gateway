@@ -11,27 +11,27 @@ use App\Services\PaymentService;
 /**
  * Provedor de payout da plataforma (saque automático PIX).
  *
- * Gateways com API de cashout: CajuPay, Woovi, Versell, Xflow, Okto, XPag e OnlyUp (plugin).
+ * Gateways com API de cashout: CajuPay, Woovi, Versell, Xflow, Okto, XPag, Pushin Pay e OnlyUp (plugin).
  * Preferência configurável em {@see Setting} `platform_payout_gateway`
- * (`auto`, `cajupay`, `woovi`, `versell`, `xflow`, `okto`, `xpag`, `onlyup`).
+ * (`auto`, `cajupay`, `woovi`, `versell`, `xflow`, `okto`, `xpag`, `pushinpay`, `onlyup`).
  * Em `auto`, o saque segue a adquirente do PIX: vence a primeira da ordem do PIX com cash-out conectado.
- * Se nenhuma delas paga saque, cai na ordem fixa CajuPay → Woovi → AssetPay → Versell → Xflow → Okto → XPag → OnlyUp.
+ * Se nenhuma delas paga saque, cai na ordem fixa CajuPay → Woovi → AssetPay → Versell → Xflow → Okto → XPag → Pushin Pay → OnlyUp.
  * Spacepag e BSPay permanecem no código de payout legado, mas estão fora da UI e da ordem automática.
  */
 class PlatformPayoutGateway
 {
     /** @var list<string> */
-    public const PAYOUT_ORDER = ['cajupay', /* 'spacepag', */ 'woovi', /* 'bspay', */ 'assetpay', 'versell', 'xflow', 'okto', 'xpag', 'onlyup'];
+    public const PAYOUT_ORDER = ['cajupay', /* 'spacepag', */ 'woovi', /* 'bspay', */ 'assetpay', 'versell', 'xflow', 'okto', 'xpag', 'pushinpay', 'onlyup'];
 
     /**
      * Preferência salva no painel: automático ou forçar um dos gateways.
      *
-     * @return 'auto'|'cajupay'|'woovi'|'assetpay'|'versell'|'xflow'|'okto'|'xpag'|'onlyup'
+     * @return 'auto'|'cajupay'|'woovi'|'assetpay'|'versell'|'xflow'|'okto'|'xpag'|'pushinpay'|'onlyup'
      */
     public static function preference(): string
     {
         $v = Setting::get('platform_payout_gateway', null, null);
-        if (in_array($v, ['cajupay', /* 'spacepag', */ 'woovi', /* 'bspay', */ 'assetpay', 'versell', 'xflow', 'okto', 'xpag', 'onlyup'], true)) {
+        if (in_array($v, ['cajupay', /* 'spacepag', */ 'woovi', /* 'bspay', */ 'assetpay', 'versell', 'xflow', 'okto', 'xpag', 'pushinpay', 'onlyup'], true)) {
             return $v;
         }
 

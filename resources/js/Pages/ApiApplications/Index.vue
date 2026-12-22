@@ -226,6 +226,10 @@ function toggleKeyActive(keyRow) {
 
 function deleteKey(keyRow) {
     if (!confirm('Remover esta chave? Integrações que a usam deixarão de funcionar.')) return;
+    if (keyRow.type === 'legacy') {
+        router.delete(`/aplicacoes-api/${props.application.id}/chave-principal`, { preserveScroll: true });
+        return;
+    }
     router.delete(`/aplicacoes-api/${props.application.id}/keys/${keyRow.id}`, { preserveScroll: true });
 }
 
@@ -316,6 +320,11 @@ function onWebhookSecretRotated(secret) {
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
+                        <tr v-if="!keys.length">
+                            <td colspan="6" class="px-5 py-10 text-center text-sm text-zinc-500">
+                                Nenhuma chave em uso. Crie uma chave para voltar a integrar.
+                            </td>
+                        </tr>
                         <tr v-for="keyRow in keys" :key="keyRow.id" class="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30">
                             <td class="px-5 py-4 font-medium text-zinc-900 dark:text-white">{{ keyRow.name }}</td>
                             <td class="px-5 py-4">

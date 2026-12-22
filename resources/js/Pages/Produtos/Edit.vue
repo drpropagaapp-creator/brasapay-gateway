@@ -39,6 +39,7 @@ import EmailTemplatePreview from '@/components/produtos/EmailTemplatePreview.vue
 import CoproductionSplitSimulator from '@/components/coproducao/CoproductionSplitSimulator.vue';
 import TelegramDeliveryConfig from '@/components/produtos/TelegramDeliveryConfig.vue';
 import { useI18n } from '@/composables/useI18n';
+import { usePlatformBranding } from '@/composables/usePlatformBranding';
 import {
     mergeConversionPixels,
     newMetaEntry,
@@ -60,6 +61,7 @@ function getCsrfToken() {
 
 defineOptions({ layout: LayoutInfoprodutor });
 const { t } = useI18n();
+const { branding } = usePlatformBranding();
 
 const DEFAULT_EMAIL_TEMPLATE = {
     logo_url: '',
@@ -269,6 +271,11 @@ const form = useForm({
         };
     })(),
 });
+
+const platformEmailLogoUrl = computed(() => branding.value?.app_logo || branding.value?.app_logo_icon || '');
+const customEmailLogoUrl = computed(() => String(form.email_template?.logo_url || '').trim());
+const displayedEmailLogoUrl = computed(() => customEmailLogoUrl.value || platformEmailLogoUrl.value);
+const usingPlatformEmailLogo = computed(() => !customEmailLogoUrl.value && !!platformEmailLogoUrl.value);
 
 watch(
     () => form.type,
@@ -2837,16 +2844,26 @@ function submit() {
                                             <Loader2 class="h-8 w-8 text-[var(--color-primary)] animate-spin" />
                                             <span class="mt-2 text-xs text-zinc-500">{{ t('common.sending', 'Enviando...') }}</span>
                                         </template>
-                                        <template v-else-if="form.email_template.logo_url">
-                                            <div class="rounded-lg bg-white px-3 py-2 shadow-sm ring-1 ring-zinc-200/80 dark:ring-zinc-600">
-                                                <img
-                                                    :key="form.email_template.logo_url"
-                                                    :src="form.email_template.logo_url"
-                                                    alt="Logo"
-                                                    class="max-h-24 w-auto max-w-[180px] object-contain mx-auto"
-                                                    @error="($e) => $e.target.style.display = 'none'"
-                                                />
-                                            </div>
+                                        <template v-else-if="displayedEmailLogoUrl">
+                                            <button
+                                                type="button"
+                                                class="flex flex-col items-center justify-center px-3 py-3"
+                                                :disabled="logoUploading || coproductionReadonly"
+                                                @click="logoInputRef?.click()"
+                                            >
+                                                <div class="rounded-lg bg-white px-3 py-2 shadow-sm ring-1 ring-zinc-200/80 dark:ring-zinc-600">
+                                                    <img
+                                                        :key="displayedEmailLogoUrl"
+                                                        :src="displayedEmailLogoUrl"
+                                                        alt="Logo"
+                                                        class="max-h-24 w-auto max-w-[180px] object-contain mx-auto"
+                                                        @error="($e) => $e.target.style.display = 'none'"
+                                                    />
+                                                </div>
+                                                <span v-if="usingPlatformEmailLogo" class="mt-2 text-[11px] text-zinc-500">
+                                                    {{ t('products.edit.email_logo_platform_default', 'Logo da plataforma') }}
+                                                </span>
+                                            </button>
                                         </template>
                                         <template v-else>
                                             <button
@@ -2863,16 +2880,20 @@ function submit() {
                                         <p class="text-xs text-zinc-500 dark:text-zinc-400">
                                             {{ t('products.edit.email_logo_hint', 'PNG, JPG ou WebP, até 2 MB. A logo é convertida com fundo branco para aparecer nítida no e-mail (inclusive no modo escuro).') }}
                                         </p>
-                                        <div v-if="form.email_template.logo_url" class="flex flex-wrap gap-2">
+                                        <p v-if="usingPlatformEmailLogo" class="text-xs text-zinc-500 dark:text-zinc-400">
+                                            {{ t('products.edit.email_logo_using_platform', 'Sem logo personalizada, o e-mail usa a logo da plataforma. Envie outra imagem se quiser trocar.') }}
+                                        </p>
+                                        <div v-if="customEmailLogoUrl || usingPlatformEmailLogo" class="flex flex-wrap gap-2">
                                             <button
                                                 type="button"
                                                 class="inline-flex items-center rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                                                 :disabled="logoUploading || coproductionReadonly"
                                                 @click="logoInputRef?.click()"
                                             >
-                                                {{ t('products.edit.click_to_change', 'Trocar') }}
+                                                {{ customEmailLogoUrl ? t('products.edit.click_to_change', 'Trocar') : t('products.edit.email_logo_customize', 'Personalizar') }}
                                             </button>
                                             <button
+                                                v-if="customEmailLogoUrl"
                                                 type="button"
                                                 class="inline-flex items-center rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50 dark:border-red-900/50 dark:bg-zinc-800 dark:text-red-400 dark:hover:bg-red-950/40"
                                                 :disabled="logoUploading || coproductionReadonly"
@@ -2921,7 +2942,7 @@ function submit() {
                         </div>
                         <div class="p-6">
                             <EmailTemplatePreview
-                                :logo-url="form.email_template.logo_url"
+                                :logo-url="displayedEmailLogoUrl"
                                 :subject="form.email_template.subject"
                                 :body-html="form.email_template.body_html"
                                 :from-name="form.email_template.from_name"

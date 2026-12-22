@@ -127,6 +127,24 @@ class PayoutDestinationValidator
             ];
         }
 
+        if ($slug === 'pushinpay') {
+            if (! in_array($pixKeyType, ['cpf', 'cnpj'], true)) {
+                return ['ok' => false, 'field' => 'pix_key_type', 'message' => 'A Pushin Pay só aceita chave PIX do tipo CPF ou CNPJ.'];
+            }
+
+            $digits = BrazilianDocumentDigits::onlyDigits($pixKey);
+            if (! BrazilianDocumentDigits::isValidCpfOrCnpjLength($digits)) {
+                return ['ok' => false, 'field' => 'pix_key', 'message' => 'Informe um CPF ou CNPJ válido como chave PIX.'];
+            }
+
+            return [
+                'ok' => true,
+                'pix_key' => $digits,
+                'pix_key_type' => $pixKeyType,
+                'key_owner_document' => $digits,
+            ];
+        }
+
         if (in_array($slug, ['spacepag', 'woovi', 'bspay', 'assetpay', 'onlyup', 'xflow', 'okto', 'xpag'], true)) {
             if (! in_array($pixKeyType, ['cpf', 'cnpj', 'email', 'phone', 'evp', 'random'], true)) {
                 return ['ok' => false, 'field' => 'pix_key_type', 'message' => 'Tipo de chave PIX inválido.'];
@@ -186,6 +204,27 @@ class PayoutDestinationValidator
                 return [
                     'ok' => false,
                     'message' => 'Tipo de chave PIX de destino inválido. Atualize com PUT /payout-destination.',
+                ];
+            }
+
+            return ['ok' => true];
+        }
+
+        if ($slug === 'pushinpay') {
+            $pixKey = PayoutUserSettings::pixKey($settings);
+            $pixKeyType = strtolower(PayoutUserSettings::pixKeyType($settings));
+            if ($pixKey === '' || ! in_array($pixKeyType, ['cpf', 'cnpj'], true)) {
+                return [
+                    'ok' => false,
+                    'message' => 'Configure a chave PIX de destino (CPF ou CNPJ) com PUT /payout-destination antes de solicitar saque.',
+                ];
+            }
+
+            $digits = BrazilianDocumentDigits::onlyDigits($pixKey);
+            if (! BrazilianDocumentDigits::isValidCpfOrCnpjLength($digits)) {
+                return [
+                    'ok' => false,
+                    'message' => 'A chave PIX de destino precisa ser um CPF ou CNPJ válido.',
                 ];
             }
 

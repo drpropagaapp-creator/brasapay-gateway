@@ -7,6 +7,8 @@ use App\Gateways\PushinPay\PushinPayDriver;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Subscription;
+use App\Models\Withdrawal;
+use App\Services\Payout\PayoutWebhookGuard;
 use App\Services\PushinPay\PushinPayMedService;
 use App\Services\PushinPay\PushinPayRecurringChargeService;
 use App\Support\GatewayInboundWebhookAuth;
@@ -33,6 +35,14 @@ class PushinPayWebhookController extends Controller
         $transactionId = trim((string) $request->input('id', ''));
         if ($transactionId === '') {
             return response()->json(['received' => true]);
+        }
+
+        $withdrawal = Withdrawal::query()
+            ->where('payout_provider', 'pushinpay')
+            ->where('payout_external_id', $transactionId)
+            ->first();
+        if ($withdrawal !== null) {
+            return $this->handleCashOut($request, $withdrawal, $transactionId);
         }
 
         $order = Order::query()
@@ -89,6 +99,65 @@ class PushinPayWebhookController extends Controller
         }
 
         return response()->json(['received' => true]);
+    }
+
+    /**
+     * Saque: o status que marca pago/falha é o da API, não o corpo do aviso.
+     */
+    private function handleCashOut(Request $request, Withdrawal $withdrawal, string $transactionId): JsonResponse
+    {
+        if (! GatewayInboundWebhookAuth::verifyPushinPay($request, (int) $withdrawal->tenant_id)) {
+            return response()->json(['message' => 'Unauthorized'], 401);
+        }
+
+        $status = strtolower(trim((string) $request->input('status', '')));
+        $claimed = $status === 'paid'
+            ? 'paid'
+            : (in_array($status, ['canceled', 'cancelled'], true) ? 'failed' : '');
+
+        $dedupKey = 'cashout:'.$transactionId.':'.$status.':'.$withdrawal->id;
+        $scope = GatewayWebhookEventDedup::defaultScope((int) $withdrawal->tenant_id, 'pushinpay:tenant:'.$withdrawal->tenant_id);
+        if (! GatewayWebhookEventDedup::begin('pushinpay', $dedupKey, $scope)) {
+            return response()->json(['received' => true, 'duplicate' => true]);
+        }
+
+        if ($claimed === '') {
+            GatewayWebhookEventDedup::release('pushinpay', $dedupKey, $scope);
+
+            return response()->json(['received' => true, 'ignored' => true]);
+        }
+
+        $rawValue = $request->input('value');
+        $amountBrl = is_numeric($rawValue) ? round(((float) $rawValue) / 100, 2) : null;
+
+        try {
+            $result = PayoutWebhookGuard::applyConfirmedStatus(
+                $withdrawal->fresh(),
+                'pushinpay',
+                $claimed,
+                $claimed === 'failed'
+                    ? 'Payout Pushin Pay falhou (webhook canceled).'
+                    : 'Payout Pushin Pay confirmado.',
+                [
+                    'amount' => $amountBrl,
+                    'currency' => 'BRL',
+                ]
+            );
+            if (! empty($result['applied']) || ($result['result'] ?? null) === 'rejected') {
+                GatewayWebhookEventDedup::complete('pushinpay', $dedupKey, scope: $scope);
+            } else {
+                GatewayWebhookEventDedup::release('pushinpay', $dedupKey, $scope);
+            }
+        } catch (\Throwable $e) {
+            GatewayWebhookEventDedup::release('pushinpay', $dedupKey, $scope, $e->getMessage());
+            throw $e;
+        }
+
+        return response()->json([
+            'received' => true,
+            'applied' => $result['applied'],
+            'result' => $result['result'],
+        ]);
     }
 
     /**

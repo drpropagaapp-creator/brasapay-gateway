@@ -39,6 +39,7 @@ import {
     FlaskConical,
     ShieldAlert,
     HeartPulse,
+    HeartHandshake,
 } from 'lucide-vue-next';
 import { useI18n } from '@/composables/useI18n';
 
@@ -128,6 +129,7 @@ export function useAppSidebarNav() {
                 item(t('sidebar.library', 'Biblioteca de templates'), '/biblioteca', LibraryBig),
                 page.props.physical_products_enabled_effective && item(t('sidebar.shipping', 'Taxas e frete'), '/frete', Truck),
                 page.props.telegram_subscribers_menu_visible && item(t('sidebar.telegram_subscribers', 'Assinantes Telegram'), '/produtos/telegram/assinantes', Send),
+                page.props.vakinha_enabled_effective && canView('vakinha.view') && item(t('sidebar.vakinha', 'Vakinhas'), '/vakinhas', HeartHandshake),
                 page.props.pixgo_enabled_effective && canView('pixgo.view') && item(page.props.pixgo_sidebar_label || 'PixGO', '/pixgo', Zap),
             ] : []),
             canView('produtos.view') && item(t('sidebar.affiliate_showcase', 'Vitrine'), '/produtos/vitrine-afiliacao', Store),
@@ -240,6 +242,9 @@ export function useAppSidebarNav() {
         }
         if (href === '/pixgo') {
             return url === '/pixgo' || url.startsWith('/pixgo/');
+        }
+        if (href === '/vakinhas') {
+            return url === '/vakinhas' || url.startsWith('/vakinhas/');
         }
         return url === href || url.startsWith(href + '/');
     }
