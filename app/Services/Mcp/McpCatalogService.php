@@ -13,6 +13,7 @@ use App\Services\MinimumChargeService;
 use App\Services\PhysicalProductAccess;
 use App\Services\ProductApprovalService;
 use App\Services\SellerActivityLogService;
+use App\Services\StorageService;
 use App\Support\DemoMode;
 use App\Support\HtmlSanitizer;
 use App\Support\MoneyDecimal;
@@ -28,6 +29,7 @@ class McpCatalogService
     public const WRITE_TOOLS = [
         'catalog.create_product',
         'catalog.update_product',
+        'catalog.set_product_image',
         'catalog.create_offer',
         'catalog.update_offer',
         'catalog.create_coupon',
@@ -56,6 +58,7 @@ class McpCatalogService
         private readonly McpPreviewStore $previews,
         private readonly ProductApprovalService $approval,
         private readonly MinimumChargeService $minimumCharge,
+        private readonly McpFileIntake $files,
     ) {}
 
     /**
@@ -143,6 +146,16 @@ class McpCatalogService
                 'required' => ['product_id'],
                 'additionalProperties' => false,
             ]),
+            $this->tool('catalog.set_product_image', 'Define ou troca a capa (imagem) de um produto deste tenant. Envie o anexo da conversa em image ou um link público https em image_url. JPG, PNG, WebP ou GIF até 5 MB. Vai ao ar na hora.', [
+                'type' => 'object',
+                'properties' => [
+                    'product_id' => $productId,
+                    'image' => McpFileIntake::fileSchema('Imagem anexada na conversa.'),
+                    'image_url' => ['type' => 'string', 'description' => 'Link https público e direto da imagem, quando não houver anexo.'],
+                ],
+                'required' => ['product_id'],
+                'additionalProperties' => false,
+            ], ['image']),
             $this->tool('catalog.create_offer', 'Cria oferta (preço alternativo) em produto de pagamento único deste tenant.', [
                 'type' => 'object',
                 'properties' => [
@@ -292,6 +305,7 @@ class McpCatalogService
             'catalog.apply_plan' => $this->applyPlan($tenantId, $arguments),
             'catalog.create_product' => $this->dispatchWrite($tenantId, array_merge($arguments, ['op' => 'create_product'])),
             'catalog.update_product' => $this->dispatchWrite($tenantId, array_merge($arguments, ['op' => 'update_product'])),
+            'catalog.set_product_image' => $this->setProductImage($tenantId, $arguments),
             'catalog.create_offer' => $this->dispatchWrite($tenantId, array_merge($arguments, ['op' => 'create_offer'])),
             'catalog.update_offer' => $this->dispatchWrite($tenantId, array_merge($arguments, ['op' => 'update_offer'])),
             'catalog.create_coupon' => $this->dispatchWrite($tenantId, array_merge($arguments, ['op' => 'create_coupon'])),
@@ -1541,6 +1555,31 @@ class McpCatalogService
     }
 
     /**
+     * A capa antiga continua no storage: pode estar em uso em outro produto ou oferta.
+     *
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
+     */
+    private function setProductImage(int $tenantId, array $raw): array
+    {
+        $product = $this->productOfTenant($tenantId, (string) ($raw['product_id'] ?? ''));
+        $refs = $this->files->references($raw['image'] ?? null, $raw['image_url'] ?? null);
+        if (count($refs) !== 1) {
+            throw new McpCatalogException('Envie uma imagem: anexe em image ou informe image_url.', 'validation');
+        }
+        $image = $this->files->storeImages($refs, 'products', $tenantId, McpFileIntake::CHECKOUT_IMAGE_MAX_KB)[0];
+
+        $product->update(['image' => $image['path']]);
+        event(new ProductUpdated($product));
+        $this->log(SellerActivityLogService::PRODUCT_UPDATED, $tenantId, $product, ['name' => $product->name, 'mcp' => 'set_product_image']);
+
+        return [
+            'op' => 'set_product_image',
+            'product' => $this->productSummary($product->fresh() ?? $product),
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function productSummary(Product $product): array
@@ -1555,6 +1594,7 @@ class McpCatalogService
             'category' => $product->category,
             'is_active' => (bool) $product->is_active,
             'checkout_slug' => $product->checkout_slug,
+            'image_url' => $product->image ? (new StorageService((int) $product->tenant_id))->url($product->image) : null,
             'approval' => $this->approval->sellerFacingStatus($product),
         ];
     }
@@ -1836,14 +1876,20 @@ class McpCatalogService
 
     /**
      * @param  array<string, mixed>  $schema
+     * @param  list<string>  $fileParams  campos de anexo (ChatGPT)
      * @return array<string, mixed>
      */
-    private function tool(string $name, string $description, array $schema): array
+    private function tool(string $name, string $description, array $schema, array $fileParams = []): array
     {
-        return [
+        $tool = [
             'name' => $name,
             'description' => $description,
             'inputSchema' => $schema,
         ];
+        if ($fileParams !== []) {
+            $tool['_meta'] = ['openai/fileParams' => $fileParams];
+        }
+
+        return $tool;
     }
 }
