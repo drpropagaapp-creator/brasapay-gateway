@@ -187,7 +187,7 @@ class McpCatalogIntegrationTest extends TestCase
         ])
             ->assertOk()
             ->assertJsonPath('result.serverInfo.name', 'getfy-catalog')
-            ->assertJsonPath('result.serverInfo.version', '0.4.0')
+            ->assertJsonPath('result.serverInfo.version', '0.5.0')
             ->assertJsonPath('result.protocolVersion', '2025-03-26');
 
         $listed = $this->postJson('/mcp', [

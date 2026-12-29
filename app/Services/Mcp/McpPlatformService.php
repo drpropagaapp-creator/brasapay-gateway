@@ -82,6 +82,7 @@ class McpPlatformService
         private readonly McpPanelActionRunner $runner,
         private readonly McpCatalogService $catalog,
         private readonly McpMembersService $members,
+        private readonly McpCheckoutService $checkout,
         private readonly ProductApprovalService $approval,
     ) {}
 
@@ -139,7 +140,7 @@ class McpPlatformService
     {
         return ' Agência: platform.create_seller cria a conta do cliente (infoprodutor) e manda o e-mail para ele criar a senha; '
             .'platform.import_product_package importa um zip com manifesto (produtos, preços, ofertas, order bumps, capas, PDFs e vídeos) '
-            .'para a conta e devolve import_id; acompanhe com platform.import_status. As ferramentas seller.* (catálogo e área de membros) '
+            .'para a conta e devolve import_id; acompanhe com platform.import_status. As ferramentas seller.* (catálogo, capas e PDFs, área de membros, checkout, landing page e página de upsell) '
             .'agem dentro da conta indicada em tenant_id; produto criado por aqui já nasce aprovado.';
     }
 
@@ -368,7 +369,7 @@ class McpPlatformService
             ]),
         ];
 
-        foreach (array_merge($this->catalog->toolDefinitions(), $this->members->toolDefinitions()) as $def) {
+        foreach (array_merge($this->catalog->toolDefinitions(), $this->members->toolDefinitions(), $this->checkout->toolDefinitions()) as $def) {
             if (($def['name'] ?? '') === 'catalog.ping') {
                 continue;
             }
@@ -382,7 +383,7 @@ class McpPlatformService
                 'name' => self::SELLER_PREFIX.$def['name'],
                 'description' => '[Conta do cliente] '.(string) ($def['description'] ?? ''),
                 'inputSchema' => $schema,
-            ];
+            ] + (isset($def['_meta']) ? ['_meta' => $def['_meta']] : []);
         }
 
         return $defs;
@@ -405,9 +406,11 @@ class McpPlatformService
         $isCatalog = str_starts_with($tool, 'catalog.');
         $pendingBefore = $isCatalog ? $this->pendingProductIds($tenantId) : [];
 
-        $result = $isCatalog
-            ? $this->catalog->call($tool, $arguments, $tenantId)
-            : $this->members->call($tool, $arguments, $tenantId);
+        $result = match (true) {
+            $isCatalog => $this->catalog->call($tool, $arguments, $tenantId),
+            str_starts_with($tool, 'checkout.') => $this->checkout->call($tool, $arguments, $tenantId),
+            default => $this->members->call($tool, $arguments, $tenantId),
+        };
 
         if ($isCatalog) {
             $approved = [];

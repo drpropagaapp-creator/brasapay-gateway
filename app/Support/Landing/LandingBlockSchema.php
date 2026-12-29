@@ -66,6 +66,38 @@ final class LandingBlockSchema
     }
 
     /**
+     * Descrição curta de cada bloco e propriedade, para quem monta a página por API/IA.
+     *
+     * @return array<string, mixed>
+     */
+    public static function describe(): array
+    {
+        return array_map(static fn (array $props): object => (object) self::describeProps($props), self::TYPES);
+    }
+
+    /**
+     * @param  array<string, array<int, mixed>>  $props
+     * @return array<string, mixed>
+     */
+    private static function describeProps(array $props): array
+    {
+        return array_map(static fn (array $rule): mixed => match ($rule[0]) {
+            'text', 'multiline' => 'texto até '.$rule[1],
+            'html' => 'HTML até '.$rule[1].' (sem script, iframe ou formulário)',
+            'css' => 'CSS que vale só dentro do bloco',
+            'url' => 'link http(s)',
+            'enum' => implode('|', $rule[1]),
+            'int' => 'número de '.$rule[1].' a '.$rule[2],
+            'bool' => 'true|false',
+            'cta' => implode('|', self::CTA_ACTIONS),
+            'target' => 'id do bloco (scroll_block) ou link (url)',
+            'datetime' => 'data e hora ISO 8601',
+            'list' => [self::describeProps($rule[1])],
+            default => '',
+        }, $props);
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     public static function sanitize(mixed $blocks): array

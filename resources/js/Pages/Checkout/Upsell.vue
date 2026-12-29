@@ -5,6 +5,7 @@ import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import { CheckCircle2 } from 'lucide-vue-next';
 import ConversionPixels from '@/components/checkout/ConversionPixels.vue';
+import { buildUpsellSrcdoc, pageNonce } from '@/lib/upsellCustomPage';
 import { YOUTUBE_IFRAME_ALLOW, youtubeEmbedUrlFromPageUrl as youtubeEmbedUrl } from '@/lib/youtubeEmbed';
 
 defineOptions({ layout: null });
@@ -39,13 +40,7 @@ const customHtml = computed(() => {
     const html = typeof props.page?.custom_html === 'string' ? props.page.custom_html.trim() : '';
     return html !== '' ? html : null;
 });
-const UPSELL_BRIDGE = '<script>(function(){document.addEventListener("click",function(e){var el=e.target&&e.target.closest?e.target.closest("[data-upsell]"):null;if(!el)return;e.preventDefault();var a=(el.getAttribute("data-upsell")||"").toLowerCase();parent.postMessage({type:"brasapay-upsell",action:(a==="recusar"||a==="decline")?"decline":"accept",offer:parseInt(el.getAttribute("data-upsell-offer")||"0",10)||0},"*");});})();<\/script>';
-const customSrcdoc = computed(() => {
-    if (!customHtml.value) return null;
-    const html = customHtml.value;
-    const idx = html.toLowerCase().lastIndexOf('</body>');
-    return idx === -1 ? html + UPSELL_BRIDGE : html.slice(0, idx) + UPSELL_BRIDGE + html.slice(idx);
-});
+const customSrcdoc = computed(() => (customHtml.value ? buildUpsellSrcdoc(customHtml.value, pageNonce()) : null));
 const customFrame = ref(null);
 const customBusy = computed(() => loadingAccept.value !== null || loadingDecline.value);
 

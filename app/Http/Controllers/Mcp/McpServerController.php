@@ -9,6 +9,7 @@ use App\Models\McpPlatformKey;
 use App\Models\User;
 use App\Services\Mcp\McpCatalogException;
 use App\Services\Mcp\McpCatalogService;
+use App\Services\Mcp\McpCheckoutService;
 use App\Services\Mcp\McpCredentialService;
 use App\Services\Mcp\McpFinanceService;
 use App\Services\Mcp\McpMembersService;
@@ -53,6 +54,7 @@ class McpServerController extends Controller
         private readonly McpFinanceService $finance,
         private readonly McpPlatformService $platform,
         private readonly McpSellerMoneyService $sellerMoney,
+        private readonly McpCheckoutService $checkout,
     ) {}
 
     public function handle(Request $request): JsonResponse|Response
@@ -210,9 +212,9 @@ class McpServerController extends Controller
             ],
             'serverInfo' => [
                 'name' => 'getfy-catalog',
-                'version' => '0.4.0',
+                'version' => '0.5.0',
             ],
-            'instructions' => 'Servidor MCP deste tenant. Catálogo: catalog.list_products e catalog.get_product; escritas de catálogo passam por catalog.preview_plan + catalog.apply_plan. Área de membros: members.get_structure, CRUD de seções/módulos/aulas, turmas, comentários e config (sem domínio/senha/VAPID); exclusões e revogação usam members.apply_plan. Alunos: students.list, students.grant, students.revoke, students.get_progress. Vendas: sales.summary, sales.list_orders e sales.get_order (somente leitura, sem CPF/telefone/e-mail/IP). Saldo: finance.get_balance e finance.list_withdrawals. MED: med.list_disputes. Saque e reembolso são em duas etapas: finance.preview_withdrawal / sales.preview_refund devolvem um resumo e um preview_id; mostre o resumo ao dono da conta e só chame finance.confirm_withdrawal / sales.confirm_refund depois que ele confirmar e informar o código 2FA. Nunca confirme por conta própria. Não há tools de cobrança, pixel, importação em massa, push ou checkout_config bruto.',
+            'instructions' => 'Servidor MCP deste tenant. Catálogo: catalog.list_products e catalog.get_product; escritas de catálogo passam por catalog.preview_plan + catalog.apply_plan. Área de membros: members.get_structure, CRUD de seções/módulos/aulas, turmas, comentários e config (sem domínio/senha/VAPID); exclusões e revogação usam members.apply_plan. Arquivos: quando o usuário anexar imagem ou PDF na conversa, envie o anexo em catalog.set_product_image (capa do produto), members.set_image (capa de módulo, banner e logo), members.create_lesson ou members.add_lesson_files (PDFs da aula) e checkout.upload_images (imagens do checkout, landing e upsell); sem anexo, use um link https público e direto. Vídeo é só por link. Checkout: leia checkout.get_config antes de mudar; checkout.update_config (aparência, depoimentos, cronômetro, pop-up), checkout.set_landing e checkout.edit_landing_block (landing page por blocos) e checkout.set_upsell_page (página de upsell com design próprio; a oferta fica em catalog.set_upsell). Mudanças de checkout e landing vão ao ar na hora: mostre ao usuário o que vai fazer antes de gravar. Depoimentos, nomes de compradores e números só com dados reais dados por ele, nunca inventados. Alunos: students.list, students.grant, students.revoke, students.get_progress. Vendas: sales.summary, sales.list_orders e sales.get_order (somente leitura, sem CPF/telefone/e-mail/IP). Saldo: finance.get_balance e finance.list_withdrawals. MED: med.list_disputes. Saque e reembolso são em duas etapas: finance.preview_withdrawal / sales.preview_refund devolvem um resumo e um preview_id; mostre o resumo ao dono da conta e só chame finance.confirm_withdrawal / sales.confirm_refund depois que ele confirmar e informar o código 2FA. Nunca confirme por conta própria. Não há tools de cobrança, pixel, meios de pagamento, importação em massa ou push.',
         ];
     }
 
@@ -231,6 +233,7 @@ class McpServerController extends Controller
             $this->members->toolDefinitions(),
             $this->finance->toolDefinitions(),
             $this->sellerMoney->toolDefinitions(),
+            $this->checkout->toolDefinitions(),
         );
     }
 
@@ -261,6 +264,7 @@ class McpServerController extends Controller
                 $this->sellerMoney->handles($name) => $this->sellerMoney->call($name, $arguments, $tenantId),
                 str_starts_with($name, 'sales.') => $this->sales->call($name, $arguments, $tenantId),
                 str_starts_with($name, 'members.') || str_starts_with($name, 'students.') => $this->members->call($name, $arguments, $tenantId),
+                str_starts_with($name, 'checkout.') => $this->checkout->call($name, $arguments, $tenantId),
                 str_starts_with($name, 'finance.') => $this->finance->call($name, $arguments, $tenantId),
                 default => $this->catalog->call($name, $arguments, $tenantId),
             };

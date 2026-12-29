@@ -2,6 +2,7 @@
 
 namespace App\Services\Mcp;
 
+use App\Exceptions\MemberPdfWatermarkException;
 use App\Models\MemberComment;
 use App\Models\MemberCommunityPage;
 use App\Models\MemberLesson;
@@ -13,12 +14,15 @@ use App\Models\User;
 use App\Services\AccessEmailService;
 use App\Services\MemberAccessGrantService;
 use App\Services\MemberCommentService;
+use App\Services\MemberLessonPdfDrmValidator;
 use App\Services\MemberProgressService;
 use App\Services\MemberStudentAccountService;
 use App\Services\SellerActivityLogService;
+use App\Services\StorageService;
 use App\Support\DemoMode;
 use App\Support\HtmlSanitizer;
 use App\Support\SafeUrl;
+use App\Support\UploadLimits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -35,6 +39,8 @@ class McpMembersService
         'members.create_lesson',
         'members.update_lesson',
         'members.delete_lesson',
+        'members.set_image',
+        'members.add_lesson_files',
         'members.reorder',
         'members.create_turma',
         'members.update_turma',
@@ -50,6 +56,17 @@ class McpMembersService
         'students.revoke',
     ];
 
+    private const MAX_LESSON_FILES = 30;
+
+    /** alvo da imagem => caminho em member_area_config (a capa de módulo fica no próprio módulo) */
+    private const IMAGE_TARGETS = [
+        'module_cover' => null,
+        'hero_desktop' => ['hero', 'image_url_desktop'],
+        'hero_mobile' => ['hero', 'image_url_mobile'],
+        'logo' => ['header', 'logo_url'],
+        'login_logo' => ['login', 'logo'],
+    ];
+
     public function __construct(
         private readonly McpPreviewStore $previews,
         private readonly MemberAccessGrantService $grants,
@@ -57,6 +74,8 @@ class McpMembersService
         private readonly MemberProgressService $progress,
         private readonly MemberCommentService $comments,
         private readonly AccessEmailService $accessEmail,
+        private readonly McpFileIntake $files,
+        private readonly MemberLessonPdfDrmValidator $pdfDrm,
     ) {}
 
     /**
@@ -153,14 +172,16 @@ class McpMembersService
                 'required' => ['product_id', 'module_id'],
                 'additionalProperties' => false,
             ]),
-            $this->tool('members.create_lesson', 'Cria aula (vídeo, link, PDF por URL ou texto). HTML da aula é sanitizado. Sem upload de arquivo.', [
+            $this->tool('members.create_lesson', 'Cria aula (vídeo, link, PDF ou texto). Na aula de PDF, anexe um ou mais arquivos em files ou informe links em file_urls: eles são copiados para a plataforma. Vídeo é só por link. HTML da aula é sanitizado.', [
                 'type' => 'object',
                 'properties' => [
                     'product_id' => $productId,
                     'module_id' => ['type' => 'integer'],
                     'title' => $title,
                     'type' => ['type' => 'string', 'enum' => ['video', 'link', 'pdf', 'text']],
-                    'content_url' => ['type' => 'string', 'description' => 'URL http(s) do vídeo, link ou PDF.'],
+                    'content_url' => ['type' => 'string', 'description' => 'URL http(s) do vídeo ou link. Em PDF, prefira files ou file_urls: content_url só aponta para o endereço, sem copiar.'],
+                    'files' => McpFileIntake::fileListSchema('PDFs ou materiais anexados na conversa (aula do tipo pdf).'),
+                    'file_urls' => McpFileIntake::linkListSchema('Links públicos https dos PDFs ou materiais (aula do tipo pdf).'),
                     'link_title' => ['type' => 'string'],
                     'content_text' => ['type' => 'string', 'description' => 'HTML ou texto da aula (tipo text).'],
                     'duration_seconds' => ['type' => 'integer', 'minimum' => 0],
@@ -170,7 +191,31 @@ class McpMembersService
                 ],
                 'required' => ['product_id', 'module_id', 'title', 'type'],
                 'additionalProperties' => false,
-            ]),
+            ], ['files']),
+            $this->tool('members.add_lesson_files', 'Coloca um ou mais PDFs ou materiais em uma aula de PDF que já existe. Aceita anexos (files) ou links públicos https (file_urls), até 10 por vez e 30 por aula. PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, RTF, TXT e CSV.', [
+                'type' => 'object',
+                'properties' => [
+                    'product_id' => $productId,
+                    'lesson_id' => ['type' => 'integer'],
+                    'files' => McpFileIntake::fileListSchema('Arquivos anexados na conversa.'),
+                    'file_urls' => McpFileIntake::linkListSchema('Links públicos https dos arquivos.'),
+                    'replace' => ['type' => 'boolean', 'description' => 'true troca os materiais atuais; padrão false, acrescenta.'],
+                ],
+                'required' => ['product_id', 'lesson_id'],
+                'additionalProperties' => false,
+            ], ['files']),
+            $this->tool('members.set_image', 'Define uma imagem da área de membros: capa de um módulo (module_cover, com module_id), banner do topo no computador (hero_desktop) ou no celular (hero_mobile), logo do topo (logo) ou logo da tela de login (login_logo). Envie o anexo em image ou um link público https em image_url. JPG, PNG, WebP ou GIF até 10 MB.', [
+                'type' => 'object',
+                'properties' => [
+                    'product_id' => $productId,
+                    'target' => ['type' => 'string', 'enum' => array_keys(self::IMAGE_TARGETS)],
+                    'module_id' => ['type' => 'integer', 'description' => 'Obrigatório em module_cover.'],
+                    'image' => McpFileIntake::fileSchema('Imagem anexada na conversa.'),
+                    'image_url' => ['type' => 'string', 'description' => 'Link https público e direto da imagem, quando não houver anexo.'],
+                ],
+                'required' => ['product_id', 'target'],
+                'additionalProperties' => false,
+            ], ['image']),
             $this->tool('members.update_lesson', 'Atualiza aula: título, URL, texto, drip ou tipo.', [
                 'type' => 'object',
                 'properties' => [
@@ -441,6 +486,8 @@ class McpMembersService
             'members.create_lesson' => $this->dispatchWrite($tenantId, array_merge($arguments, ['op' => 'create_lesson'])),
             'members.update_lesson' => $this->dispatchWrite($tenantId, array_merge($arguments, ['op' => 'update_lesson'])),
             'members.delete_lesson' => $this->dispatchWrite($tenantId, array_merge($arguments, ['op' => 'delete_lesson'])),
+            'members.set_image' => $this->setImage($tenantId, $arguments),
+            'members.add_lesson_files' => $this->addLessonFiles($tenantId, $arguments),
             'members.reorder' => $this->dispatchWrite($tenantId, array_merge($arguments, ['op' => 'reorder'])),
             'members.create_turma' => $this->dispatchWrite($tenantId, array_merge($arguments, ['op' => 'create_turma'])),
             'members.update_turma' => $this->dispatchWrite($tenantId, array_merge($arguments, ['op' => 'update_turma'])),
@@ -546,6 +593,9 @@ class McpMembersService
                 ],
                 'hero_title' => $hero['title'] ?? '',
                 'hero_subtitle' => $hero['subtitle'] ?? '',
+                'hero_image_desktop' => ($hero['image_url_desktop'] ?? null) ?: ($hero['image_url'] ?? null) ?: null,
+                'hero_image_mobile' => ($hero['image_url_mobile'] ?? null) ?: null,
+                'logo' => ($config['header']['logo_url'] ?? null) ?: null,
                 'comments_enabled' => (bool) ($config['comments_enabled'] ?? false),
                 'comments_require_approval' => (bool) ($config['comments_require_approval'] ?? true),
                 'certificate_enabled' => (bool) ($certificate['enabled'] ?? false),
@@ -1004,7 +1054,11 @@ class McpMembersService
             'duration_seconds' => isset($raw['duration_seconds']) ? max(0, (int) $raw['duration_seconds']) : null,
             'link_title' => isset($raw['link_title']) ? HtmlSanitizer::plainText((string) $raw['link_title'], 255) : null,
         ], $this->lessonReleaseFromRaw($raw));
-        $data['content_url'] = $this->contentUrlForType($type, $raw['content_url'] ?? null, required: $type !== 'text');
+        $data['files'] = $this->files->references($raw['files'] ?? null, $raw['file_urls'] ?? null);
+        if ($data['files'] !== [] && $type !== 'pdf') {
+            throw new McpCatalogException('Arquivos só entram em aula do tipo pdf. Vídeo é por link em content_url.', 'validation');
+        }
+        $data['content_url'] = $this->contentUrlForType($type, $raw['content_url'] ?? null, required: $type !== 'text' && $data['files'] === []);
         $data['content_text'] = $type === 'text'
             ? HtmlSanitizer::sanitizeLessonHtml((string) ($raw['content_text'] ?? ''))
             : null;
@@ -1524,6 +1578,7 @@ class McpMembersService
     {
         $product = $this->memberProduct($tenantId, (string) $data['product_id']);
         $module = $this->moduleOfProduct($product, (int) $data['module_id']);
+        $files = $this->storeMaterials($product, $data['files'] ?? []);
         $max = (int) (MemberLesson::query()->where('member_module_id', $module->id)->max('position') ?? 0);
         $lesson = MemberLesson::query()->create([
             'member_module_id' => $module->id,
@@ -1531,7 +1586,8 @@ class McpMembersService
             'title' => $data['title'],
             'position' => $max + 1,
             'type' => $data['type'],
-            'content_url' => $data['content_url'],
+            'content_url' => $files !== [] ? $files[0]['url'] : $data['content_url'],
+            'content_files' => $files !== [] ? $files : null,
             'link_title' => $data['link_title'] ?: null,
             'content_text' => $data['content_text'],
             'duration_seconds' => $data['duration_seconds'],
@@ -1558,12 +1614,112 @@ class McpMembersService
                 $attrs[$key] = $data[$key];
             }
         }
+        // O aluno vê content_files antes de content_url: sem isto, trocar o link não teria efeito.
+        if (! empty($lesson->content_files) && array_key_exists('content_url', $attrs) && $attrs['content_url'] !== $lesson->content_url) {
+            $attrs['content_files'] = null;
+        }
         if ($attrs !== []) {
             $lesson->update($attrs);
         }
         $this->log(SellerActivityLogService::PRODUCT_UPDATED, $tenantId, $product, ['name' => $product->name, 'mcp' => 'update_lesson']);
 
         return ['op' => 'update_lesson', 'lesson' => $this->lessonSummary($lesson->fresh() ?? $lesson)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
+     */
+    private function addLessonFiles(int $tenantId, array $raw): array
+    {
+        $product = $this->memberProduct($tenantId, (string) ($raw['product_id'] ?? ''));
+        $lesson = $this->lessonOfProduct($product, (int) ($raw['lesson_id'] ?? 0));
+        if ($lesson->type !== MemberLesson::TYPE_PDF) {
+            throw new McpCatalogException('Esta aula não é do tipo pdf. Crie uma aula de PDF com members.create_lesson.', 'validation');
+        }
+        $refs = $this->files->references($raw['files'] ?? null, $raw['file_urls'] ?? null);
+        if ($refs === []) {
+            throw new McpCatalogException('Anexe pelo menos um arquivo ou informe um link em file_urls.', 'validation');
+        }
+        $current = ($raw['replace'] ?? false) === true ? [] : $this->lessonFiles($lesson);
+        if (count($current) + count($refs) > self::MAX_LESSON_FILES) {
+            throw new McpCatalogException('Uma aula aceita no máximo '.self::MAX_LESSON_FILES.' arquivos.', 'validation');
+        }
+
+        $added = $this->storeMaterials($product, $refs);
+        if ($lesson->appliesPdfDrm()) {
+            try {
+                $this->pdfDrm->assertFilesCompatible($added, (int) $product->tenant_id, $lesson->pdfDrmMarks());
+            } catch (MemberPdfWatermarkException $e) {
+                throw new McpCatalogException('Esta aula tem proteção de PDF ligada e o arquivo não aceita a marca: '.$e->getMessage(), 'validation');
+            }
+        }
+
+        $files = array_merge($current, $added);
+        $lesson->update(['content_files' => $files, 'content_url' => $files[0]['url']]);
+        $this->log(SellerActivityLogService::PRODUCT_UPDATED, $tenantId, $product, ['name' => $product->name, 'mcp' => 'add_lesson_files']);
+
+        return ['op' => 'add_lesson_files', 'lesson' => $this->lessonSummary($lesson->fresh() ?? $lesson)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
+     */
+    private function setImage(int $tenantId, array $raw): array
+    {
+        $product = $this->memberProduct($tenantId, (string) ($raw['product_id'] ?? ''));
+        $target = (string) ($raw['target'] ?? '');
+        if (! array_key_exists($target, self::IMAGE_TARGETS)) {
+            throw new McpCatalogException('target deve ser: '.implode(', ', array_keys(self::IMAGE_TARGETS)).'.', 'validation');
+        }
+        $module = $target === 'module_cover' ? $this->moduleOfProduct($product, (int) ($raw['module_id'] ?? 0)) : null;
+        $refs = $this->files->references($raw['image'] ?? null, $raw['image_url'] ?? null);
+        if (count($refs) !== 1) {
+            throw new McpCatalogException('Envie uma imagem: anexe em image ou informe image_url.', 'validation');
+        }
+
+        $image = $this->files->storeImages($refs, 'member-area/'.$product->id, (int) $product->tenant_id, UploadLimits::memberBuilderImageMaxKb())[0];
+        if ($module !== null) {
+            $module->update(['thumbnail' => $image['path']]);
+        } else {
+            [$group, $key] = self::IMAGE_TARGETS[$target];
+            $config = $product->member_area_config;
+            $config[$group] = is_array($config[$group] ?? null) ? $config[$group] : [];
+            $config[$group][$key] = $image['url'];
+            $product->update(['member_area_config' => $config]);
+        }
+        $this->log(SellerActivityLogService::PRODUCT_UPDATED, $tenantId, $product, ['name' => $product->name, 'mcp' => 'set_image', 'target' => $target]);
+
+        return ['op' => 'set_image', 'target' => $target, 'image_url' => $image['url']]
+            + ($module !== null ? ['module' => $this->moduleSummary($module->fresh() ?? $module)] : []);
+    }
+
+    /**
+     * @param  list<array{url: string, name: string}>  $refs
+     * @return list<array{url: string, name: string}>
+     */
+    private function storeMaterials(Product $product, array $refs): array
+    {
+        return array_map(
+            static fn (array $file): array => ['url' => $file['url'], 'name' => $file['name']],
+            $refs === [] ? [] : $this->files->storeMaterials($refs, 'member-area/'.$product->id, (int) $product->tenant_id)
+        );
+    }
+
+    /**
+     * Materiais atuais da aula; aulas antigas só têm content_url.
+     *
+     * @return list<array{url: string, name: string}>
+     */
+    private function lessonFiles(MemberLesson $lesson): array
+    {
+        $files = is_array($lesson->content_files) ? array_values(array_filter($lesson->content_files, 'is_array')) : [];
+        if ($files === [] && $lesson->type === MemberLesson::TYPE_PDF && filled($lesson->content_url)) {
+            $files = [['url' => (string) $lesson->content_url, 'name' => $lesson->link_title ?: 'Material.pdf']];
+        }
+
+        return $files;
     }
 
     /**
@@ -2129,6 +2285,7 @@ class McpMembersService
             'title' => $module->title,
             'position' => $module->position,
             'show_title_on_cover' => (bool) $module->show_title_on_cover,
+            'cover_url' => $module->thumbnail ? (new StorageService((int) $module->product?->tenant_id ?: null))->resolvePublicUrl($module->thumbnail) : null,
             'release_after_days' => $module->release_after_days,
             'release_at_date' => $module->release_at_date?->format('Y-m-d'),
             'expire_after_days' => $module->expire_after_days,
@@ -2156,6 +2313,7 @@ class McpMembersService
             'position' => $lesson->position,
             'type' => $lesson->type,
             'content_url' => $lesson->content_url,
+            'files' => $this->lessonFiles($lesson),
             'link_title' => $lesson->link_title,
             'content_text' => $lesson->content_text,
             'duration_seconds' => $lesson->duration_seconds,
@@ -2312,12 +2470,17 @@ class McpMembersService
      * @param  array<string, mixed>  $schema
      * @return array<string, mixed>
      */
-    private function tool(string $name, string $description, array $schema): array
+    private function tool(string $name, string $description, array $schema, array $fileParams = []): array
     {
-        return [
+        $tool = [
             'name' => $name,
             'description' => $description,
             'inputSchema' => $schema,
         ];
+        if ($fileParams !== []) {
+            $tool['_meta'] = ['openai/fileParams' => $fileParams];
+        }
+
+        return $tool;
     }
 }

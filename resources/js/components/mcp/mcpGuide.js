@@ -77,13 +77,20 @@ export const MCP_PROMPTS = [
     'Liste meus produtos com preço e status.',
     'Crie o cupom BEMVINDO de 10% no produto X.',
     'Qual é o meu saldo disponível para saque?',
+    'Use a imagem que anexei como capa do produto X.',
+    'No curso X, crie a aula Apostila com os PDFs que anexei.',
+    'Monte a landing page do produto X com benefícios, garantia e perguntas frequentes. Me mostre o texto antes de publicar.',
+    'Crie uma página de upsell caprichada para oferecer o produto Z a quem comprou o produto X.',
 ];
 
 export const MCP_CAN = [
     'Ler produtos, ofertas, cupons, order bumps e o funil de upsell e downsell',
     'Ler o resumo e a lista de vendas, sem CPF, telefone, e-mail ou IP do comprador',
     'Criar e editar produto, oferta, cupom, order bump, upsell e downsell',
-    'Editar a área de membros: seções, módulos, aulas, liberação por data, turmas e certificado',
+    'Subir a capa do produto e as imagens da área de membros, por anexo na conversa ou por link público',
+    'Personalizar o checkout: cores, banners, cronômetro, depoimentos, vídeo, pop-up de saída e botão de suporte',
+    'Montar a landing page por blocos e a página de upsell com design próprio',
+    'Editar a área de membros: seções, módulos, aulas com um ou mais PDFs, liberação por data, turmas e certificado',
     'Listar alunos, liberar ou tirar acesso a um produto e ver o progresso',
     'Consultar o saldo, os saques e as disputas MED',
     'Pedir saque ou reembolso em duas etapas: mostra o resumo e só confirma com o seu código de verificação',
@@ -93,7 +100,8 @@ export const MCP_CANNOT = [
     'Confirmar saque ou reembolso sozinha, sem o seu código de verificação',
     'Cobrar clientes ou ver e mudar chaves de pagamento, pixels, scripts e gateways do checkout',
     'Ver dados de outra conta ou dados pessoais dos compradores',
-    'Gravar uma alteração sem você confirmar a prévia antes',
+    'Subir vídeo do computador: vídeo entra por link do YouTube, Vimeo, VTurb ou outro player',
+    'Mudar o preço de um produto aprovado, ativar upsell ou apagar conteúdo sem você confirmar antes',
 ];
 
 /** Converte **negrito** em <strong> escapando o resto (texto fixo do próprio guia). */
