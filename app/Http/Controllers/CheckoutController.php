@@ -13,6 +13,7 @@ use App\Models\CheckoutSession;
 use App\Models\Coupon;
 use App\Models\GatewayCredential;
 use App\Support\AffiliateOrderMetadata;
+use App\Support\CheckoutCardErrorMessage;
 use App\Support\CheckoutDisplayCurrency;
 use App\Support\GatewayPaymentCredentials;
 use App\Support\Rls\RlsContext;
@@ -2101,11 +2102,11 @@ class CheckoutController extends Controller
                 if ($request->expectsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
                     return response()->json([
                         'success' => false,
-                        'message' => $e->getMessage() ?: 'Não foi possível processar o pagamento. Tente novamente.',
+                        'message' => CheckoutCardErrorMessage::forBuyer($e),
                     ], 422);
                 }
 
-                return back()->with('error', $e->getMessage() ?: 'Não foi possível processar o pagamento. Tente novamente.');
+                return back()->with('error', CheckoutCardErrorMessage::forBuyer($e));
             }
         }
 

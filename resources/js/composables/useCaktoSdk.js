@@ -24,7 +24,7 @@ function loadScript() {
             const el = document.createElement('script');
             el.src = SDK_URL;
             el.async = true;
-            el.onload = () => (window.Cakto?.CaktoSDK ? resolve() : reject(new Error('Cakto SDK indisponível.')));
+            el.onload = () => (window.Cakto?.CaktoSDK ? resolve() : reject(new Error('Não foi possível carregar o pagamento por cartão. Recarregue a página.')));
             el.onerror = () => {
                 scriptPromise = null;
                 reject(new Error('Não foi possível carregar o pagamento por cartão. Recarregue a página.'));

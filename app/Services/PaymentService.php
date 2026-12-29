@@ -792,8 +792,9 @@ class PaymentService
     }
 
     /**
-     * Sem adquirente de cartão direto, o botão de cartão do PayPal vira a opção "Cartão" do checkout,
-     * logo antes do PayPal. A cobrança segue o fluxo PayPal (pedido com payment_method 'paypal');
+     * O botão de cartão do PayPal como opção própria do checkout. Com adquirente de cartão direto, entra
+     * logo depois dela (a tela mostra "Cartão" e "Cartão PayPal"); sem ela, é o único "Cartão", logo antes
+     * do PayPal. A cobrança segue o fluxo PayPal (pedido com payment_method 'paypal');
      * 'paypal_card' existe só na tela. Exige o PayPal liberado (plataforma e produto). O interruptor
      * de cartão da plataforma não conta aqui: ele desliga as adquirentes de cartão diretas
      * (ex.: Stripe bloqueada), não o PayPal.
@@ -810,9 +811,10 @@ class PaymentService
     private function withPaypalCardRow(array $methods, array $productEnabled, callable $cardToggleVisible): array
     {
         $paypalIndex = null;
+        $cardIndex = null;
         foreach ($methods as $i => $m) {
             if (($m['id'] ?? '') === 'card') {
-                return $methods;
+                $cardIndex = $i;
             }
             if (($m['id'] ?? '') === 'paypal' && ($m['gateway_slug'] ?? '') === 'paypal') {
                 $paypalIndex = $i;
@@ -826,7 +828,7 @@ class PaymentService
             return $methods;
         }
 
-        array_splice($methods, $paypalIndex, 0, [[
+        array_splice($methods, $cardIndex !== null ? $cardIndex + 1 : $paypalIndex, 0, [[
             'id' => 'paypal_card',
             'label' => 'Cartão',
             'gateway_slug' => 'paypal',

@@ -200,7 +200,8 @@ function connectedGatewaysForMethod(method) {
 
 /**
  * Estado salvo em "Métodos" (não o formulário em edição). Com o cartão desligado lá, a ordem de
- * adquirentes de cartão não vale no checkout; sem cartão direto, o checkout usa o cartão do PayPal.
+ * adquirentes de cartão não vale no checkout e só fica o cartão do PayPal. Com ele ligado, o cartão da
+ * adquirente é o "Cartão" e o do PayPal é o "Cartão PayPal".
  */
 const platformCardOff = computed(() => props.platform_payment_methods_enabled?.card === false);
 const platformWalletOff = computed(
@@ -208,8 +209,7 @@ const platformWalletOff = computed(
         && props.platform_payment_methods_enabled?.google_pay === false
 );
 const paypalCardInCheckout = computed(
-    () => platformCardOff.value
-        && props.platform_payment_methods_enabled?.paypal !== false
+    () => props.platform_payment_methods_enabled?.paypal !== false
         && connectedGatewaysForMethod('paypal').some((g) => g.slug === 'paypal')
 );
 const cardAcquirersOutOfCheckout = computed(() => connectedGatewaysForMethod('card').map((g) => g.name).join(', '));
@@ -1410,6 +1410,12 @@ function submitSettlement() {
                                     class="mt-2 text-xs leading-snug text-zinc-500 dark:text-zinc-400"
                                 >
                                     Conecte um adquirente com cartão nos cartões acima.
+                                </p>
+                                <p
+                                    v-if="!platformCardOff && paypalCardInCheckout && priorityOptions('card').length > 0"
+                                    class="mt-2 text-xs leading-snug text-zinc-500 dark:text-zinc-400"
+                                >
+                                    No checkout, este é o "Cartão". O do PayPal aparece à parte, como "Cartão PayPal".
                                 </p>
                             </div>
 
