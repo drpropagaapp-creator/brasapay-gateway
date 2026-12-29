@@ -17,6 +17,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class SecurityHeaders
 {
+    /** Destinos extras de form-action para uma tela específica (valores fixos, nunca vindos da URL). */
+    public const FORM_ACTION_ATTR = 'csp_form_action';
+
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
@@ -45,6 +48,14 @@ class SecurityHeaders
             $cspParts = $this->isAuthSurface($request)
                 ? $this->authCspParts($nonce)
                 : $this->appCspParts($nonce);
+
+            $formAction = $request->attributes->get(self::FORM_ACTION_ATTR);
+            if (is_string($formAction) && $formAction !== '') {
+                $cspParts = array_map(
+                    fn (string $part): string => $part === "form-action 'self'" ? $part.' '.$formAction : $part,
+                    $cspParts,
+                );
+            }
 
             if (CheckoutEmbed::isEmbeddableRequest($request)) {
                 $cspParts[] = 'frame-ancestors *';
