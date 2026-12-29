@@ -114,6 +114,27 @@ class McpOauthTest extends TestCase
             ->assertJsonPath('result.serverInfo.name', 'getfy-catalog');
     }
 
+    public function test_consent_screen_lets_the_browser_return_to_the_ai_client(): void
+    {
+        [$seller] = $this->enableMcp();
+        [, $challenge] = $this->pkcePair();
+        $clientId = $this->registerClient();
+        config(['app.env' => 'production']);
+
+        $csp = (string) $this->actingAs($seller)->get('/oauth/authorize?'.http_build_query([
+            'response_type' => 'code',
+            'client_id' => $clientId,
+            'redirect_uri' => 'https://chatgpt.com/connector_platform_oauth_redirect',
+            'code_challenge' => $challenge,
+            'code_challenge_method' => 'S256',
+        ]))->assertOk()->headers->get('Content-Security-Policy');
+        $this->assertMatchesRegularExpression("/form-action 'self' https:(;|$)/", $csp);
+
+        // As outras telas continuam só com 'self'.
+        $other = (string) $this->get('/')->headers->get('Content-Security-Policy');
+        $this->assertMatchesRegularExpression("/form-action 'self'(;|$)/", $other);
+    }
+
     public function test_rotating_claude_token_does_not_revoke_chatgpt(): void
     {
         [$seller, $claudeToken] = $this->enableMcp();

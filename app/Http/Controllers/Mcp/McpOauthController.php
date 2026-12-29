@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Mcp;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\SecurityHeaders;
 use App\Models\McpOauthAccessToken;
 use App\Models\User;
 use App\Services\Mcp\McpOauthException;
@@ -92,6 +93,15 @@ class McpOauthController extends Controller
                 'message' => $access['blocked'],
             ], HttpResponse::HTTP_FORBIDDEN);
         }
+
+        // O navegador aplica form-action também ao redirecionamento que vem depois do envio.
+        // Só com 'self', o "Autorizar" não consegue voltar para o ChatGPT/Claude e a tela fica parada.
+        $request->attributes->set(
+            SecurityHeaders::FORM_ACTION_ATTR,
+            str_starts_with(strtolower($params['redirect_uri']), 'https://')
+                ? 'https:'
+                : 'http://localhost:* http://127.0.0.1:*',
+        );
 
         return view('mcp.oauth-consent', [
             'clientName' => $params['client_name'],
