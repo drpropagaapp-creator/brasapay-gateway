@@ -27,11 +27,20 @@ function translate(key, fallback) {
     return value;
 }
 
+/** Cartão direto e cartão do PayPal juntos: "Cartão" e "Cartão PayPal". Sozinho, só "Cartão". */
+const hasTwoCards = computed(() => {
+    const ids = (props.availablePaymentMethods || []).map((m) => m?.id);
+    return ids.includes('card') && ids.includes('paypal_card');
+});
+
 function localizedMethod(method) {
-    if (!method || method.id !== 'card') return method;
+    if (!method || (method.id !== 'card' && method.id !== 'paypal_card')) return method;
+    const isPaypalCard = method.id === 'paypal_card' && hasTwoCards.value;
     const next = {
         ...method,
-        label: translate('checkout.method_card', 'Cartão'),
+        label: isPaypalCard
+            ? translate('checkout.method_paypal_card', 'Cartão PayPal')
+            : translate('checkout.method_card', 'Cartão'),
     };
     if (method.hint) {
         next.hint = translate('checkout.method_card_hint', method.hint);
@@ -42,6 +51,7 @@ function localizedMethod(method) {
 const count = computed(() => (props.availablePaymentMethods || []).length);
 const gridClass = computed(() => {
     if (count.value <= 1) return 'grid-cols-1';
+    if (count.value === 4) return 'grid-cols-2';
     return 'grid-cols-2 sm:grid-cols-3';
 });
 const isFirstOfThree = (index) => count.value === 3 && index === 0;

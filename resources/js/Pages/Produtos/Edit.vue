@@ -593,7 +593,7 @@ const paymentMethodMeta = {
     boleto: { label: 'Boleto', hint: 'Compensação bancária', visual: 'boleto' },
     pix_auto: { label: 'PIX automático', hint: 'Débito recorrente na assinatura', visual: 'pix_auto' },
     open_finance: { label: 'Open Finance', hint: 'Pagamento autorizado no app do banco', visual: 'open_finance' },
-    paypal: { label: 'PayPal', hint: 'Conta PayPal. Sem outra adquirente de cartão, também libera a opção "Cartão" pelo PayPal', visual: 'paypal' },
+    paypal: { label: 'PayPal', hint: 'Conta PayPal e cartão pelo PayPal. Se já houver outro cartão, aparecem "Cartão" e "Cartão PayPal"', visual: 'paypal' },
 };
 
 /** Somente métodos com gateway ativo na plataforma (configuração admin + credencial conectada). */
