@@ -93,7 +93,7 @@ const isFirstOfThree = (index) => count.value === 3 && index === 0;
                 />
                 <span
                     v-if="modelValue === method.id"
-                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white"
+                    class="absolute -top-2 right-5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white sm:static"
                     :style="{ backgroundColor: primaryColor }"
                 >
                     <Check class="h-3 w-3" stroke-width="3" />
