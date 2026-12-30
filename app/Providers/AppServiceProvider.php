@@ -225,7 +225,17 @@ class AppServiceProvider extends ServiceProvider
             $token = (string) ($request->bearerToken() ?: $request->header('X-MCP-Token', ''));
             $identity = $token !== '' ? 'token:'.hash('sha256', $token) : 'ip:'.$request->ip();
 
-            return Limit::perMinute(60)->by('mcp:'.$identity);
+            // O ChatGPT faz cerca de 3 requisições por ação (initialize, aviso e chamada): 240 dá umas 80 ações por minuto.
+            return Limit::perMinute($token !== '' ? 240 : 60)->by('mcp:'.$identity)
+                ->response(static fn (Request $request, array $headers) => response()->json([
+                    'jsonrpc' => '2.0',
+                    'id' => $request->input('id'),
+                    'error' => [
+                        'code' => -32029,
+                        'message' => 'Muitos pedidos em sequência. Este último pedido NÃO foi gravado. Espere '
+                            .max(1, (int) ($headers['Retry-After'] ?? 60)).' segundos e repita o mesmo pedido para continuar de onde parou.',
+                    ],
+                ], 429, $headers));
         });
 
         RateLimiter::for('mcp-oauth', function (Request $request) {
