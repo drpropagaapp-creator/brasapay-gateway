@@ -209,6 +209,7 @@ const props = defineProps({
     orderBumpIds: { type: Array, default: () => [] },
     primaryColor: { type: String, default: '#7427F1' },
     orderBumpColor: { type: String, default: '' },
+    buttonColor: { type: String, default: '' },
     formatPrice: { type: Function, default: (v, c) => `R$ ${Number(v).toFixed(2)}` },
     priceInCurrency: { type: Function, default: (v) => Number(v) || 0 },
     config: { type: Object, default: () => ({}) },
@@ -4286,7 +4287,7 @@ function submit() {
                 data-checkout="form-submit"
                 class="flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 text-base font-semibold text-white shadow-lg shadow-black/10 transition hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-70"
                 :class="{ '!mt-2': isCajuPaySdkFlow && form.payment_method === 'card' }"
-                :style="{ backgroundColor: primaryColor }"
+                :style="{ backgroundColor: buttonColor || primaryColor }"
                 :disabled="form.processing || cardTokenizing || cardApproved"
             >
                 <Loader2 v-if="form.processing || cardTokenizing" class="h-5 w-5 animate-spin" />

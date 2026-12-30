@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
 import { Sparkles } from 'lucide-vue-next';
+import { notificationColors } from '@/lib/checkoutTheme';
 
 const props = defineProps({
     config: { type: Object, default: () => ({}) },
@@ -19,6 +20,7 @@ const names = computed(() => {
         .map((s) => s.trim())
         .filter(Boolean);
 });
+const colors = computed(() => notificationColors(props.config));
 const productLabel = computed(() => props.config?.product_label || props.productName || '');
 const displaySeconds = computed(() => Math.max(0, Number(props.config?.display_seconds) || 5) * 1000);
 const intervalSeconds = computed(() => Math.max(0, Number(props.config?.interval_seconds) || 10) * 1000);
@@ -79,8 +81,10 @@ onUnmounted(stopInterval);
         role="status"
         aria-live="polite"
         aria-atomic="true"
+        :style="colors ? { '--note-bg': colors.background, '--note-text': colors.text } : undefined"
         :class="[
             'fixed left-4 bottom-4 z-[9999] w-80 overflow-hidden rounded-2xl border border-gray-200/80 bg-white/95 p-4 shadow-xl shadow-black/10 backdrop-blur-md transition-all duration-500 lg:left-6 lg:bottom-6',
+            colors ? 'sales-notification-custom' : '',
             visible ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0',
         ]"
     >
@@ -100,13 +104,18 @@ onUnmounted(stopInterval);
                 </span>
             </div>
             <div class="min-w-0 flex-1">
-                <p class="text-sm font-semibold text-gray-900">
+                <p class="text-sm font-semibold" :class="{ 'text-gray-900': !colors }">
                     <span id="notification-name">{{ currentName }}</span>, {{ titleSuffix }}
                 </p>
-                <p v-if="currentProduct" class="mt-0.5 text-xs text-gray-500" id="notification-product">
+                <p v-if="currentProduct" class="mt-0.5 text-xs" :class="colors ? 'opacity-75' : 'text-gray-500'" id="notification-product">
                     {{ currentProduct }}
                 </p>
             </div>
         </div>
     </div>
 </template>
+
+<style scoped>
+/* O tema redefine bg-white com mais força que esta classe. */
+.sales-notification-custom { background-color: var(--note-bg) !important; color: var(--note-text); }
+</style>

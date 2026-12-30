@@ -5,6 +5,7 @@ import { CheckCircle2, XCircle } from 'lucide-vue-next';
 import ConversionPixels from '@/components/checkout/ConversionPixels.vue';
 import { trackCheckoutPurchase } from '@/composables/useCheckoutPurchaseTracking';
 import { splitCustomerName } from '@/lib/metaTracking/browserPixel.js';
+import { useBuyerLook } from '@/composables/useBuyerLook';
 
 defineOptions({ layout: null });
 
@@ -29,7 +30,10 @@ const props = defineProps({
     checkout_slug: { type: String, default: '' },
     product_name: { type: String, default: '' },
     meta_contents: { type: Array, default: () => [] },
+    appearance: { type: Object, default: () => ({}) },
 });
+
+const { pageStyle, buttonStyle } = useBuyerLook(() => props.appearance);
 
 const isRejected = computed(() => String(props.order_status || '').toLowerCase() === 'rejected');
 const title = computed(() => {
@@ -76,7 +80,7 @@ async function onConversionPixelsMetaReady() {
     <Head>
         <title>{{ title }}</title>
     </Head>
-    <div class="min-h-screen flex flex-col items-center justify-center bg-zinc-50 px-4">
+    <div class="min-h-screen flex flex-col items-center justify-center bg-zinc-50 px-4" :style="pageStyle">
         <div class="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm text-center">
             <div
                 class="mx-auto flex h-14 w-14 items-center justify-center rounded-full"
@@ -96,6 +100,7 @@ async function onConversionPixelsMetaReady() {
                 v-if="show_button && purchase_confirmed"
                 :href="redirect_url"
                 class="mt-6 inline-flex items-center justify-center rounded-lg bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-zinc-800"
+                :style="buttonStyle"
             >
                 {{ redirect_label }}
             </a>

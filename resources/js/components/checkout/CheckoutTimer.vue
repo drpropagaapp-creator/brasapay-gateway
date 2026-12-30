@@ -1,10 +1,12 @@
 <script setup>
-import { PN_PRIMARY } from '@/lib/paynextBrand';
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { Timer } from 'lucide-vue-next';
+import { fontStyle, timerColors } from '@/lib/checkoutTheme';
 
 const props = defineProps({
     config: { type: Object, default: () => ({}) },
+    /** Cores próprias do checkout (checkoutTheme) ou null. */
+    theme: { type: Object, default: null },
     storageKey: { type: String, default: 'default' },
     t: { type: Function, default: (k) => k },
 });
@@ -12,19 +14,10 @@ const props = defineProps({
 const enabled = computed(() => props.config?.enabled === true);
 const text = computed(() => props.config?.text || props.t('checkout.timer_text'));
 const minutes = computed(() => Math.max(1, parseInt(props.config?.minutes, 10) || 15));
-// Cores do Builder. Preto/branco é o padrão antigo do config: nesse caso (ou sem cor) fica o visual da marca.
-const DEFAULT_BG = '#000000';
-const DEFAULT_TEXT = '#ffffff';
-const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v.trim());
-const customColors = computed(() => {
-    const bg = props.config?.background_color;
-    const fg = props.config?.text_color;
-    const bgCustom = isHex(bg) && bg.trim().toLowerCase() !== DEFAULT_BG;
-    const fgCustom = isHex(fg) && fg.trim().toLowerCase() !== DEFAULT_TEXT;
-    return bgCustom || fgCustom;
-});
-const bgColor = computed(() => (customColors.value && isHex(props.config?.background_color) ? props.config.background_color.trim() : '#151718'));
-const textColor = computed(() => (customColors.value && isHex(props.config?.text_color) ? props.config.text_color.trim() : '#E1FB4D'));
+const colors = computed(() => timerColors(props.config, props.theme));
+const font = computed(() => fontStyle(props.config?.font));
+const SIZES = { small: ['text-xs', 'text-base'], medium: ['text-sm', 'text-xl'], large: ['text-base sm:text-lg', 'text-2xl sm:text-3xl'] };
+const sizes = computed(() => SIZES[props.config?.font_size] ?? SIZES.medium);
 const sticky = computed(() => props.config?.sticky !== false);
 
 const display = ref(`${minutes.value}:00`);
@@ -77,8 +70,10 @@ onUnmounted(() => {
         v-if="enabled"
         data-checkout="timer"
         :style="{
-            backgroundColor: bgColor,
-            color: textColor,
+            ...font,
+            '--timer-bg': colors.background,
+            '--timer-text': colors.text,
+            '--timer-time': colors.time,
             position: sticky ? 'sticky' : 'relative',
             top: sticky ? 0 : undefined,
             zIndex: sticky ? 1000 : undefined,
@@ -87,11 +82,17 @@ onUnmounted(() => {
                 : undefined,
         }"
         :class="[
-            'flex items-center justify-center gap-3 px-4 py-3.5 text-center w-full',
+            'checkout-timer flex items-center justify-center gap-3 px-4 py-3.5 text-center w-full',
         ]"
     >
         <Timer class="h-5 w-5 shrink-0 opacity-90" aria-hidden="true" />
-        <span class="text-sm font-semibold tracking-tight">{{ text }}</span>
-        <span class="font-mono text-xl font-bold tabular-nums tracking-tight" aria-live="polite">{{ display }}</span>
+        <span class="font-semibold tracking-tight" :class="sizes[0]">{{ text }}</span>
+        <span class="checkout-timer-time font-bold tabular-nums tracking-tight" :class="[sizes[1], { 'font-mono': !font.fontFamily }]" aria-live="polite">{{ display }}</span>
     </div>
 </template>
+
+<style scoped>
+/* Por variável: o tema troca a cor de texto verde-limão escrita direto no style. */
+.checkout-timer { background-color: var(--timer-bg); color: var(--timer-text); }
+.checkout-timer-time { color: var(--timer-time); }
+</style>

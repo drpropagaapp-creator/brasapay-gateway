@@ -9,6 +9,7 @@ import ConversionPixels from '@/components/checkout/ConversionPixels.vue';
 import { trackCheckoutAddPaymentInfo, trackCheckoutPurchase, trackCheckoutPurchaseBeacon } from '@/composables/useCheckoutPurchaseTracking';
 import { splitCustomerName } from '@/lib/metaTracking/browserPixel.js';
 import { navigateAfterCheckout } from '@/lib/checkoutRedirect.js';
+import { useBuyerLook } from '@/composables/useBuyerLook';
 
 const POLL_INTERVAL_MS = 2500;
 
@@ -35,7 +36,10 @@ const props = defineProps({
     expiry_seconds: { type: Number, default: 900 },
     amount: { type: Number, default: 0 },
     conversion_pixels: { type: Object, default: () => ({}) },
+    appearance: { type: Object, default: () => ({}) },
 });
+
+const { pageStyle, buttonStyle } = useBuyerLook(() => props.appearance);
 
 /** Woovi/OpenPix envia qrCodeImage como URL; outros gateways podem mandar base64 cru ou data: URL. */
 const qrcodeSrc = computed(() => {
@@ -225,7 +229,7 @@ onUnmounted(() => {
     <Head>
         <title>Pagamento PIX</title>
     </Head>
-    <div class="min-h-screen bg-gray-100 px-4 py-6 sm:py-8 pb-12">
+    <div class="min-h-screen bg-gray-100 px-4 py-6 sm:py-8 pb-12" :style="pageStyle">
         <div class="mx-auto w-full max-w-md">
             <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-lg">
                 <div v-if="qrcodeSrc || showQrFromCopyPaste" class="flex justify-center pt-6 pb-2">
@@ -240,9 +244,9 @@ onUnmounted(() => {
                         <QrcodeVue
                             v-else
                             :value="copy_paste"
-                            :size="160"
+                            :size="320"
                             level="M"
-                            class="h-full w-full"
+                            class="!h-full !w-full"
                         />
                     </div>
                 </div>
@@ -260,6 +264,7 @@ onUnmounted(() => {
                     <button
                         type="button"
                         class="btn-copy mb-4 flex w-full items-center justify-center gap-1.5 rounded-xl bg-gray-900 px-4 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                        :style="buttonStyle"
                         @click="copyPixCode"
                     >
                         <Copy class="h-4 w-4" />

@@ -7,6 +7,8 @@ const emit = defineEmits(['accept']);
 const props = defineProps({
     /** Objeto exit_popup ou config completo (usa .exit_popup) */
     config: { type: Object, default: () => ({}) },
+    /** Fonte do checkout: o pop-up abre fora da página e não a herda. */
+    fontStyle: { type: Object, default: () => ({}) },
     primaryColor: { type: String, default: '#7427F1' },
     exitPopupCoupon: { type: Object, default: null },
     storageKey: { type: String, default: 'default' },
@@ -118,6 +120,7 @@ const imageUrl = computed(() => cfg.value?.image || null);
             v-if="enabled && visible"
             data-checkout="exit-popup"
             class="fixed inset-0 z-[9999] flex items-center justify-center p-4"
+            :style="fontStyle"
             role="dialog"
             aria-modal="true"
             aria-labelledby="exit-popup-title"
