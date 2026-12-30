@@ -655,7 +655,7 @@ const inputClass =
                                 O checkout usa o visual padrão da plataforma. Se quiser, troque pelas cores da sua marca.
                             </p>
                             <Toggle v-model="configForm.appearance.custom_enabled" label="Usar as cores da minha marca" />
-                            <div v-if="configForm.appearance.custom_enabled" class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            <div v-if="configForm.appearance.custom_enabled" class="grid grid-cols-2 items-end gap-3 sm:grid-cols-4">
                                 <div v-for="field in brandColorFields" :key="field.key">
                                     <label :for="`appearance-${field.key}`" class="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">{{ field.label }}</label>
                                     <input :id="`appearance-${field.key}`" v-model="configForm.appearance[field.key]" type="color" class="h-10 w-full cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600" />
@@ -784,7 +784,7 @@ const inputClass =
                                 </div>
                                 <Toggle v-model="configForm.timer.sticky" label="Fixar no topo ao rolar" />
                                 <Toggle v-model="configForm.timer.custom_enabled" label="Escolher as cores do cronômetro" />
-                                <div v-if="configForm.timer.custom_enabled" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                <div v-if="configForm.timer.custom_enabled" class="grid grid-cols-2 items-end gap-3 sm:grid-cols-3">
                                     <div v-for="field in timerColorFields" :key="field.key">
                                         <label :for="`timer-${field.key}`" class="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">{{ field.label }}</label>
                                         <input :id="`timer-${field.key}`" v-model="configForm.timer[field.key]" type="color" class="h-10 w-full cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600" />
@@ -829,7 +829,7 @@ const inputClass =
                             <Toggle v-model="configForm.sales_notification.enabled" label="Ativar notificações" />
                             <div v-show="configForm.sales_notification.enabled" class="space-y-4">
                                 <Toggle v-model="configForm.sales_notification.custom_enabled" label="Escolher as cores da notificação" />
-                                <div v-if="configForm.sales_notification.custom_enabled" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                <div v-if="configForm.sales_notification.custom_enabled" class="grid grid-cols-2 items-end gap-3 sm:grid-cols-3">
                                     <div v-for="field in notificationColorFields" :key="field.key">
                                         <label :for="`notification-${field.key}`" class="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">{{ field.label }}</label>
                                         <input :id="`notification-${field.key}`" v-model="configForm.sales_notification[field.key]" type="color" class="h-10 w-full cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600" />

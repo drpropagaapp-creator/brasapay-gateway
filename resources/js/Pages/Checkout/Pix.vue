@@ -244,9 +244,9 @@ onUnmounted(() => {
                         <QrcodeVue
                             v-else
                             :value="copy_paste"
-                            :size="160"
+                            :size="320"
                             level="M"
-                            class="h-full w-full"
+                            class="!h-full !w-full"
                         />
                     </div>
                 </div>
