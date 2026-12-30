@@ -483,6 +483,10 @@ class MemberBuilderController extends Controller
         $this->normalizeCertificateConfig($config, $produto);
         $this->validateCertificateConfig($config);
         $this->normalizeLessonOfferConfig($config, $produto);
+        // A lista de ocultos chega inteira: mesclar por índice traria de volta produtos já desmarcados.
+        $config['showcase'] = \App\Services\MemberShowcaseService::normalize(
+            array_replace($config['showcase'] ?? [], is_array($incoming['showcase'] ?? null) ? $incoming['showcase'] : [])
+        );
 
         $pwa = $config['pwa'] ?? [];
         $vapidWarning = null;

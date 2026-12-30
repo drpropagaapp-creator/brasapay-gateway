@@ -119,6 +119,14 @@ class UpsellController extends Controller
         return $data;
     }
 
+    /** Segundos até o link desta página expirar; null em links criados antes deste dado existir. */
+    private function secondsLeft(array $data): ?int
+    {
+        $expiresAt = (int) ($data['expires_at'] ?? 0);
+
+        return $expiresAt > 0 ? max(0, $expiresAt - now()->getTimestamp()) : null;
+    }
+
     /** Checkout do produto do upsell já preenchido com os dados do comprador e o rastreio da compra original. */
     private function upsellCheckoutUrl(Order $order, ?ProductOffer $offer, string $checkoutSlug, array $inheritedTracking): string
     {
@@ -328,7 +336,7 @@ class UpsellController extends Controller
     private function buildUpsellOffers(array $products, string $displayCurrency = 'BRL'): array
     {
         $out = [];
-        foreach ($products as $item) {
+        foreach (array_values($products) as $position => $item) {
             $productId = isset($item['product_id']) ? trim((string) $item['product_id']) : '';
             $offerId = (int) ($item['product_offer_id'] ?? 0);
             if ($productId === '') {
@@ -360,10 +368,13 @@ class UpsellController extends Controller
             }
 
             $out[] = [
+                // Posição na lista do vendedor: é o número usado em data-upsell-offer.
+                'index' => $position,
                 'product_id' => (string) $productId,
                 'product_offer_id' => $offer ? $offer->id : null,
                 'name' => trim((string) ($item['title_override'] ?? $name)) ?: $name,
                 'price' => $price,
+                'currency' => $currency,
                 'price_formatted' => CheckoutDisplayCurrency::formatStored($price, $currency, $displayCurrency),
                 'image_url' => $imageUrl,
                 'checkout_slug' => $checkoutSlug,
@@ -433,6 +444,7 @@ class UpsellController extends Controller
             'page' => $page,
             'config' => $config,
             'conversion_pixels' => AffiliateConversionPixels::forBrowser($conversionPixels),
+            'expires_in' => $this->secondsLeft($data),
         ]);
     }
 
@@ -509,6 +521,7 @@ class UpsellController extends Controller
             'page' => $page,
             'config' => $config,
             'conversion_pixels' => AffiliateConversionPixels::forBrowser($conversionPixels),
+            'expires_in' => $this->secondsLeft($data),
         ]);
     }
 
@@ -722,6 +735,7 @@ class UpsellController extends Controller
             Cache::put(self::CACHE_KEY_PREFIX . $downsellToken, [
                 'order_id' => $order->id,
                 'gateway' => $data['gateway'] ?? 'pix',
+                'expires_at' => now()->addMinutes(self::TTL_MINUTES)->getTimestamp(),
             ], now()->addMinutes(self::TTL_MINUTES));
             $redirectUrl = route('checkout.downsell', ['token' => $downsellToken]);
             if ($request->expectsJson()) {

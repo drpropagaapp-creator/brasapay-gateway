@@ -38,6 +38,7 @@ class MemberAreaForgotPasswordController extends Controller
                 'primary_color' => $loginConfig['primary_color'] ?? '#0ea5e9',
                 'background_image' => $loginConfig['background_image'] ?? '',
                 'background_color' => $loginConfig['background_color'] ?? '#18181b',
+                'theme' => $config['theme'] ?? null,
             ],
         ]);
     }

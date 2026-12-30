@@ -214,7 +214,7 @@ final class LandingBlockSchema
 
         return [
             'align' => in_array($style['align'] ?? null, ['left', 'center', 'right'], true) ? $style['align'] : 'center',
-            'width' => in_array($style['width'] ?? null, ['narrow', 'normal', 'wide', 'full'], true) ? $style['width'] : 'normal',
+            'width' => in_array($style['width'] ?? null, ['narrow', 'normal', 'wide', 'full', 'screen'], true) ? $style['width'] : 'normal',
             'pad_y' => is_numeric($style['pad_y'] ?? null) ? max(0, min(160, (int) $style['pad_y'])) : 24,
             'pad_y_mobile' => is_numeric($style['pad_y_mobile'] ?? null) ? max(0, min(160, (int) $style['pad_y_mobile'])) : null,
             'radius' => is_numeric($style['radius'] ?? null) ? max(0, min(48, (int) $style['radius'])) : 0,

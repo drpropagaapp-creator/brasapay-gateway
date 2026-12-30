@@ -16,6 +16,7 @@ use App\Services\MemberAccessGrantService;
 use App\Services\MemberCommentService;
 use App\Services\MemberLessonPdfDrmValidator;
 use App\Services\MemberProgressService;
+use App\Services\MemberShowcaseService;
 use App\Services\MemberStudentAccountService;
 use App\Services\SellerActivityLogService;
 use App\Services\StorageService;
@@ -342,6 +343,7 @@ class McpMembersService
                     'theme' => [
                         'type' => 'object',
                         'properties' => [
+                            'custom_enabled' => ['type' => 'boolean', 'description' => 'true aplica estas cores na área do aluno; false usa o visual padrão. As telas são escuras: fundo claro vira um tom escuro da cor principal.'],
                             'primary' => ['type' => 'string'],
                             'background' => ['type' => 'string'],
                             'sidebar_bg' => ['type' => 'string'],
@@ -373,6 +375,15 @@ class McpMembersService
                             'enabled' => ['type' => 'boolean'],
                             'product_id' => $productId,
                             'button_text' => ['type' => 'string'],
+                        ],
+                    ],
+                    'showcase' => [
+                        'type' => 'object',
+                        'description' => 'Vitrine no início da área: os outros produtos da conta, abertos para quem comprou e com cadeado (leva ao checkout) para quem não tem.',
+                        'properties' => [
+                            'enabled' => ['type' => 'boolean'],
+                            'title' => ['type' => 'string'],
+                            'hidden_product_ids' => ['type' => 'array', 'items' => $productId, 'description' => 'Produtos que não devem aparecer. Substitui a lista atual.'],
                         ],
                     ],
                 ],
@@ -585,6 +596,7 @@ class McpMembersService
             ],
             'appearance' => [
                 'theme' => [
+                    'custom_enabled' => (bool) ($theme['custom_enabled'] ?? false),
                     'primary' => $theme['primary'] ?? null,
                     'background' => $theme['background'] ?? null,
                     'sidebar_bg' => $theme['sidebar_bg'] ?? null,
@@ -600,6 +612,7 @@ class McpMembersService
                 'comments_require_approval' => (bool) ($config['comments_require_approval'] ?? true),
                 'certificate_enabled' => (bool) ($certificate['enabled'] ?? false),
                 'lesson_offer_enabled' => (bool) ($offer['enabled'] ?? false),
+                'showcase' => MemberShowcaseService::normalize($config['showcase'] ?? null),
             ],
             'pending_comments' => MemberComment::query()
                 ->where('product_id', $product->id)
@@ -1258,6 +1271,9 @@ class McpMembersService
                 }
                 $theme[$key] = $hex;
             }
+            if (array_key_exists('custom_enabled', $raw['theme'])) {
+                $theme['custom_enabled'] = (bool) $raw['theme']['custom_enabled'];
+            }
             if ($theme !== []) {
                 $data['theme'] = $theme;
             }
@@ -1279,6 +1295,12 @@ class McpMembersService
         }
         if (isset($raw['lesson_offer']) && is_array($raw['lesson_offer'])) {
             $data['lesson_offer'] = $this->lessonOfferPatch($tenantId, $product, $raw['lesson_offer']);
+        }
+        if (isset($raw['showcase']) && is_array($raw['showcase'])) {
+            $data['showcase'] = MemberShowcaseService::normalize(array_replace(
+                $product->member_area_config['showcase'] ?? [],
+                array_intersect_key($raw['showcase'], array_flip(['enabled', 'title', 'hidden_product_ids']))
+            ));
         }
         unset($data['product_id']);
         if ($data === []) {
@@ -1906,6 +1928,9 @@ class McpMembersService
         }
         if (isset($data['lesson_offer']) && is_array($data['lesson_offer'])) {
             $config['lesson_offer'] = array_merge(is_array($config['lesson_offer'] ?? null) ? $config['lesson_offer'] : [], $data['lesson_offer']);
+        }
+        if (isset($data['showcase']) && is_array($data['showcase'])) {
+            $config['showcase'] = $data['showcase'];
         }
         $product->update(['member_area_config' => $config]);
         $this->log(SellerActivityLogService::PRODUCT_UPDATED, $tenantId, $product, ['name' => $product->name, 'mcp' => 'update_config']);

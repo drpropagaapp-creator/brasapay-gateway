@@ -6,6 +6,7 @@ import MemberAreaAppLayout from '@/Layouts/MemberAreaAppLayout.vue';
 import Button from '@/components/ui/Button.vue';
 import MemberCertificateHighlight from '@/components/member-area/MemberCertificateHighlight.vue';
 import MemberModuleRenewalPix from '@/components/member-area/MemberModuleRenewalPix.vue';
+import MemberShowcase from '@/components/member-area/MemberShowcase.vue';
 import { useMemberAreaHref } from '@/composables/useMemberAreaHref';
 
 defineOptions({ layout: MemberAreaAppLayout });
@@ -48,6 +49,7 @@ const props = defineProps({
     progress_percent: { type: Number, default: 0 },
     continue_watching: { type: Array, default: () => [] },
     internal_products: { type: Array, default: () => [] },
+    showcase: { type: Object, default: null },
     community_enabled: { type: Boolean, default: false },
     base_url: { type: String, default: '' },
     slug: { type: String, required: true },
@@ -122,6 +124,8 @@ function internalProductAccessHref(ip) {
 }
 
 const hero = props.config?.hero ?? {};
+/** Com as cores do vendedor o banner do celular é mais alto: a imagem fica em cima e o texto embaixo. */
+const customTheme = Boolean(props.config?.theme?.custom_enabled);
 const heroDesktopBg = hero.image_url_desktop || hero.image_url || null;
 const heroMobileBg = hero.image_url_mobile || hero.image_url_desktop || hero.image_url || null;
 const heroGradient = 'linear-gradient(135deg, var(--ma-primary) 0%, #27272a 100%)';
@@ -143,7 +147,8 @@ function checkoutHref(item) {
         <div class="min-w-0 flex-1 space-y-8">
         <!-- Hero (estilo Netflix: desktop e mobile com banners separados) -->
         <section
-            class="relative -mx-6 -mt-14 flex min-h-[55vh] items-end justify-start overflow-hidden bg-cover bg-center px-8 pb-10 pt-24 md:min-h-[65vh] md:px-10 md:pb-14 md:pt-28"
+            class="relative -mx-6 -mt-14 flex items-end justify-start overflow-hidden bg-cover bg-center px-8 pb-10 pt-24 md:min-h-[65vh] md:px-10 md:pb-14 md:pt-28"
+            :class="customTheme ? 'min-h-[74vh]' : 'min-h-[55vh]'"
             :style="{ backgroundImage: heroGradient }"
         >
             <!-- Banner desktop (visível em md+) -->
@@ -165,10 +170,10 @@ function checkoutHref(item) {
                 :style="{ background: `linear-gradient(to top, var(--ma-bg) 0%, transparent 100%)` }"
             />
             <div class="relative z-10 max-w-2xl">
-                <h1 class="text-4xl font-bold text-white drop-shadow-lg md:text-5xl">
+                <h1 class="font-bold text-white drop-shadow-lg md:text-5xl" :class="customTheme ? 'text-3xl text-balance' : 'text-4xl'">
                     {{ hero.title || product.name }}
                 </h1>
-                <p v-if="hero.subtitle" class="mt-3 text-xl text-white/90 drop-shadow md:text-2xl">
+                <p v-if="hero.subtitle" class="mt-3 text-white/90 drop-shadow" :class="customTheme ? 'max-w-xl text-lg text-pretty md:text-xl' : 'text-xl md:text-2xl'">
                     {{ hero.subtitle }}
                 </p>
             </div>
@@ -349,6 +354,8 @@ function checkoutHref(item) {
                 </template>
             </div>
         </section>
+
+        <MemberShowcase v-if="showcase" :title="showcase.title" :items="showcase.items" />
 
         <!-- Loja interna -->
         <section v-if="internal_products?.length" class="space-y-4">

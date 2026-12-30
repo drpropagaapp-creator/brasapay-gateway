@@ -6,7 +6,8 @@ import PwaInstallPrompt from '@/components/member-area/PwaInstallPrompt.vue';
 import CustomerImpersonationBanner from '@/components/layout/CustomerImpersonationBanner.vue';
 import MemberAreaNotificationsPanel from '@/components/member-area/MemberAreaNotificationsPanel.vue';
 import Button from '@/components/ui/Button.vue';
-import { Bell, ChevronDown, User, X, Camera, Lock, CheckCircle, AlertCircle, Menu, Trophy, Award, Package, Store } from 'lucide-vue-next';
+import { Bell, ChevronDown, User, X, Camera, Lock, CheckCircle, AlertCircle, Menu, Trophy, Award, Package } from 'lucide-vue-next';
+import { useMemberAreaTheme } from '@/composables/useMemberAreaTheme';
 import { resolveMemberAreaHref as buildMemberAreaHref } from '@/utils/memberAreaHref';
 
 const page = usePage();
@@ -22,6 +23,7 @@ const user = computed(() => props.value?.auth?.user ?? null);
 const adminPreview = computed(() => props.value?.member_area_admin_preview ?? null);
 const isAdminPreview = computed(() => adminPreview.value?.active === true);
 const theme = computed(() => config.value?.theme ?? {});
+const { customVars, backgroundColor: themeBackground } = useMemberAreaTheme(theme);
 const sidebar = computed(() => config.value?.sidebar ?? {});
 const headerLogo = computed(() => config.value?.header?.logo_url ?? null);
 const sidebarItems = computed(() => sidebar.value?.items ?? [
@@ -157,7 +159,6 @@ const customerPanelHref = computed(() => {
     const appUrl = String(props.value?.app_url || '').replace(/\/$/, '');
     return appUrl ? `${appUrl}/painel-cliente` : '/painel-cliente';
 });
-const marketplaceHref = computed(() => `${customerPanelHref.value}/marketplace`);
 
 const initials = computed(() => {
     if (!user.value?.name) return '?';
@@ -322,7 +323,7 @@ const manifestUrl = computed(() => {
     return `${base.endsWith('/') ? base.slice(0, -1) : base}/manifest.json`;
 });
 
-const themeColor = computed(() => PN_CANVAS_DARK);
+const themeColor = computed(() => themeBackground.value ?? PN_CANVAS_DARK);
 const appName = computed(() => config.value?.pwa?.name || product.value?.name || 'App');
 const pageTitle = computed(() => product.value?.name || config.value?.pwa?.name || 'Área de Membros');
 
@@ -517,18 +518,22 @@ watch(
     <div
         class="min-h-screen transition-colors"
         :style="{
-            // Paynext DS: cores do tema do produto não são aplicadas (área de membros no vidro escuro).
+            // Visual padrão da plataforma; as cores do vendedor entram só quando ele liga essa opção.
             '--ma-primary': PN_PRIMARY,
             '--ma-bg': 'transparent',
             '--ma-sidebar-bg': 'rgba(255, 255, 255, 0.06)',
             '--ma-text': '#F4F6F7',
+            ...(customVars ? { ...customVars, backgroundColor: 'var(--ma-bg)', color: 'var(--ma-text)' } : {}),
         }"
     >
         <!-- Header: logo/nav à esquerda, conta e notificações à direita; overflow-visible para dropdowns não serem cortados -->
         <header
             class="fixed left-0 right-0 top-0 z-30 flex h-14 items-center justify-between gap-4 overflow-visible px-4 transition-[background] duration-300 print:hidden md:px-6"
-            :class="[headerScrolled ? 'bg-black/30 backdrop-blur-md' : 'bg-transparent']"
-            :style="{ color: 'var(--ma-text)' }"
+            :class="[headerScrolled ? (customVars ? 'backdrop-blur-md' : 'bg-black/30 backdrop-blur-md') : 'bg-transparent']"
+            :style="{
+                color: 'var(--ma-text)',
+                ...(customVars && headerScrolled ? { background: 'color-mix(in srgb, var(--ma-bg) 90%, transparent)' } : {}),
+            }"
         >
             <div class="flex min-w-0 shrink items-center gap-4 md:gap-6">
                 <Link :href="memberAreaHomeHref" class="flex shrink-0 items-center gap-4" @click="closeMobileMenu">
@@ -595,14 +600,6 @@ watch(
                         >
                             <Package class="h-4 w-4 shrink-0" />
                             Minhas compras
-                        </a>
-                        <a
-                            v-if="canOpenCustomerPanel"
-                            :href="marketplaceHref"
-                            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-white/90 drop-shadow transition hover:bg-white/10"
-                        >
-                            <Store class="h-4 w-4 shrink-0" />
-                            Marketplace
                         </a>
                 </nav>
                 <!-- Menu principal no mobile: sempre drawer (evita colisão logo + links + ícones) -->
@@ -741,16 +738,6 @@ watch(
                             <Package class="h-4 w-4" />
                             Minhas compras
                         </a>
-                        <a
-                            v-if="canOpenCustomerPanel"
-                            :href="marketplaceHref"
-                            class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                            role="menuitem"
-                            @click="accountMenuOpen = false"
-                        >
-                            <Store class="h-4 w-4" />
-                            Marketplace
-                        </a>
                         <Link
                             v-if="certificateEnabled"
                             :href="certificadoHref"
@@ -881,15 +868,6 @@ watch(
                             <Package class="h-4 w-4 shrink-0" />
                             Minhas compras
                         </a>
-                        <a
-                            v-if="canOpenCustomerPanel"
-                            :href="marketplaceHref"
-                            class="flex items-center gap-2 rounded-lg px-4 py-3 text-sm font-medium text-zinc-200 hover:bg-zinc-800 hover:text-white"
-                            @click="closeMobileMenu"
-                        >
-                            <Store class="h-4 w-4 shrink-0" />
-                            Marketplace
-                        </a>
                     </nav>
                     <div v-if="canRegisterPush && !pushRegistered" class="border-t border-zinc-700 px-4 py-3">
                         <button
@@ -937,15 +915,6 @@ watch(
                             >
                                 <Package class="h-4 w-4" />
                                 Minhas compras
-                            </a>
-                            <a
-                                v-if="canOpenCustomerPanel"
-                                :href="marketplaceHref"
-                                class="flex w-full items-center gap-2 rounded-lg px-4 py-3 text-left text-sm font-medium text-zinc-300 hover:bg-zinc-800"
-                                @click="closeMobileMenu"
-                            >
-                                <Store class="h-4 w-4" />
-                                Marketplace
                             </a>
                             <Link
                                 v-if="certificateEnabled"

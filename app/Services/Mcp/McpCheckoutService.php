@@ -35,12 +35,21 @@ class McpCheckoutService
 
     private const MAX_UPSELL_HTML = 300000;
 
+    /** Roteiro de página de venda: sem ele, a IA entrega uma tabela de preços parada. */
+    private const UPSELL_DESIGN = 'HTML da página inteira. Faça uma página de venda, não um cartão com preço. '
+        .'Ordem: topo de tela cheia com foto forte, título que liga a compra feita à próxima etapa e botão que rola até a oferta; o problema em poucas linhas; o que a pessoa recebe, mostrado e não só dito; a oferta em destaque; como funciona; quem entrega; dúvidas; botão final. '
+        .'Preço só depois do desejo, nunca no topo. Com várias opções, deixe a pessoa escolher num seletor e mostre um preço e um botão por vez. '
+        .'Visual: cores da marca, uma fonte de título e uma de texto do Google Fonts, muito respiro, texto de 16px ou mais. '
+        .'Movimento com CSS e <script> embutido: entrada do título, seções que surgem ao rolar (IntersectionObserver), brilho no botão, barra fixa com botão no celular; respeite prefers-reduced-motion e só esconda o que o script vai revelar. localStorage não funciona aqui. '
+        .'Dados reais: data-upsell-price="0" recebe o preço cobrado da oferta 0; data-upsell-timer recebe o tempo real até o link expirar (não invente cronômetro nem escassez); no script, window.UPSELL traz { offers: [{ index, name, price, price_formatted }], expires_in }. '
+        .'Antes de salvar, mostre ao vendedor e confira em 375px de largura, sem rolagem lateral.';
+
     private const REAL_CONTENT = 'Use só depoimentos, nomes e números reais informados pelo vendedor; nunca invente.';
 
     /** seção => campo => regra */
     private const SECTIONS = [
         'appearance' => [
-            'background_color' => ['color'], 'primary_color' => ['color'], 'order_bump_color' => ['color'],
+            'custom_enabled' => ['bool'], 'background_color' => ['color'], 'primary_color' => ['color'], 'order_bump_color' => ['color'],
             'banners' => ['banners'], 'side_banners' => ['banners'],
         ],
         'summary' => ['previous_price' => ['price'], 'discount_text' => ['text', 120], 'show_description' => ['bool']],
@@ -114,12 +123,14 @@ class McpCheckoutService
         ];
         $block = [
             'type' => 'object',
-            'description' => 'Bloco {type, props, style}. Tipos e props em checkout.get_config (landing_block_types).',
+            'description' => 'Bloco {type, props, style}. Tipos e props em checkout.get_config (landing_block_types). '
+                .'Para um visual próprio, use blocos html com css: animação só com CSS (@keyframes, animation-timeline: view()), sem script; botão que leva ao pagamento é <a href="#checkout-purchase-area">. '
+                .'Fontes carregadas ao citar em font-family: Playfair Display, Cormorant Garamond, DM Serif Display, Lora, DM Sans, Montserrat, Poppins, Inter, Raleway, Oswald, Bebas Neue.',
             'properties' => [
                 'id' => ['type' => 'string', 'description' => 'Mantenha o id de blocos que já existem.'],
                 'type' => ['type' => 'string', 'enum' => LandingBlockSchema::types()],
                 'props' => ['type' => 'object'],
-                'style' => ['type' => 'object', 'description' => 'align, width (narrow|normal|wide|full), pad_y, bg, text, radius, font_scale, hide_mobile, hide_desktop.'],
+                'style' => ['type' => 'object', 'description' => 'align, width (narrow|normal|wide|full|screen; screen vai de ponta a ponta da tela, sem margem), pad_y, bg, text, radius, font_scale, hide_mobile, hide_desktop.'],
             ],
         ];
 
@@ -148,7 +159,7 @@ class McpCheckoutService
                 'properties' => [
                     'product_id' => $productId,
                     'template' => ['type' => 'string', 'enum' => self::TEMPLATES, 'description' => 'original (padrão), focus (coluna única) ou landing (página de vendas + checkout).'],
-                    'appearance' => $this->object(['background_color' => $color, 'primary_color' => $color, 'order_bump_color' => $color, 'banners' => $banners, 'side_banners' => $banners]),
+                    'appearance' => $this->object(['custom_enabled' => ['type' => 'boolean', 'description' => 'true aplica estas cores no checkout; false usa o visual padrão.'], 'background_color' => $color, 'primary_color' => $color, 'order_bump_color' => $color, 'banners' => $banners, 'side_banners' => $banners]),
                     'summary' => $this->object(['previous_price' => ['type' => ['number', 'null'], 'description' => 'Preço "de" riscado.'], 'discount_text' => $string, 'show_description' => $bool]),
                     'timer' => $this->object(['enabled' => $bool, 'text' => $string, 'minutes' => ['type' => 'integer'], 'background_color' => $color, 'text_color' => $color, 'sticky' => $bool]),
                     'youtube_url' => $string,
@@ -211,7 +222,7 @@ class McpCheckoutService
                     'type' => 'object',
                     'properties' => [
                         'product_id' => $productId,
-                        'custom_html' => ['type' => 'string', 'description' => 'HTML da página inteira.'],
+                        'custom_html' => ['type' => 'string', 'description' => self::UPSELL_DESIGN],
                         'replace_existing' => ['type' => 'boolean', 'description' => 'Confirme com o vendedor antes de usar: apaga a página personalizada atual.'],
                         'remove_custom_html' => ['type' => 'boolean', 'description' => 'Volta para a página padrão. Também exige replace_existing.'],
                         'headline' => $string,
@@ -539,7 +550,29 @@ class McpCheckoutService
             'pagina_personalizada' => trim((string) ($upsell['page']['custom_html'] ?? '')) !== '',
             'ofertas' => $offers,
             'avisos' => $warnings,
+            'sugestoes' => is_string($page['custom_html'] ?? null) ? $this->upsellSuggestions($page['custom_html']) : [],
         ];
+    }
+
+    /**
+     * O que costuma separar uma página de venda de uma tabela de preços. Não impede de salvar.
+     *
+     * @return list<string>
+     */
+    private function upsellSuggestions(string $html): array
+    {
+        $out = [];
+        if (! preg_match('/@keyframes|\btransition\s*:/i', $html)) {
+            $out[] = 'A página não tem nenhum movimento. Anime a entrada do título e faça as seções surgirem ao rolar.';
+        }
+        if (! preg_match('/fonts\.googleapis\.com/i', $html)) {
+            $out[] = 'A página usa fonte padrão do sistema. Escolha no Google Fonts uma fonte de título que combine com a marca.';
+        }
+        if (! preg_match('/<img\b|background(?:-image)?\s*:[^;}]*url\(/i', $html)) {
+            $out[] = 'A página não tem imagem. Use uma foto forte no topo (checkout.upload_images).';
+        }
+
+        return $out;
     }
 
     /**

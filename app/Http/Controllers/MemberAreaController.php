@@ -5,13 +5,14 @@ namespace App\Http\Controllers;
 use App\Events\MemberAreaLoaded;
 use App\Models\Product;
 use App\Services\MemberAreaResolver;
+use App\Services\MemberShowcaseService;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class MemberAreaController extends Controller
 {
-    public function index(MemberAreaResolver $resolver): Response
+    public function index(MemberAreaResolver $resolver, MemberShowcaseService $showcase): Response
     {
         $user = auth()->user();
         $produtos = $user->products()->orderBy('name')->get();
@@ -31,6 +32,30 @@ class MemberAreaController extends Controller
             return $item;
         })->values()->all();
 
-        return Inertia::render('MemberArea/Index', ['produtos' => $produtosArray]);
+        return Inertia::render('MemberArea/Index', [
+            'produtos' => $produtosArray,
+            'vitrine' => $this->lockedProducts($produtos, $showcase),
+        ]);
+    }
+
+    /**
+     * Produtos que o cliente ainda não tem, só de vendedores que ligaram a vitrine na área dele.
+     *
+     * @param  \Illuminate\Support\Collection<int, Product>  $owned
+     * @return list<array<string, mixed>>
+     */
+    private function lockedProducts(\Illuminate\Support\Collection $owned, MemberShowcaseService $showcase): array
+    {
+        $ownedIds = $owned->map(fn (Product $p) => (string) $p->id)->all();
+
+        return $owned
+            ->filter(fn (Product $p) => $p->type === Product::TYPE_AREA_MEMBROS && $showcase->settings($p)['enabled'])
+            ->unique('tenant_id')
+            ->flatMap(fn (Product $area) => $showcase->otherProducts($area))
+            ->reject(fn (Product $p) => in_array((string) $p->id, $ownedIds, true) || ! $showcase->canBeSold($p))
+            ->unique('id')
+            ->map(fn (Product $p) => $showcase->card($p, false))
+            ->values()
+            ->all();
     }
 }

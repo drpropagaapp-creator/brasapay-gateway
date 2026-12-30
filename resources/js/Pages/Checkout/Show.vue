@@ -1,5 +1,6 @@
 <script setup>
 import { PN_PRIMARY } from '@/lib/paynextBrand';
+import { checkoutTheme } from '@/lib/checkoutTheme';
 import { ref, computed, watch, onMounted, onUnmounted, toRef, provide } from 'vue';
 import { getMetaEntries } from '@/lib/metaTracking/browserPixel.js';
 import { Head } from '@inertiajs/vue3';
@@ -233,8 +234,10 @@ const platformLogoUrl = computed(() =>
     String(branding.value?.app_logo || branding.value?.app_logo_icon || '').trim()
 );
 const appearance = computed(() => effectiveConfig.value?.appearance ?? {});
-const backgroundColor = computed(() => 'transparent');
-const primaryColor = computed(() => PN_PRIMARY);
+/** Cores do vendedor quando ele liga essa opção; senão, o visual padrão. */
+const customTheme = computed(() => checkoutTheme(appearance.value));
+const backgroundColor = computed(() => customTheme.value?.background ?? 'transparent');
+const primaryColor = computed(() => customTheme.value?.primary ?? PN_PRIMARY);
 const banners = computed(() => appearance.value.banners ?? []);
 const sideBannersFiltered = computed(() => (appearance.value.side_banners ?? []).filter(Boolean));
 const timerConfig = computed(() => effectiveConfig.value?.timer ?? {});
@@ -329,6 +332,12 @@ const landingBlocksSplit = computed(() => {
     if (anchor === -1) return { before: blocks, after: [] };
     return { before: blocks.slice(0, anchor), after: blocks.slice(anchor + 1) };
 });
+
+/** Bloco de ponta a ponta no topo encosta na borda; o recorte evita rolagem lateral pela barra do navegador. */
+const landingHasScreenBlock = computed(
+    () => landingBlocksMode.value && landingConfig.value.blocks.some((b) => b?.style?.width === 'screen')
+);
+const landingStartsAtEdge = computed(() => landingBlocksSplit.value.before[0]?.style?.width === 'screen');
 
 /** Ids visíveis e com conteúdo, na ordem escolhida — é o que a landing renderiza. */
 const landingVisibleSections = computed(() =>
@@ -495,13 +504,13 @@ function onConversionPixelsReady() {
         :key="previewRemountKey"
         data-checkout="page"
         class="min-h-screen transition-colors duration-300"
-        :style="{ backgroundColor }"
+        :style="{ ...(customTheme?.vars ?? {}), backgroundColor, overflowX: landingHasScreenBlock ? 'clip' : undefined }"
     >
         <CheckoutTimer :config="timerConfig" :storage-key="storageKey" :t="t" />
 
         <div
             class="mx-auto max-w-6xl px-4 pb-6 sm:px-6 sm:pb-8 lg:pb-10"
-            :class="banners.length ? 'pt-2' : 'pt-3'"
+            :class="landingStartsAtEdge && !banners.length ? 'pt-0' : (banners.length ? 'pt-2' : 'pt-3')"
             data-checkout="layout-inner"
         >
             <!-- Flash -->
@@ -720,6 +729,7 @@ function onConversionPixelsReady() {
                             :order-bumps="order_bumps || []"
                             v-model:order-bump-ids="selectedOrderBumpIds"
                             :primary-color="primaryColor"
+                            :order-bump-color="customTheme?.orderBump"
                             :config="effectiveConfig"
                             :available-payment-methods="available_payment_methods"
                             :prefill-coupon="exitPopupAcceptedCoupon"

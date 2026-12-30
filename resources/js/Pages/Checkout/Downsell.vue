@@ -4,6 +4,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import ConversionPixels from '@/components/checkout/ConversionPixels.vue';
+import { buildUpsellSrcdoc, pageNonce, upsellPageData } from '@/lib/upsellCustomPage';
 import { YOUTUBE_IFRAME_ALLOW, youtubeEmbedUrlFromPageUrl as youtubeEmbedUrl } from '@/lib/youtubeEmbed';
 
 defineOptions({ layout: null });
@@ -16,6 +17,7 @@ const props = defineProps({
     page: { type: Object, default: () => ({}) },
     config: { type: Object, default: () => ({}) },
     conversion_pixels: { type: Object, default: () => ({}) },
+    expires_in: { type: Number, default: null },
 });
 
 const primaryColor = computed(() => PN_PRIMARY);
@@ -38,13 +40,9 @@ const customHtml = computed(() => {
     const html = typeof props.page?.custom_html === 'string' ? props.page.custom_html.trim() : '';
     return html !== '' ? html : null;
 });
-const DOWNSELL_BRIDGE = '<script>(function(){document.addEventListener("click",function(e){var el=e.target&&e.target.closest?e.target.closest("[data-upsell]"):null;if(!el)return;e.preventDefault();var a=(el.getAttribute("data-upsell")||"").toLowerCase();parent.postMessage({type:"brasapay-upsell",action:(a==="recusar"||a==="decline")?"decline":"accept"},"*");});})();<\/script>';
-const customSrcdoc = computed(() => {
-    if (!customHtml.value) return null;
-    const html = customHtml.value;
-    const idx = html.toLowerCase().lastIndexOf('</body>');
-    return idx === -1 ? html + DOWNSELL_BRIDGE : html.slice(0, idx) + DOWNSELL_BRIDGE + html.slice(idx);
-});
+const customSrcdoc = computed(() => (customHtml.value
+    ? buildUpsellSrcdoc(customHtml.value, pageNonce(), upsellPageData(props.offer ? [{ ...props.offer, index: 0 }] : [], props.expires_in))
+    : null));
 const customFrame = ref(null);
 const customBusy = computed(() => loadingAccept.value || loadingDecline.value);
 
