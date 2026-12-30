@@ -5,7 +5,7 @@ import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import { CheckCircle2 } from 'lucide-vue-next';
 import ConversionPixels from '@/components/checkout/ConversionPixels.vue';
-import { buildUpsellSrcdoc, pageNonce } from '@/lib/upsellCustomPage';
+import { buildUpsellSrcdoc, pageNonce, resolveClickedOffer, upsellPageData } from '@/lib/upsellCustomPage';
 import { YOUTUBE_IFRAME_ALLOW, youtubeEmbedUrlFromPageUrl as youtubeEmbedUrl } from '@/lib/youtubeEmbed';
 
 defineOptions({ layout: null });
@@ -19,6 +19,7 @@ const props = defineProps({
     page: { type: Object, default: () => ({}) },
     config: { type: Object, default: () => ({}) },
     conversion_pixels: { type: Object, default: () => ({}) },
+    expires_in: { type: Number, default: null },
 });
 
 const primaryColor = computed(() => PN_PRIMARY);
@@ -40,7 +41,7 @@ const customHtml = computed(() => {
     const html = typeof props.page?.custom_html === 'string' ? props.page.custom_html.trim() : '';
     return html !== '' ? html : null;
 });
-const customSrcdoc = computed(() => (customHtml.value ? buildUpsellSrcdoc(customHtml.value, pageNonce()) : null));
+const customSrcdoc = computed(() => (customHtml.value ? buildUpsellSrcdoc(customHtml.value, pageNonce(), upsellPageData(props.offers, props.expires_in)) : null));
 const customFrame = ref(null);
 const customBusy = computed(() => loadingAccept.value !== null || loadingDecline.value);
 
@@ -52,8 +53,12 @@ function onCustomPageMessage(event) {
         decline();
         return;
     }
-    const offer = props.offers[Number.isInteger(data.offer) ? data.offer : 0] ?? props.offers[0];
-    if (offer) acceptOffer(offer);
+    const offer = resolveClickedOffer(props.offers, data.offer);
+    if (!offer) {
+        errorMessage.value = 'Esta opção não está disponível para você. Escolha outra.';
+        return;
+    }
+    acceptOffer(offer);
 }
 
 onMounted(() => window.addEventListener('message', onCustomPageMessage));

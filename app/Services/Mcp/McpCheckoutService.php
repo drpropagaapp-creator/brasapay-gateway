@@ -35,6 +35,15 @@ class McpCheckoutService
 
     private const MAX_UPSELL_HTML = 300000;
 
+    /** Roteiro de página de venda: sem ele, a IA entrega uma tabela de preços parada. */
+    private const UPSELL_DESIGN = 'HTML da página inteira. Faça uma página de venda, não um cartão com preço. '
+        .'Ordem: topo de tela cheia com foto forte, título que liga a compra feita à próxima etapa e botão que rola até a oferta; o problema em poucas linhas; o que a pessoa recebe, mostrado e não só dito; a oferta em destaque; como funciona; quem entrega; dúvidas; botão final. '
+        .'Preço só depois do desejo, nunca no topo. Com várias opções, deixe a pessoa escolher num seletor e mostre um preço e um botão por vez. '
+        .'Visual: cores da marca, uma fonte de título e uma de texto do Google Fonts, muito respiro, texto de 16px ou mais. '
+        .'Movimento com CSS e <script> embutido: entrada do título, seções que surgem ao rolar (IntersectionObserver), brilho no botão, barra fixa com botão no celular; respeite prefers-reduced-motion e só esconda o que o script vai revelar. localStorage não funciona aqui. '
+        .'Dados reais: data-upsell-price="0" recebe o preço cobrado da oferta 0; data-upsell-timer recebe o tempo real até o link expirar (não invente cronômetro nem escassez); no script, window.UPSELL traz { offers: [{ index, name, price, price_formatted }], expires_in }. '
+        .'Antes de salvar, mostre ao vendedor e confira em 375px de largura, sem rolagem lateral.';
+
     private const REAL_CONTENT = 'Use só depoimentos, nomes e números reais informados pelo vendedor; nunca invente.';
 
     /** seção => campo => regra */
@@ -211,7 +220,7 @@ class McpCheckoutService
                     'type' => 'object',
                     'properties' => [
                         'product_id' => $productId,
-                        'custom_html' => ['type' => 'string', 'description' => 'HTML da página inteira.'],
+                        'custom_html' => ['type' => 'string', 'description' => self::UPSELL_DESIGN],
                         'replace_existing' => ['type' => 'boolean', 'description' => 'Confirme com o vendedor antes de usar: apaga a página personalizada atual.'],
                         'remove_custom_html' => ['type' => 'boolean', 'description' => 'Volta para a página padrão. Também exige replace_existing.'],
                         'headline' => $string,
@@ -539,7 +548,29 @@ class McpCheckoutService
             'pagina_personalizada' => trim((string) ($upsell['page']['custom_html'] ?? '')) !== '',
             'ofertas' => $offers,
             'avisos' => $warnings,
+            'sugestoes' => is_string($page['custom_html'] ?? null) ? $this->upsellSuggestions($page['custom_html']) : [],
         ];
+    }
+
+    /**
+     * O que costuma separar uma página de venda de uma tabela de preços. Não impede de salvar.
+     *
+     * @return list<string>
+     */
+    private function upsellSuggestions(string $html): array
+    {
+        $out = [];
+        if (! preg_match('/@keyframes|\btransition\s*:/i', $html)) {
+            $out[] = 'A página não tem nenhum movimento. Anime a entrada do título e faça as seções surgirem ao rolar.';
+        }
+        if (! preg_match('/fonts\.googleapis\.com/i', $html)) {
+            $out[] = 'A página usa fonte padrão do sistema. Escolha no Google Fonts uma fonte de título que combine com a marca.';
+        }
+        if (! preg_match('/<img\b|background(?:-image)?\s*:[^;}]*url\(/i', $html)) {
+            $out[] = 'A página não tem imagem. Use uma foto forte no topo (checkout.upload_images).';
+        }
+
+        return $out;
     }
 
     /**

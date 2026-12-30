@@ -188,6 +188,59 @@ class UpsellAfterOfferCheckoutTest extends TestCase
         $this->assertStringContainsString('/checkout/upsell?token=', (string) $response->json('redirect_url'));
     }
 
+    public function test_offer_numbers_do_not_shift_when_buyer_already_owns_one(): void
+    {
+        $offered = [];
+        foreach (['Uma area' => 197, 'Duas areas' => 349, 'Tres areas' => 497] as $name => $price) {
+            $offered[] = $this->createTestProduct([
+                'name' => $name,
+                'price' => $price,
+                'approval_status' => Product::APPROVAL_APPROVED,
+                'admin_blocked' => false,
+                'is_active' => true,
+            ]);
+        }
+        $product = $this->createTestProduct([
+            'name' => 'Guia',
+            'checkout_slug' => 'guia-'.Str::lower(Str::random(4)),
+            'approval_status' => Product::APPROVAL_APPROVED,
+            'checkout_config' => [
+                'upsell' => [
+                    'enabled' => true,
+                    'products' => array_map(fn ($p) => ['product_id' => (string) $p->id, 'product_offer_id' => null], $offered),
+                ],
+            ],
+        ]);
+        $order = Order::create([
+            'tenant_id' => 1,
+            'product_id' => $product->id,
+            'status' => 'completed',
+            'amount' => 49.9,
+            'email' => 'buyer-numeros@test.com',
+            'gateway' => 'efi',
+        ]);
+        // Comprou a primeira opção junto, como order bump.
+        $order->orderItems()->create(['product_id' => $offered[0]->id, 'amount' => 197, 'position' => 1]);
+
+        $token = Str::random(40);
+        Cache::put('upsell_token.'.$token, [
+            'order_id' => $order->id,
+            'gateway' => 'efi',
+            'expires_at' => now()->addMinutes(60)->getTimestamp(),
+        ], now()->addMinutes(60));
+
+        $this->get('/checkout/upsell?token='.$token)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Checkout/Upsell')
+                ->has('offers', 2)
+                ->where('offers.0.index', 1)
+                ->where('offers.0.product_id', (string) $offered[1]->id)
+                ->where('offers.1.index', 2)
+                ->where('expires_in', fn ($seconds) => $seconds > 3500 && $seconds <= 3600)
+            );
+    }
+
     public function test_upsell_and_downsell_prices_follow_checkout_display_currency(): void
     {
         $upsellProduct = $this->createTestProduct([

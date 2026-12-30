@@ -2252,6 +2252,7 @@ class CheckoutController extends Controller
             Cache::put('upsell_token.'.$upsellToken, [
                 'order_id' => $order->id,
                 'gateway' => $order->gateway ?: 'checkout',
+                'expires_at' => now()->addMinutes(60)->getTimestamp(),
             ], now()->addMinutes(60));
 
             return route('checkout.upsell', ['token' => $upsellToken]);

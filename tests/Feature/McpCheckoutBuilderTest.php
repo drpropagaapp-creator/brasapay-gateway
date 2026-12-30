@@ -198,6 +198,7 @@ class McpCheckoutBuilderTest extends TestCase
         $this->assertTrue($out['pagina_personalizada']);
         $this->assertSame('Mentoria', $out['ofertas'][0]['name']);
         $this->assertSame([], $out['avisos']);
+        $this->assertCount(3, $out['sugestoes']);
         $saved = $product->fresh()->checkout_config['upsell'];
         $this->assertSame($page('Oferta'), $saved['page']['custom_html']);
         $this->assertSame((string) $offered->id, (string) $saved['products'][0]['product_id']);

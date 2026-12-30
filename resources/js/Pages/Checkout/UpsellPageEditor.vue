@@ -188,7 +188,10 @@ const inputClass =
                             <textarea v-model="form.page.custom_html" rows="6" :class="[inputClass, 'font-mono text-xs']" placeholder="<!DOCTYPE html>..." />
                             <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                                 Se preenchido, substitui o modelo acima. Use <code>data-upsell="aceitar"</code> no botão de compra e
-                                <code>data-upsell="recusar"</code> no botão de recusa. A página roda isolada do site.
+                                <code>data-upsell="recusar"</code> no botão de recusa. Com mais de uma oferta, indique qual com
+                                <code>data-upsell-offer="0"</code>, <code>"1"</code>... Para mostrar o preço cobrado, use
+                                <code>data-upsell-price="0"</code>; para o tempo real até o link expirar, <code>data-upsell-timer</code>.
+                                A página roda isolada do site.
                             </p>
                         </div>
                         <div>
