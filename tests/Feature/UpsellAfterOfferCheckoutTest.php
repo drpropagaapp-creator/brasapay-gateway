@@ -9,6 +9,7 @@ use App\Models\ProductOffer;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Support\CheckoutDisplayCurrency;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -334,5 +335,46 @@ class UpsellAfterOfferCheckoutTest extends TestCase
                 ->where('config.page.custom_html', '<h1>Minha página</h1>')
                 ->where('products_for_upsell.0.price_formatted', CheckoutDisplayCurrency::formatStored(197, 'BRL', 'BRL'))
             );
+    }
+
+    public function test_editor_saves_edited_page_html_untouched(): void
+    {
+        $seller = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $seller->forceFill(['tenant_id' => 1, 'kyc_status' => User::KYC_APPROVED, 'account_status' => 'approved'])->save();
+        $product = $this->createTestProduct(['checkout_config' => ['upsell' => ['enabled' => true], 'timer' => ['enabled' => true]]]);
+        $html = '<h1>Título & "aspas"</h1><script type="application/json" data-textos>{"Nome":"\u003cb>"}</script><p>Fim</p>';
+
+        foreach (['upsell', 'downsell'] as $page) {
+            $this->withoutMiddleware(ValidateCsrfToken::class)->actingAs($seller)
+                ->postJson('/produtos/'.$product->id.'/'.$page.'-page/config', ['config' => ['enabled' => true, 'page' => ['custom_html' => $html]]])
+                ->assertOk()
+                ->assertJson(['success' => true]);
+
+            $config = $product->fresh()->checkout_config;
+            $this->assertSame($html, $config[$page]['page']['custom_html']);
+            $this->assertTrue($config[$page]['enabled']);
+            $this->assertTrue($config['timer']['enabled']);
+        }
+    }
+
+    public function test_prices_use_brazilian_format(): void
+    {
+        $price = str_replace("\u{a0}", ' ', CheckoutDisplayCurrency::formatAmount(2997, 'BRL'));
+
+        $this->assertSame('R$ 2.997,00', $price);
+    }
+
+    public function test_saving_checkout_config_from_panel_returns_json(): void
+    {
+        $seller = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $seller->forceFill(['tenant_id' => 1, 'kyc_status' => User::KYC_APPROVED, 'account_status' => 'approved'])->save();
+        $product = $this->createTestProduct();
+
+        $this->withoutMiddleware(ValidateCsrfToken::class)->actingAs($seller)
+            ->putJson('/produtos/'.$product->id.'/checkout-config', ['config' => ['upsell' => ['enabled' => true]]])
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        $this->assertTrue($product->fresh()->checkout_config['upsell']['enabled']);
     }
 }

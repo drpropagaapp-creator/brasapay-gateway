@@ -87,7 +87,9 @@ final class CheckoutDisplayCurrency
             };
             $formatter = new \NumberFormatter($locale, \NumberFormatter::CURRENCY);
             $formatted = $formatter->formatCurrency($amount, $currency);
-            if (is_string($formatted) && $formatted !== '') {
+            // Sem os dados do idioma no servidor, o ICU usa o inglês em silêncio ("R$2,997.00").
+            $hasLocale = str_starts_with((string) $formatter->getLocale(\Locale::ACTUAL_LOCALE), substr($locale, 0, 2));
+            if ($hasLocale && is_string($formatted) && $formatted !== '') {
                 return $formatted;
             }
         }

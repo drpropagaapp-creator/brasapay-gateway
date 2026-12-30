@@ -42,6 +42,7 @@ class McpCheckoutService
         .'Visual: cores da marca, uma fonte de título e uma de texto do Google Fonts, muito respiro, texto de 16px ou mais. '
         .'Movimento com CSS e <script> embutido: entrada do título, seções que surgem ao rolar (IntersectionObserver), brilho no botão, barra fixa com botão no celular; respeite prefers-reduced-motion e só esconda o que o script vai revelar. localStorage não funciona aqui. '
         .'Dados reais: data-upsell-price="0" recebe o preço cobrado da oferta 0; data-upsell-timer recebe o tempo real até o link expirar (não invente cronômetro nem escassez); no script, window.UPSELL traz { offers: [{ index, name, price, price_formatted }], expires_in }. '
+        .'Edição pelo painel: o vendedor edita textos e imagens do HTML em campos, então escreva os textos no HTML e as fotos em <img>. Textos que o script monta vão em <script type="application/json" data-textos>{"Planos":[{"Nome":"..."}]}</script>, com chaves em português, e o script os lê dali. Elemento com data-excluido foi excluído pelo vendedor: mantenha assim. '
         .'Antes de salvar, mostre ao vendedor e confira em 375px de largura, sem rolagem lateral.';
 
     private const REAL_CONTENT = 'Use só depoimentos, nomes e números reais informados pelo vendedor; nunca invente.';

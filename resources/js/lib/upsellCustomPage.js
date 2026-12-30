@@ -124,7 +124,9 @@ export function buildUpsellSrcdoc(html, nonce = '', data = null) {
         page = page.slice(0, at) + script + page.slice(at);
     }
 
-    const script = `<script${attr}>(${bridge.toString()})();<\/script>`;
+    // Blocos que o vendedor excluiu no editor.
+    const hidden = page.includes('data-excluido') ? '<style>[data-excluido]{display:none!important}</style>' : '';
+    const script = `${hidden}<script${attr}>(${bridge.toString()})();<\/script>`;
     const end = page.toLowerCase().lastIndexOf('</body>');
 
     return end === -1 ? page + script : page.slice(0, end) + script + page.slice(end);

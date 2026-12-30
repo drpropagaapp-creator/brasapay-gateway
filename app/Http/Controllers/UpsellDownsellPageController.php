@@ -111,6 +111,7 @@ class UpsellDownsellPageController extends Controller
             'config.image_url' => ['sometimes', 'nullable', 'string', 'max:500'],
             'config.video_url' => ['sometimes', 'nullable', 'string', 'max:500'],
             'config.page' => ['sometimes', 'nullable', 'array'],
+            'config.page.custom_html' => ['nullable', 'string', 'max:300000'],
             'config.appearance' => ['sometimes', 'nullable', 'array'],
         ]);
 
