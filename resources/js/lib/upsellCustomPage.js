@@ -86,6 +86,20 @@ export function upsellPageData(offers = [], expiresIn = null) {
 }
 
 /**
+ * Ofertas para a prévia do editor, com o preço cadastrado. Produto que não está mais à venda fica
+ * de fora, como na compra; a posição na lista do vendedor é mantida.
+ */
+export function previewOffers(items = [], products = []) {
+    return items.flatMap((item, index) => {
+        const product = products.find((p) => p.id === item.product_id);
+        if (!product) return [];
+        const source = product.offers?.find((o) => o.id === item.product_offer_id) ?? product;
+
+        return [{ index, name: item.title_override || source.name, price: source.price, price_formatted: source.price_formatted }];
+    });
+}
+
+/**
  * Oferta do botão clicado. O número do botão é a posição na lista do vendedor; ofertas que o
  * comprador já tem saem da lista, então nunca se usa a posição na lista filtrada.
  */
