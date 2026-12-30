@@ -310,7 +310,8 @@ class UpsellAfterOfferCheckoutTest extends TestCase
 
     public function test_editor_receives_page_html_and_prices_for_preview(): void
     {
-        $seller = User::factory()->create(['tenant_id' => 1, 'role' => User::ROLE_INFOPRODUTOR]);
+        $seller = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $seller->forceFill(['tenant_id' => 1, 'kyc_status' => User::KYC_APPROVED, 'account_status' => 'approved'])->save();
         $extra = $this->createTestProduct([
             'name' => 'Oferta extra',
             'price' => 197,
