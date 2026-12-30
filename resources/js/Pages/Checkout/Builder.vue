@@ -89,6 +89,12 @@ const sectionsOpen = ref({
     exit_popup: true,
 });
 
+const brandColorFields = [
+    { key: 'primary_color', label: 'Principal' },
+    { key: 'background_color', label: 'Fundo' },
+    { key: 'order_bump_color', label: 'Ofertas extras' },
+];
+
 function toggleSection(key) {
     sectionsOpen.value[key] = !sectionsOpen.value[key];
 }
@@ -100,6 +106,7 @@ const configForm = reactive({
         show_description: props.config?.summary?.show_description !== false,
     },
     appearance: {
+        custom_enabled: Boolean(props.config?.appearance?.custom_enabled),
         background_color: props.config?.appearance?.background_color ?? '#E3E3E3',
         primary_color: props.config?.appearance?.primary_color ?? '#0ea5e9',
         order_bump_color: props.config?.appearance?.order_bump_color ?? '#F59E0B',
@@ -622,8 +629,15 @@ const inputClass =
                     <div v-show="sectionsOpen.appearance" class="border-t border-zinc-200 px-4 py-4 dark:border-zinc-700">
                         <div class="space-y-4">
                             <p class="rounded-[20px] bg-[var(--bg-subtle)] px-4 py-3 text-xs font-light text-[var(--text-secondary)]">
-                                As cores do checkout seguem o tema Paynext da plataforma (vidro claro com destaque lime), para manter a mesma identidade em todos os checkouts.
+                                O checkout usa o visual padrão da plataforma. Se quiser, troque pelas cores da sua marca.
                             </p>
+                            <Toggle v-model="configForm.appearance.custom_enabled" label="Usar as cores da minha marca" />
+                            <div v-if="configForm.appearance.custom_enabled" class="grid grid-cols-3 gap-3">
+                                <div v-for="field in brandColorFields" :key="field.key">
+                                    <label :for="`appearance-${field.key}`" class="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">{{ field.label }}</label>
+                                    <input :id="`appearance-${field.key}`" v-model="configForm.appearance[field.key]" type="color" class="h-10 w-full cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600" />
+                                </div>
+                            </div>
                             <div>
                                 <label class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
                                     Banners principais

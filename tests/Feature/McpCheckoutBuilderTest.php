@@ -48,13 +48,14 @@ class McpCheckoutBuilderTest extends TestCase
         $this->tool($token, 'checkout.update_config', [
             'product_id' => $id,
             'template' => 'focus',
-            'appearance' => ['primary_color' => '#22C55E', 'banners' => [['image' => $images[0]['url'], 'link' => 'https://site.example.com']]],
+            'appearance' => ['custom_enabled' => true, 'primary_color' => '#22C55E', 'banners' => [['image' => $images[0]['url'], 'link' => 'https://site.example.com']]],
             'timer' => ['minutes' => 20],
             'add_reviews' => [['author' => 'Ana', 'description' => 'Gostei muito', 'stars' => 5, 'photo' => $images[1]['url']]],
         ]);
 
         $saved = $product->fresh()->checkout_config;
         $this->assertSame('focus', $saved['template']);
+        $this->assertTrue($saved['appearance']['custom_enabled']);
         $this->assertSame('#22C55E', $saved['appearance']['primary_color']);
         $this->assertSame($images[0]['url'], $saved['appearance']['banners'][0]['image']);
         $this->assertSame('Ana', $saved['reviews'][0]['author']);

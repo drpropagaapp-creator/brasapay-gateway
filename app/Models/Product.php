@@ -229,6 +229,7 @@ class Product extends Model
                 'discount_text' => '',
             ],
             'appearance' => [
+                'custom_enabled' => false,
                 'background_color' => '#E3E3E3',
                 'primary_color' => '#0ea5e9',
                 'banners' => [],

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { contrast, memberAreaThemeVars } from '../../resources/js/lib/memberAreaTheme.js';
+import { contrast } from '../../resources/js/lib/colorTools.js';
+import { memberAreaThemeVars } from '../../resources/js/lib/memberAreaTheme.js';
 
 const wine = { custom_enabled: true, primary: '#65152d', background: '#faf4eb', text: '#351d24', accent: '#b78a48' };
 

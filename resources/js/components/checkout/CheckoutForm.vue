@@ -208,6 +208,7 @@ const props = defineProps({
     orderBumps: { type: Array, default: () => [] },
     orderBumpIds: { type: Array, default: () => [] },
     primaryColor: { type: String, default: '#7427F1' },
+    orderBumpColor: { type: String, default: '' },
     formatPrice: { type: Function, default: (v, c) => `R$ ${Number(v).toFixed(2)}` },
     priceInCurrency: { type: Function, default: (v) => Number(v) || 0 },
     config: { type: Object, default: () => ({}) },
@@ -610,7 +611,7 @@ const showCpf = computed(() => {
 const showPhone = computed(() => customerFields.value.phone === true || currentMethodGatewaySlug.value === 'pagbank');
 const showCouponByConfig = computed(() => customerFields.value.coupon === true);
 const showCouponField = computed(() => showCouponByConfig.value || Boolean(props.prefillCoupon));
-const orderBumpColor = computed(() => PN_PRIMARY);
+const bumpColor = computed(() => props.orderBumpColor || PN_PRIMARY);
 const { branding, appName } = usePlatformBranding();
 const platformLogoUrl = computed(() =>
     String(branding.value?.app_logo || branding.value?.app_logo_icon || '').trim()
@@ -3566,7 +3567,7 @@ function submit() {
                 :order-bumps="orderBumps"
                 :selected-ids="orderBumpIds"
                 :primary-color="primaryColor"
-                :order-bump-color="orderBumpColor"
+                :order-bump-color="bumpColor"
                 :t="t"
                 :format-price="formatPrice"
                 :price-in-currency="priceInCurrency"

@@ -49,7 +49,7 @@ class McpCheckoutService
     /** seção => campo => regra */
     private const SECTIONS = [
         'appearance' => [
-            'background_color' => ['color'], 'primary_color' => ['color'], 'order_bump_color' => ['color'],
+            'custom_enabled' => ['bool'], 'background_color' => ['color'], 'primary_color' => ['color'], 'order_bump_color' => ['color'],
             'banners' => ['banners'], 'side_banners' => ['banners'],
         ],
         'summary' => ['previous_price' => ['price'], 'discount_text' => ['text', 120], 'show_description' => ['bool']],
@@ -159,7 +159,7 @@ class McpCheckoutService
                 'properties' => [
                     'product_id' => $productId,
                     'template' => ['type' => 'string', 'enum' => self::TEMPLATES, 'description' => 'original (padrão), focus (coluna única) ou landing (página de vendas + checkout).'],
-                    'appearance' => $this->object(['background_color' => $color, 'primary_color' => $color, 'order_bump_color' => $color, 'banners' => $banners, 'side_banners' => $banners]),
+                    'appearance' => $this->object(['custom_enabled' => ['type' => 'boolean', 'description' => 'true aplica estas cores no checkout; false usa o visual padrão.'], 'background_color' => $color, 'primary_color' => $color, 'order_bump_color' => $color, 'banners' => $banners, 'side_banners' => $banners]),
                     'summary' => $this->object(['previous_price' => ['type' => ['number', 'null'], 'description' => 'Preço "de" riscado.'], 'discount_text' => $string, 'show_description' => $bool]),
                     'timer' => $this->object(['enabled' => $bool, 'text' => $string, 'minutes' => ['type' => 'integer'], 'background_color' => $color, 'text_color' => $color, 'sticky' => $bool]),
                     'youtube_url' => $string,
