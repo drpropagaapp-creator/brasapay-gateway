@@ -18,6 +18,24 @@ const FONTS = {
     'Bebas Neue': null,
 };
 
+export const FONT_NAMES = Object.keys(FONTS);
+export const isKnownFont = (name) => typeof name === 'string' && Object.hasOwn(FONTS, name);
+
+function fontsUrl(names) {
+    const families = names.map((name) => `family=${name.replace(/ /g, '+')}${FONTS[name] ? `:${FONTS[name]}` : ''}`);
+
+    return families.length ? `https://fonts.googleapis.com/css2?${families.join('&')}&display=swap` : null;
+}
+
+function addStylesheet(href, doc) {
+    if (!href || Array.from(doc.querySelectorAll('link[data-landing-fonts]')).some((l) => l.href === href)) return;
+    const link = doc.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    link.setAttribute('data-landing-fonts', '');
+    doc.head.appendChild(link);
+}
+
 /** Endereço do Google Fonts com as fontes citadas nos blocos, ou null se não houver nenhuma. */
 export function landingFontsUrl(blocks) {
     const css = (Array.isArray(blocks) ? blocks : [])
@@ -25,20 +43,16 @@ export function landingFontsUrl(blocks) {
         .map((b) => `${b.props?.css_scoped ?? b.props?.css ?? ''}\n${b.props?.html ?? ''}`)
         .join('\n');
     const declared = (css.match(/font(?:-family)?\s*:[^;}]+/gi) ?? []).join('\n').toLowerCase();
-    const families = Object.entries(FONTS)
-        .filter(([name]) => new RegExp(`(^|[\\s,:'"])${name.toLowerCase()}($|[\\s,;'"!])`, 'm').test(declared))
-        .map(([name, axes]) => `family=${name.replace(/ /g, '+')}${axes ? `:${axes}` : ''}`);
 
-    return families.length ? `https://fonts.googleapis.com/css2?${families.join('&')}&display=swap` : null;
+    return fontsUrl(FONT_NAMES.filter((name) => new RegExp(`(^|[\\s,:'"])${name.toLowerCase()}($|[\\s,;'"!])`, 'm').test(declared)));
 }
 
 /** Coloca a folha de fontes na página uma vez só. */
 export function loadLandingFonts(blocks, doc = document) {
-    const href = landingFontsUrl(blocks);
-    if (!href || Array.from(doc.querySelectorAll('link[data-landing-fonts]')).some((l) => l.href === href)) return;
-    const link = doc.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = href;
-    link.setAttribute('data-landing-fonts', '');
-    doc.head.appendChild(link);
+    addStylesheet(landingFontsUrl(blocks), doc);
+}
+
+/** Carrega as fontes escolhidas pelo nome; ignora as que não estão na lista. */
+export function loadFonts(names, doc = document) {
+    addStylesheet(fontsUrl([...new Set(names)].filter(isKnownFont)), doc);
 }

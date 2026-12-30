@@ -6,6 +6,8 @@ import { useSidebar } from '@/composables/useSidebar';
 import { useI18n } from '@/composables/useI18n';
 import Button from '@/components/ui/Button.vue';
 import Toggle from '@/components/ui/Toggle.vue';
+import { notificationColors, timerColors } from '@/lib/checkoutTheme';
+import { FONT_NAMES } from '@/lib/landingFonts';
 import ImageUpload from '@/components/checkout/ImageUpload.vue';
 import LandingBlocksEditor from '@/components/checkout/landing/LandingBlocksEditor.vue';
 import LandingVersionsPanel from '@/components/checkout/landing/LandingVersionsPanel.vue';
@@ -92,8 +94,20 @@ const sectionsOpen = ref({
 const brandColorFields = [
     { key: 'primary_color', label: 'Principal' },
     { key: 'background_color', label: 'Fundo' },
+    { key: 'button_color', label: 'Botão de pagar' },
     { key: 'order_bump_color', label: 'Ofertas extras' },
 ];
+const timerColorFields = [
+    { key: 'background_color', label: 'Fundo' },
+    { key: 'text_color', label: 'Texto' },
+    { key: 'time_color', label: 'Números' },
+];
+const notificationColorFields = [
+    { key: 'background_color', label: 'Fundo' },
+    { key: 'text_color', label: 'Texto' },
+];
+const savedTimerColors = timerColors(props.config?.timer);
+const savedNotificationColors = notificationColors({ ...props.config?.sales_notification, custom_enabled: true });
 
 function toggleSection(key) {
     sectionsOpen.value[key] = !sectionsOpen.value[key];
@@ -109,7 +123,9 @@ const configForm = reactive({
         custom_enabled: Boolean(props.config?.appearance?.custom_enabled),
         background_color: props.config?.appearance?.background_color ?? '#E3E3E3',
         primary_color: props.config?.appearance?.primary_color ?? '#0ea5e9',
+        button_color: props.config?.appearance?.button_color ?? props.config?.appearance?.primary_color ?? '#0ea5e9',
         order_bump_color: props.config?.appearance?.order_bump_color ?? '#F59E0B',
+        font: props.config?.appearance?.font ?? '',
         banners: Array.isArray(props.config?.appearance?.banners)
             ? props.config.appearance.banners.map((item) => normalizeBanner(item))
             : [],
@@ -121,8 +137,12 @@ const configForm = reactive({
         enabled: props.config?.timer?.enabled ?? false,
         text: props.config?.timer?.text ?? 'Esta oferta expira em:',
         minutes: props.config?.timer?.minutes ?? 15,
-        background_color: props.config?.timer?.background_color ?? '#000000',
-        text_color: props.config?.timer?.text_color ?? '#FFFFFF',
+        custom_enabled: savedTimerColors.custom,
+        background_color: savedTimerColors.background,
+        text_color: savedTimerColors.text,
+        time_color: savedTimerColors.time,
+        font: props.config?.timer?.font ?? '',
+        font_size: props.config?.timer?.font_size ?? 'medium',
         sticky: props.config?.timer?.sticky !== false,
     },
     sales_notification: {
@@ -133,6 +153,9 @@ const configForm = reactive({
         product_label: props.config?.sales_notification?.product_label ?? props.produto?.name ?? '',
         display_seconds: props.config?.sales_notification?.display_seconds ?? 5,
         interval_seconds: props.config?.sales_notification?.interval_seconds ?? 10,
+        custom_enabled: Boolean(props.config?.sales_notification?.custom_enabled),
+        background_color: savedNotificationColors.background,
+        text_color: savedNotificationColors.text,
     },
     customer_fields: {
         name: props.config?.customer_fields?.name !== false,
@@ -632,12 +655,19 @@ const inputClass =
                                 O checkout usa o visual padrão da plataforma. Se quiser, troque pelas cores da sua marca.
                             </p>
                             <Toggle v-model="configForm.appearance.custom_enabled" label="Usar as cores da minha marca" />
-                            <div v-if="configForm.appearance.custom_enabled" class="grid grid-cols-3 gap-3">
+                            <div v-if="configForm.appearance.custom_enabled" class="grid grid-cols-2 gap-3 sm:grid-cols-4">
                                 <div v-for="field in brandColorFields" :key="field.key">
                                     <label :for="`appearance-${field.key}`" class="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">{{ field.label }}</label>
                                     <input :id="`appearance-${field.key}`" v-model="configForm.appearance[field.key]" type="color" class="h-10 w-full cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600" />
                                 </div>
                             </div>
+                            <div>
+                                    <label for="appearance-font" class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Fonte</label>
+                                    <select id="appearance-font" v-model="configForm.appearance.font" :class="inputClass">
+                                        <option value="">Padrão da plataforma</option>
+                                        <option v-for="name in FONT_NAMES" :key="name" :value="name">{{ name }}</option>
+                                    </select>
+                                </div>
                             <div>
                                 <label class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
                                     Banners principais
@@ -743,7 +773,7 @@ const inputClass =
                     <div v-show="sectionsOpen.timer" class="border-t border-zinc-200 px-4 py-4 dark:border-zinc-700">
                         <div class="space-y-4">
                             <Toggle v-model="configForm.timer.enabled" label="Ativar cronômetro" />
-                            <div v-show="configForm.timer.enabled">
+                            <div v-show="configForm.timer.enabled" class="space-y-4">
                                 <div>
                                     <label class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Texto</label>
                                     <input v-model="configForm.timer.text" type="text" :class="inputClass" />
@@ -752,8 +782,28 @@ const inputClass =
                                     <label class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Tempo (minutos)</label>
                                     <input v-model.number="configForm.timer.minutes" type="number" min="1" max="999" :class="inputClass" />
                                 </div>
-                                <div class="pt-2">
-                                    <Toggle v-model="configForm.timer.sticky" label="Fixar no topo ao rolar" />
+                                <Toggle v-model="configForm.timer.sticky" label="Fixar no topo ao rolar" />
+                                <Toggle v-model="configForm.timer.custom_enabled" label="Escolher as cores do cronômetro" />
+                                <div v-if="configForm.timer.custom_enabled" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                    <div v-for="field in timerColorFields" :key="field.key">
+                                        <label :for="`timer-${field.key}`" class="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">{{ field.label }}</label>
+                                        <input :id="`timer-${field.key}`" v-model="configForm.timer[field.key]" type="color" class="h-10 w-full cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600" />
+                                    </div>
+                                </div>
+                                <div>
+                                    <label for="timer-font" class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Fonte</label>
+                                    <select id="timer-font" v-model="configForm.timer.font" :class="inputClass">
+                                        <option value="">Igual ao checkout</option>
+                                        <option v-for="name in FONT_NAMES" :key="name" :value="name">{{ name }}</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="timer-size" class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Tamanho</label>
+                                    <select id="timer-size" v-model="configForm.timer.font_size" :class="inputClass">
+                                        <option value="small">Pequeno</option>
+                                        <option value="medium">Médio</option>
+                                        <option value="large">Grande</option>
+                                    </select>
                                 </div>
                             </div>
                         </div>
@@ -777,7 +827,14 @@ const inputClass =
                     <div v-show="sectionsOpen.notification" class="border-t border-zinc-200 px-4 py-4 dark:border-zinc-700">
                         <div class="space-y-4">
                             <Toggle v-model="configForm.sales_notification.enabled" label="Ativar notificações" />
-                            <div v-show="configForm.sales_notification.enabled">
+                            <div v-show="configForm.sales_notification.enabled" class="space-y-4">
+                                <Toggle v-model="configForm.sales_notification.custom_enabled" label="Escolher as cores da notificação" />
+                                <div v-if="configForm.sales_notification.custom_enabled" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                    <div v-for="field in notificationColorFields" :key="field.key">
+                                        <label :for="`notification-${field.key}`" class="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">{{ field.label }}</label>
+                                        <input :id="`notification-${field.key}`" v-model="configForm.sales_notification[field.key]" type="color" class="h-10 w-full cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600" />
+                                    </div>
+                                </div>
                                 <div>
                                     <label class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Texto após o nome (ex.: acabou de comprar)</label>
                                     <input v-model="configForm.sales_notification.title" type="text" :class="inputClass" placeholder="acabou de comprar" />

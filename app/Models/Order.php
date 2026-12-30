@@ -252,6 +252,24 @@ class Order extends Model
     }
 
     /**
+     * Cores e fonte do checkout desta compra, para as telas de pagamento e de obrigado.
+     *
+     * @return array<string, mixed>
+     */
+    public function checkoutAppearance(): array
+    {
+        if (! $this->product) {
+            return [];
+        }
+        $config = Product::resolvedCheckoutConfig($this->product, $this->productOffer, $this->subscriptionPlan);
+
+        return array_intersect_key(
+            is_array($config['appearance'] ?? null) ? $config['appearance'] : [],
+            array_flip(['custom_enabled', 'primary_color', 'background_color', 'button_color', 'font'])
+        );
+    }
+
+    /**
      * Rótulo para UI (vendas, export): PIX / Cartão / Boleto conforme o fluxo do checkout,
      * não o slug do gateway (ex.: mercadopago).
      */

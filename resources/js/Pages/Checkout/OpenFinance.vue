@@ -8,6 +8,7 @@ import ConversionPixels from '@/components/checkout/ConversionPixels.vue';
 import { trackCheckoutAddPaymentInfo, trackCheckoutPurchase, trackCheckoutPurchaseBeacon } from '@/composables/useCheckoutPurchaseTracking';
 import { splitCustomerName } from '@/lib/metaTracking/browserPixel.js';
 import { navigateAfterCheckout } from '@/lib/checkoutRedirect.js';
+import { useBuyerLook } from '@/composables/useBuyerLook';
 
 const POLL_INTERVAL_MS = 2500;
 
@@ -33,7 +34,10 @@ const props = defineProps({
     amount: { type: Number, default: 0 },
     status: { type: String, default: 'pending' },
     conversion_pixels: { type: Object, default: () => ({}) },
+    appearance: { type: Object, default: () => ({}) },
 });
+
+const { pageStyle, buttonStyle } = useBuyerLook(() => props.appearance);
 
 const pollStatus = ref(props.status === 'completed' ? 'completed' : 'pending');
 const confirmFeedback = ref('');
@@ -192,7 +196,7 @@ onUnmounted(() => {
     <Head>
         <title>Pix Automático</title>
     </Head>
-    <div class="min-h-screen bg-gray-100 px-4 py-6 sm:py-8 pb-12">
+    <div class="min-h-screen bg-gray-100 px-4 py-6 sm:py-8 pb-12" :style="pageStyle">
         <div class="mx-auto w-full max-w-md">
             <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-lg">
                 <div class="flex justify-center pt-8 pb-2">

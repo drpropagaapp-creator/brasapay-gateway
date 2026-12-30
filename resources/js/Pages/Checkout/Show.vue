@@ -1,6 +1,7 @@
 <script setup>
 import { PN_PRIMARY } from '@/lib/paynextBrand';
-import { checkoutTheme } from '@/lib/checkoutTheme';
+import { checkoutTheme, fontStyle } from '@/lib/checkoutTheme';
+import { loadFonts } from '@/lib/landingFonts';
 import { ref, computed, watch, onMounted, onUnmounted, toRef, provide } from 'vue';
 import { getMetaEntries } from '@/lib/metaTracking/browserPixel.js';
 import { Head } from '@inertiajs/vue3';
@@ -238,9 +239,14 @@ const appearance = computed(() => effectiveConfig.value?.appearance ?? {});
 const customTheme = computed(() => checkoutTheme(appearance.value));
 const backgroundColor = computed(() => customTheme.value?.background ?? 'transparent');
 const primaryColor = computed(() => customTheme.value?.primary ?? PN_PRIMARY);
+/** Fonte escolhida pelo vendedor para a página toda. */
+const pageFont = computed(() => fontStyle(appearance.value.font));
 const banners = computed(() => appearance.value.banners ?? []);
 const sideBannersFiltered = computed(() => (appearance.value.side_banners ?? []).filter(Boolean));
 const timerConfig = computed(() => effectiveConfig.value?.timer ?? {});
+onMounted(() => {
+    watch(() => [appearance.value.font, timerConfig.value.font], (names) => loadFonts(names), { immediate: true });
+});
 const salesNotificationConfig = computed(() => effectiveConfig.value?.sales_notification ?? {});
 const storageKey = computed(() => props.product?.checkout_slug || 'default');
 
@@ -504,9 +510,9 @@ function onConversionPixelsReady() {
         :key="previewRemountKey"
         data-checkout="page"
         class="min-h-screen transition-colors duration-300"
-        :style="{ ...(customTheme?.vars ?? {}), backgroundColor, overflowX: landingHasScreenBlock ? 'clip' : undefined }"
+        :style="{ ...pageFont, ...(customTheme?.vars ?? {}), backgroundColor, overflowX: landingHasScreenBlock ? 'clip' : undefined }"
     >
-        <CheckoutTimer :config="timerConfig" :storage-key="storageKey" :t="t" />
+        <CheckoutTimer :config="timerConfig" :theme="customTheme" :storage-key="storageKey" :t="t" />
 
         <div
             class="mx-auto max-w-6xl px-4 pb-6 sm:px-6 sm:pb-8 lg:pb-10"
@@ -730,6 +736,7 @@ function onConversionPixelsReady() {
                             v-model:order-bump-ids="selectedOrderBumpIds"
                             :primary-color="primaryColor"
                             :order-bump-color="customTheme?.orderBump"
+                            :button-color="customTheme?.button"
                             :config="effectiveConfig"
                             :available-payment-methods="available_payment_methods"
                             :prefill-coupon="exitPopupAcceptedCoupon"
@@ -868,6 +875,7 @@ function onConversionPixelsReady() {
         <ExitPopup
             :config="effectiveConfig"
             :primary-color="primaryColor"
+            :font-style="pageFont"
             :exit-popup-coupon="exit_popup_coupon"
             :storage-key="storageKey"
             :t="t"

@@ -2338,6 +2338,7 @@ class CheckoutController extends Controller
         $checkoutSessionToken = (string) ($stored['checkout_session_token'] ?? CheckoutSession::where('order_id', $orderId)->orderByDesc('id')->value('session_token') ?? '');
 
         return Inertia::render('Checkout/Pix', [
+            'appearance' => (object) $order->checkoutAppearance(),
             'token' => $token,
             'order_id' => $orderId,
             'checkout_session_token' => $checkoutSessionToken,
@@ -2459,6 +2460,7 @@ class CheckoutController extends Controller
         $checkoutSessionToken = (string) ($stored['checkout_session_token'] ?? CheckoutSession::where('order_id', $orderId)->orderByDesc('id')->value('session_token') ?? '');
 
         return Inertia::render('Checkout/OpenFinance', [
+            'appearance' => (object) $order->checkoutAppearance(),
             'token' => $token,
             'order_id' => $orderId,
             'checkout_session_token' => $checkoutSessionToken,
@@ -2513,6 +2515,7 @@ class CheckoutController extends Controller
         $checkoutSessionToken = (string) ($stored['checkout_session_token'] ?? CheckoutSession::where('order_id', $orderId)->orderByDesc('id')->value('session_token') ?? '');
 
         return Inertia::render('Checkout/Boleto', [
+            'appearance' => (object) $order->checkoutAppearance(),
             'token' => $token,
             'order_id' => $orderId,
             'checkout_session_token' => $checkoutSessionToken,

@@ -189,6 +189,7 @@ class UpsellController extends Controller
         $orderStatus = null;
         $purchaseConfirmed = false;
         $metaContents = [];
+        $appearance = [];
         $tenantId = null;
         $customerEmail = null;
         $customerPhone = null;
@@ -227,6 +228,7 @@ class UpsellController extends Controller
                 $subtitle = 'Seu pedido foi registrado. Acesse o conteúdo pelo link abaixo.';
 
                 if ($order->product) {
+                    $appearance = $order->checkoutAppearance();
                     $conversionPixels = AffiliateConversionPixels::forOrder($order);
                     $orderAmount = (float) $order->amount;
                     if (! $purchaseConfirmed) {
@@ -273,6 +275,7 @@ class UpsellController extends Controller
         }
 
         return Inertia::render('Checkout/ThankYou', [
+            'appearance' => (object) $appearance,
             'redirect_url' => $redirectUrl,
             'redirect_label' => $redirectLabel,
             'subtitle' => $subtitle,

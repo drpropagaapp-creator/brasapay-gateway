@@ -8,6 +8,7 @@ import ConversionPixels from '@/components/checkout/ConversionPixels.vue';
 import { trackCheckoutAddPaymentInfo, trackCheckoutPurchase, trackCheckoutPurchaseBeacon } from '@/composables/useCheckoutPurchaseTracking';
 import { splitCustomerName } from '@/lib/metaTracking/browserPixel.js';
 import { navigateAfterCheckout } from '@/lib/checkoutRedirect.js';
+import { useBuyerLook } from '@/composables/useBuyerLook';
 
 const POLL_INTERVAL_MS = 2500;
 
@@ -33,7 +34,10 @@ const props = defineProps({
     meta_contents: { type: Array, default: () => [] },
     conversion_pixels: { type: Object, default: () => ({}) },
     amount: { type: Number, default: 0 },
+    appearance: { type: Object, default: () => ({}) },
 });
+
+const { pageStyle, buttonStyle } = useBuyerLook(() => props.appearance);
 
 const copyButtonText = ref('Copiar código');
 const status = ref('pending');
@@ -196,7 +200,7 @@ onUnmounted(() => {
     <Head>
         <title>Boleto gerado</title>
     </Head>
-    <div class="min-h-screen bg-gray-100 px-4 py-6 sm:py-8 pb-12">
+    <div class="min-h-screen bg-gray-100 px-4 py-6 sm:py-8 pb-12" :style="pageStyle">
         <div class="mx-auto w-full max-w-md">
             <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-lg">
                 <div class="px-5 sm:px-6 pt-6 pb-6">
@@ -227,6 +231,7 @@ onUnmounted(() => {
                         <button
                             type="button"
                             class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gray-900 px-4 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                            :style="buttonStyle"
                             @click="copyBarcode"
                         >
                             <Copy class="h-4 w-4" />

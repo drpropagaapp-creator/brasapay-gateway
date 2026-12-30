@@ -46,20 +46,29 @@ class McpCheckoutService
 
     private const REAL_CONTENT = 'Use só depoimentos, nomes e números reais informados pelo vendedor; nunca invente.';
 
+    /** Fontes aceitas (as mesmas de resources/js/lib/landingFonts.js); vazio usa a padrão. */
+    private const FONTS = ['', 'Playfair Display', 'Cormorant Garamond', 'DM Serif Display', 'Lora', 'DM Sans', 'Montserrat', 'Poppins', 'Inter', 'Raleway', 'Oswald', 'Bebas Neue'];
+
+    /** Cor que, enviada sozinha, já liga as cores próprias da seção. */
+    private const COLOR_SWITCH = ['appearance' => ['primary_color'], 'timer' => ['background_color', 'text_color', 'time_color'], 'sales_notification' => ['background_color', 'text_color']];
+
     /** seção => campo => regra */
     private const SECTIONS = [
         'appearance' => [
             'custom_enabled' => ['bool'], 'background_color' => ['color'], 'primary_color' => ['color'], 'order_bump_color' => ['color'],
+            'button_color' => ['color'], 'font' => ['enum', self::FONTS],
             'banners' => ['banners'], 'side_banners' => ['banners'],
         ],
         'summary' => ['previous_price' => ['price'], 'discount_text' => ['text', 120], 'show_description' => ['bool']],
         'timer' => [
             'enabled' => ['bool'], 'text' => ['text', 160], 'minutes' => ['int', 1, 999],
-            'background_color' => ['color'], 'text_color' => ['color'], 'sticky' => ['bool'],
+            'custom_enabled' => ['bool'], 'background_color' => ['color'], 'text_color' => ['color'], 'time_color' => ['color'],
+            'font' => ['enum', self::FONTS], 'font_size' => ['enum', ['small', 'medium', 'large']], 'sticky' => ['bool'],
         ],
         'sales_notification' => [
             'enabled' => ['bool'], 'title' => ['text', 120], 'names' => ['multiline', 5000],
             'product_label' => ['text', 160], 'display_seconds' => ['int', 1, 60], 'interval_seconds' => ['int', 1, 600],
+            'custom_enabled' => ['bool'], 'background_color' => ['color'], 'text_color' => ['color'],
         ],
         'customer_fields' => ['name' => ['bool'], 'cpf' => ['bool'], 'phone' => ['bool'], 'coupon' => ['bool']],
         'back_redirect' => ['enabled' => ['bool'], 'url' => ['url']],
@@ -96,6 +105,7 @@ class McpCheckoutService
         $string = ['type' => 'string'];
         $bool = ['type' => 'boolean'];
         $color = ['type' => 'string', 'description' => 'Cor hexadecimal, ex.: #22C55E'];
+        $font = ['type' => 'string', 'enum' => self::FONTS, 'description' => 'Fonte; vazio usa a padrão.'];
         $imageUrl = ['type' => 'string', 'description' => 'URL da imagem. Suba antes com checkout.upload_images. Vazio remove.'];
         $banners = [
             'type' => 'array',
@@ -159,16 +169,16 @@ class McpCheckoutService
                 'properties' => [
                     'product_id' => $productId,
                     'template' => ['type' => 'string', 'enum' => self::TEMPLATES, 'description' => 'original (padrão), focus (coluna única) ou landing (página de vendas + checkout).'],
-                    'appearance' => $this->object(['custom_enabled' => ['type' => 'boolean', 'description' => 'true aplica estas cores no checkout; false usa o visual padrão.'], 'background_color' => $color, 'primary_color' => $color, 'order_bump_color' => $color, 'banners' => $banners, 'side_banners' => $banners]),
+                    'appearance' => $this->object(['custom_enabled' => ['type' => 'boolean', 'description' => 'true aplica estas cores no checkout; false usa o visual padrão.'], 'background_color' => $color, 'primary_color' => $color, 'button_color' => $color, 'order_bump_color' => $color, 'font' => $font, 'banners' => $banners, 'side_banners' => $banners]),
                     'summary' => $this->object(['previous_price' => ['type' => ['number', 'null'], 'description' => 'Preço "de" riscado.'], 'discount_text' => $string, 'show_description' => $bool]),
-                    'timer' => $this->object(['enabled' => $bool, 'text' => $string, 'minutes' => ['type' => 'integer'], 'background_color' => $color, 'text_color' => $color, 'sticky' => $bool]),
+                    'timer' => $this->object(['enabled' => $bool, 'text' => $string, 'minutes' => ['type' => 'integer'], 'custom_enabled' => ['type' => 'boolean', 'description' => 'true usa as cores abaixo; false acompanha as cores do checkout.'], 'background_color' => $color, 'text_color' => $color, 'time_color' => $color, 'font' => $font, 'font_size' => ['type' => 'string', 'enum' => ['small', 'medium', 'large']], 'sticky' => $bool]),
                     'youtube_url' => $string,
                     'youtube_position' => ['type' => 'string', 'enum' => ['top', 'bottom']],
                     'vturb_embed' => ['type' => 'string', 'description' => 'Código do player VTurb (converteai.net).'],
                     'video_iframe_url' => ['type' => 'string', 'description' => 'Player próprio de um endereço liberado.'],
                     'reviews' => ['description' => 'Depoimentos: lista completa (substitui a atual).'] + $reviews,
                     'add_reviews' => ['description' => 'Depoimentos para acrescentar aos atuais.'] + $reviews,
-                    'sales_notification' => $this->object(['enabled' => $bool, 'title' => $string, 'names' => ['type' => 'string', 'description' => 'Nomes reais de compradores, um por linha.'], 'product_label' => $string, 'display_seconds' => ['type' => 'integer'], 'interval_seconds' => ['type' => 'integer']]),
+                    'sales_notification' => $this->object(['enabled' => $bool, 'title' => $string, 'names' => ['type' => 'string', 'description' => 'Nomes reais de compradores, um por linha.'], 'product_label' => $string, 'display_seconds' => ['type' => 'integer'], 'interval_seconds' => ['type' => 'integer'], 'custom_enabled' => $bool, 'background_color' => $color, 'text_color' => $color]),
                     'customer_fields' => $this->object(['name' => $bool, 'cpf' => $bool, 'phone' => $bool, 'coupon' => $bool]),
                     'support_button' => $this->object(['enabled' => $bool, 'text' => $string, 'url' => $string, 'color' => $color, 'icon' => ['type' => 'string', 'enum' => self::SECTIONS['support_button']['icon'][1]], 'position' => ['type' => 'string', 'enum' => self::SECTIONS['support_button']['position'][1]]]),
                     'exit_popup' => $this->object(['enabled' => $bool, 'title' => $string, 'description' => $string, 'image' => $imageUrl, 'button_accept' => $string, 'button_decline' => $string, 'coupon_code' => ['type' => 'string', 'description' => 'Cupom desta conta que vale para o produto. Vazio remove.'], 'frequency_per_session' => ['type' => 'integer']]),
@@ -339,6 +349,9 @@ class McpCheckoutService
                 unset($input['coupon_code']);
             }
             $patch[$section] = array_merge($patch[$section] ?? [], $this->fields($fields, $input, $section));
+            if (array_intersect(self::COLOR_SWITCH[$section] ?? [], array_keys($input)) !== []) {
+                $patch[$section] += ['custom_enabled' => true];
+            }
         }
 
         $scalars = $this->fields([
