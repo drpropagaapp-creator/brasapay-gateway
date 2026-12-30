@@ -76,7 +76,7 @@ class CheckoutConfigController extends Controller
         ]);
     }
 
-    public function update(Request $request, Product $produto): RedirectResponse
+    public function update(Request $request, Product $produto): RedirectResponse|JsonResponse
     {
         $this->authorizeProduct($produto);
 

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, toRef } from 'vue';
 import { router, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import LayoutInfoprodutor from '@/Layouts/LayoutInfoprodutor.vue';
@@ -8,8 +8,10 @@ import Button from '@/components/ui/Button.vue';
 import Toggle from '@/components/ui/Toggle.vue';
 import ImageUpload from '@/components/checkout/ImageUpload.vue';
 import CustomPagePreview from '@/components/checkout/CustomPagePreview.vue';
+import CustomPageFields from '@/components/checkout/CustomPageFields.vue';
+import { useCustomPage } from '@/composables/useCustomPage';
 import { previewOffers } from '@/lib/upsellCustomPage';
-import { ChevronDown, ChevronRight, Save, Type, Palette, Package } from 'lucide-vue-next';
+import { ChevronDown, ChevronRight, Code2, Save, Type, Palette, Package } from 'lucide-vue-next';
 
 defineOptions({ layout: LayoutInfoprodutor });
 
@@ -22,6 +24,7 @@ const props = defineProps({
 
 const sectionsOpen = ref({
     page: true,
+    code: false,
     appearance: true,
     offer: true,
 });
@@ -39,6 +42,7 @@ const defaultPage = {
     background_color: '#f3f4f6',
     background_image: null,
     show_product_just_bought: true,
+    custom_html: '',
 };
 const defaultAppearance = {
     title: 'Última chance com desconto',
@@ -70,7 +74,11 @@ function offerLabel() {
     return p.name;
 }
 
+/** Com página própria, os campos do modelo não aparecem para o comprador: o editor mostra os da página. */
 const customHtml = computed(() => (form.page.custom_html ?? '').trim());
+const customPage = useCustomPage(toRef(form.page, 'custom_html'));
+const fieldsRef = ref(null);
+const previewRef = ref(null);
 const customOffers = computed(() => previewOffers([props.config], props.products_for_upsell));
 
 const uploadUrl = computed(() => `/produtos/${props.produto?.id}/checkout-upload`);
@@ -167,7 +175,10 @@ const inputClass =
                         <ChevronDown v-if="sectionsOpen.page" class="h-5 w-5 shrink-0" />
                         <ChevronRight v-else class="h-5 w-5 shrink-0" />
                     </button>
-                    <div v-show="sectionsOpen.page" class="space-y-4 border-t border-zinc-200 px-4 py-4 dark:border-zinc-700">
+                    <div v-if="customHtml" v-show="sectionsOpen.page" class="border-t border-zinc-200 px-4 py-4 dark:border-zinc-700">
+                        <CustomPageFields ref="fieldsRef" :page="customPage" :upload-url="uploadUrl" @focus-item="previewRef?.show($event)" />
+                    </div>
+                    <div v-else v-show="sectionsOpen.page" class="space-y-4 border-t border-zinc-200 px-4 py-4 dark:border-zinc-700">
                         <div>
                             <label class="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Título principal</label>
                             <input v-model="form.page.headline" type="text" :class="inputClass" placeholder="Última chance com desconto" />
@@ -203,7 +214,7 @@ const inputClass =
                     </div>
                 </div>
 
-                <div class="rounded-2xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800">
+                <div v-if="!customHtml" class="rounded-2xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800">
                     <button
                         type="button"
                         class="flex w-full items-center justify-between gap-2 px-4 py-3 text-left font-semibold text-zinc-900 dark:text-white"
@@ -228,7 +239,7 @@ const inputClass =
                     </div>
                 </div>
 
-                <div class="rounded-2xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800">
+                <div v-if="!customHtml" class="rounded-2xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800">
                     <button
                         type="button"
                         class="flex w-full items-center justify-between gap-2 px-4 py-3 text-left font-semibold text-zinc-900 dark:text-white"
@@ -269,6 +280,30 @@ const inputClass =
                     </div>
                 </div>
 
+                <div class="rounded-2xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800">
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between gap-2 px-4 py-3 text-left font-semibold text-zinc-900 dark:text-white"
+                        @click="toggleSection('code')"
+                    >
+                        <span class="flex items-center gap-2">
+                            <Code2 class="h-5 w-5 text-zinc-500" />
+                            Página própria em HTML
+                        </span>
+                        <ChevronDown v-if="sectionsOpen.code" class="h-5 w-5 shrink-0" />
+                        <ChevronRight v-else class="h-5 w-5 shrink-0" />
+                    </button>
+                    <div v-show="sectionsOpen.code" class="border-t border-zinc-200 px-4 py-4 dark:border-zinc-700">
+                        <textarea v-model="form.page.custom_html" rows="8" aria-label="Código HTML da página" :class="[inputClass, 'font-mono text-xs']" placeholder="<!DOCTYPE html>..." />
+                        <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                            Opcional, para quem mexe com código. Preenchido, substitui o modelo; vazio, volta para ele. Use
+                            <code>data-upsell="aceitar"</code> no botão de compra e <code>data-upsell="recusar"</code> no de recusa. Para mostrar o preço cobrado, use
+                            <code>data-upsell-price="0"</code>; para o tempo real até o link expirar, <code>data-upsell-timer</code>.
+                            A página roda isolada do site.
+                        </p>
+                    </div>
+                </div>
+
                 <p v-if="saveError" class="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-400">
                     {{ saveError }}
                 </p>
@@ -279,7 +314,7 @@ const inputClass =
             </div>
 
             <div class="min-h-0 flex-1 overflow-auto rounded-2xl border border-zinc-200 bg-zinc-100 max-lg:h-[75vh] dark:border-zinc-700 dark:bg-zinc-900">
-                <CustomPagePreview v-if="customHtml" :html="customHtml" :offers="customOffers" />
+                <CustomPagePreview v-if="customHtml" ref="previewRef" :page="customPage" :offers="customOffers" @pick="fieldsRef?.focusItem($event)" />
                 <div v-else class="p-6">
                     <p class="mb-4 text-sm font-medium text-zinc-600 dark:text-zinc-400">Preview (estático)</p>
                     <div
