@@ -7,6 +7,8 @@ import { useSidebar } from '@/composables/useSidebar';
 import Button from '@/components/ui/Button.vue';
 import Toggle from '@/components/ui/Toggle.vue';
 import ImageUpload from '@/components/checkout/ImageUpload.vue';
+import CustomPagePreview from '@/components/checkout/CustomPagePreview.vue';
+import { previewOffers } from '@/lib/upsellCustomPage';
 import { ChevronDown, ChevronRight, Save, Type, Palette, Package } from 'lucide-vue-next';
 import { YOUTUBE_IFRAME_ALLOW, youtubeEmbedUrlFromPageUrl as youtubeEmbedUrl } from '@/lib/youtubeEmbed';
 
@@ -72,6 +74,9 @@ function productLabel(item) {
     }
     return p.name;
 }
+
+const customHtml = computed(() => (form.page.custom_html ?? '').trim());
+const customOffers = computed(() => previewOffers(form.products, props.products_for_upsell));
 
 const uploadUrl = computed(() => `/produtos/${props.produto?.id}/checkout-upload`);
 
@@ -300,7 +305,8 @@ const inputClass =
             </div>
 
             <div class="min-h-0 flex-1 overflow-auto rounded-2xl border border-zinc-200 bg-zinc-100 max-lg:h-[75vh] dark:border-zinc-700 dark:bg-zinc-900">
-                <div class="p-6">
+                <CustomPagePreview v-if="customHtml" :html="customHtml" :offers="customOffers" />
+                <div v-else class="p-6">
                     <p class="mb-4 text-sm font-medium text-zinc-600 dark:text-zinc-400">Preview (estático)</p>
                     <div
                         class="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-lg"

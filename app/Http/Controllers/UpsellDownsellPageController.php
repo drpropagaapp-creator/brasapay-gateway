@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\LogsSellerActivity;
 use App\Models\Product;
 use App\Models\ProductOffer;
 use App\Services\SellerActivityLogService;
+use App\Support\CheckoutDisplayCurrency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -249,17 +250,26 @@ class UpsellDownsellPageController extends Controller
             ->where('id', '!=', $excludeProduct->id)
             ->with('offers')
             ->orderBy('name')
-            ->get(['id', 'name'])
+            ->get(['id', 'name', 'price', 'currency'])
             ->map(fn (Product $p) => [
                 'id' => $p->id,
                 'name' => $p->name,
+                'price' => (float) $p->price,
+                'price_formatted' => $this->previewPrice((float) $p->price, $p->currency ?? 'BRL'),
                 'offers' => $p->offers->map(fn (ProductOffer $o) => [
                     'id' => $o->id,
                     'name' => $o->name,
                     'price' => (float) $o->price,
+                    'price_formatted' => $this->previewPrice((float) $o->price, $o->currency ?? $p->currency ?? 'BRL'),
                 ])->values()->all(),
             ])
             ->values()->all();
+    }
+
+    /** Preço como aparece para quem compra em reais. */
+    private function previewPrice(float $price, string $currency): string
+    {
+        return CheckoutDisplayCurrency::formatStored($price, $currency, 'BRL');
     }
 
     private function authorizeProduct(Product $produto): void

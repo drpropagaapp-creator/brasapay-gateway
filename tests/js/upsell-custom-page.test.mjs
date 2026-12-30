@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildUpsellSrcdoc, resolveClickedOffer, upsellPageData } from '../../resources/js/lib/upsellCustomPage.js';
+import { buildUpsellSrcdoc, previewOffers, resolveClickedOffer, upsellPageData } from '../../resources/js/lib/upsellCustomPage.js';
 
 const offers = [
     { index: 1, product_id: 'b', name: 'Duas', price: 349, currency: 'BRL', price_formatted: 'R$ 349,00', checkout_slug: 'x' },
@@ -31,4 +31,15 @@ test('dados da página não levam campos internos nem fecham o script', () => {
     const data = upsellPageData([{ ...offers[0], name: '</script><b>' }], null);
     assert.deepEqual(Object.keys(data.offers[0]), ['index', 'name', 'price', 'currency', 'price_formatted']);
     assert.ok(!buildUpsellSrcdoc('<p>oi</p>', '', data).includes('</script><b>'));
+});
+
+test('prévia do editor usa o preço cadastrado e mantém a posição das ofertas', () => {
+    const products = [
+        { id: 'b', name: 'Duas', price: 349, price_formatted: 'R$ 349,00', offers: [{ id: 7, name: 'Promo', price: 299, price_formatted: 'R$ 299,00' }] },
+    ];
+    const items = [{ product_id: 'fora-de-venda' }, { product_id: 'b', title_override: 'Duas áreas' }, { product_id: 'b', product_offer_id: 7 }];
+    assert.deepEqual(previewOffers(items, products).map((o) => [o.index, o.name, o.price_formatted]), [
+        [1, 'Duas áreas', 'R$ 349,00'],
+        [2, 'Promo', 'R$ 299,00'],
+    ]);
 });

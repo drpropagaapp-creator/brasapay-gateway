@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductOffer;
 use App\Models\SubscriptionPlan;
+use App\Models\User;
 use App\Support\CheckoutDisplayCurrency;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -304,6 +305,34 @@ class UpsellAfterOfferCheckoutTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('Checkout/Downsell')
                 ->where('offer.price_formatted', $expected)
+            );
+    }
+
+    public function test_editor_receives_page_html_and_prices_for_preview(): void
+    {
+        $seller = User::factory()->create(['role' => User::ROLE_INFOPRODUTOR]);
+        $seller->forceFill(['tenant_id' => 1, 'kyc_status' => User::KYC_APPROVED, 'account_status' => 'approved'])->save();
+        $extra = $this->createTestProduct([
+            'name' => 'Oferta extra',
+            'price' => 197,
+            'approval_status' => Product::APPROVAL_APPROVED,
+            'admin_blocked' => false,
+            'is_active' => true,
+        ]);
+        $product = $this->createTestProduct([
+            'checkout_config' => ['upsell' => [
+                'enabled' => true,
+                'products' => [['product_id' => (string) $extra->id, 'product_offer_id' => null]],
+                'page' => ['custom_html' => '<h1>Minha página</h1>'],
+            ]],
+        ]);
+
+        $this->actingAs($seller)->get('/produtos/'.$product->id.'/upsell-page/edit')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Checkout/UpsellPageEditor')
+                ->where('config.page.custom_html', '<h1>Minha página</h1>')
+                ->where('products_for_upsell.0.price_formatted', CheckoutDisplayCurrency::formatStored(197, 'BRL', 'BRL'))
             );
     }
 }
