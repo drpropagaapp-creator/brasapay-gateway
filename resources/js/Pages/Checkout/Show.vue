@@ -330,6 +330,12 @@ const landingBlocksSplit = computed(() => {
     return { before: blocks.slice(0, anchor), after: blocks.slice(anchor + 1) };
 });
 
+/** Bloco de ponta a ponta no topo encosta na borda; o recorte evita rolagem lateral pela barra do navegador. */
+const landingHasScreenBlock = computed(
+    () => landingBlocksMode.value && landingConfig.value.blocks.some((b) => b?.style?.width === 'screen')
+);
+const landingStartsAtEdge = computed(() => landingBlocksSplit.value.before[0]?.style?.width === 'screen');
+
 /** Ids visíveis e com conteúdo, na ordem escolhida — é o que a landing renderiza. */
 const landingVisibleSections = computed(() =>
     landingSectionsNormalized.value
@@ -495,13 +501,13 @@ function onConversionPixelsReady() {
         :key="previewRemountKey"
         data-checkout="page"
         class="min-h-screen transition-colors duration-300"
-        :style="{ backgroundColor }"
+        :style="{ backgroundColor, overflowX: landingHasScreenBlock ? 'clip' : undefined }"
     >
         <CheckoutTimer :config="timerConfig" :storage-key="storageKey" :t="t" />
 
         <div
             class="mx-auto max-w-6xl px-4 pb-6 sm:px-6 sm:pb-8 lg:pb-10"
-            :class="banners.length ? 'pt-2' : 'pt-3'"
+            :class="landingStartsAtEdge && !banners.length ? 'pt-0' : (banners.length ? 'pt-2' : 'pt-3')"
             data-checkout="layout-inner"
         >
             <!-- Flash -->

@@ -123,12 +123,14 @@ class McpCheckoutService
         ];
         $block = [
             'type' => 'object',
-            'description' => 'Bloco {type, props, style}. Tipos e props em checkout.get_config (landing_block_types).',
+            'description' => 'Bloco {type, props, style}. Tipos e props em checkout.get_config (landing_block_types). '
+                .'Para um visual próprio, use blocos html com css: animação só com CSS (@keyframes, animation-timeline: view()), sem script; botão que leva ao pagamento é <a href="#checkout-purchase-area">. '
+                .'Fontes carregadas ao citar em font-family: Playfair Display, Cormorant Garamond, DM Serif Display, Lora, DM Sans, Montserrat, Poppins, Inter, Raleway, Oswald, Bebas Neue.',
             'properties' => [
                 'id' => ['type' => 'string', 'description' => 'Mantenha o id de blocos que já existem.'],
                 'type' => ['type' => 'string', 'enum' => LandingBlockSchema::types()],
                 'props' => ['type' => 'object'],
-                'style' => ['type' => 'object', 'description' => 'align, width (narrow|normal|wide|full), pad_y, bg, text, radius, font_scale, hide_mobile, hide_desktop.'],
+                'style' => ['type' => 'object', 'description' => 'align, width (narrow|normal|wide|full|screen; screen vai de ponta a ponta da tela, sem margem), pad_y, bg, text, radius, font_scale, hide_mobile, hide_desktop.'],
             ],
         ];
 

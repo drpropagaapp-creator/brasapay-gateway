@@ -170,7 +170,7 @@ class ProductExporter
         }
 
         $member = $this->decodeRaw($p->getRawOriginal('member_area_config'));
-        unset($member['pwa']['vapid_public'], $member['pwa']['vapid_private'], $member['login']['default_password']);
+        unset($member['pwa']['vapid_public'], $member['pwa']['vapid_private'], $member['login']['default_password'], $member['showcase']['hidden_product_ids']);
         if (isset($member['lesson_offer']['product_id'])) {
             $member['lesson_offer']['product_id'] = $ref((string) $member['lesson_offer']['product_id'], 'lesson_offer');
         }

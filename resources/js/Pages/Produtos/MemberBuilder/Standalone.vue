@@ -41,6 +41,7 @@ import {
     BarChart3,
     GripVertical,
     Megaphone,
+    Store,
 } from 'lucide-vue-next';
 import {
     communityPageIconComponents,
@@ -314,6 +315,11 @@ const defaultConfig = () => ({
         product_id: props.produto.member_area_config?.lesson_offer?.product_id ?? '',
         button_text: props.produto.member_area_config?.lesson_offer?.button_text || 'Comprar',
     },
+    showcase: {
+        enabled: Boolean(props.produto.member_area_config?.showcase?.enabled),
+        title: props.produto.member_area_config?.showcase?.title || 'Todos os produtos',
+        hidden_product_ids: [...(props.produto.member_area_config?.showcase?.hidden_product_ids ?? [])],
+    },
     gamification: { enabled: false, achievements: [], ...props.produto.member_area_config?.gamification },
 });
 
@@ -332,10 +338,26 @@ watch(
     }
 );
 
+const showcaseProducts = computed(() => (props.tenant_products ?? []).filter((p) => String(p.id) !== String(props.produto.id)));
+
+function toggleShowcaseProduct(id, visible) {
+    const showcase = configForm.member_area_config.showcase;
+    const others = showcase.hidden_product_ids.filter((hidden) => String(hidden) !== String(id));
+    showcase.hidden_product_ids = visible ? others : [...others, String(id)];
+}
+
+const themeColorFields = [
+    { key: 'primary', label: 'Cor principal' },
+    { key: 'background', label: 'Fundo' },
+    { key: 'accent', label: 'Destaques e botões' },
+    { key: 'text', label: 'Textos' },
+];
+
 const tabs = [
     { id: 'aparencia', label: 'Aparência', icon: Palette, hasPreview: true, previewMode: 'area' },
     { id: 'header', label: 'Header', icon: LayoutList, hasPreview: true, previewMode: 'area' },
     { id: 'modulos', label: 'Módulos', icon: Layers, hasPreview: true, previewMode: 'area' },
+    { id: 'vitrine', label: 'Vitrine e cores', icon: Store, hasPreview: false },
     { id: 'oferta', label: 'Oferta na aula', icon: Megaphone, hasPreview: false },
     { id: 'turmas', label: 'Turmas', icon: Users, hasPreview: false },
     { id: 'progresso', label: 'Progresso', icon: BarChart3, hasPreview: false },
@@ -3007,6 +3029,56 @@ const inputClass = 'block w-full rounded-lg border border-zinc-300 bg-white px-3
                             </aside>
                         </div>
 
+                    </template>
+
+                    <template v-else-if="activeTab === 'vitrine'">
+                        <div class="mx-auto w-full max-w-xl space-y-8">
+                            <div>
+                                <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Vitrine de produtos</h2>
+                                <p class="mb-4 text-xs text-zinc-500 dark:text-zinc-400">
+                                    Mostra seus outros produtos no início da área. O aluno abre os que já comprou. Os outros aparecem com cadeado, e o clique leva ao checkout.
+                                </p>
+                                <div class="space-y-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-600 dark:bg-zinc-800/30">
+                                    <Toggle v-model="configForm.member_area_config.showcase.enabled" label="Exibir vitrine na área" />
+                                    <template v-if="configForm.member_area_config.showcase.enabled">
+                                        <div>
+                                            <label for="showcase-title" class="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Título</label>
+                                            <input id="showcase-title" v-model="configForm.member_area_config.showcase.title" type="text" :class="inputClass" class="w-full" maxlength="80" placeholder="Todos os produtos" />
+                                        </div>
+                                        <fieldset v-if="showcaseProducts.length">
+                                            <legend class="mb-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">Produtos na vitrine</legend>
+                                            <label v-for="p in showcaseProducts" :key="p.id" class="flex cursor-pointer items-center gap-3 py-1.5 text-sm text-zinc-700 dark:text-zinc-300">
+                                                <input
+                                                    type="checkbox"
+                                                    class="h-4 w-4 shrink-0 rounded border-zinc-300 dark:border-zinc-600"
+                                                    :checked="!configForm.member_area_config.showcase.hidden_product_ids.map(String).includes(String(p.id))"
+                                                    @change="toggleShowcaseProduct(p.id, $event.target.checked)"
+                                                />
+                                                {{ p.name }}
+                                            </label>
+                                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Produtos novos entram sozinhos. Os desativados ou em análise não aparecem para quem ainda não comprou.</p>
+                                        </fieldset>
+                                        <p v-else class="text-sm text-zinc-500 dark:text-zinc-400">Você ainda não tem outro produto para mostrar.</p>
+                                    </template>
+                                </div>
+                            </div>
+                            <div>
+                                <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Cores da área</h2>
+                                <p class="mb-4 text-xs text-zinc-500 dark:text-zinc-400">
+                                    Troca o visual padrão pelas cores da sua marca, inclusive no login. A área tem textos claros: se o fundo escolhido for claro, usamos um tom escuro da cor principal.
+                                </p>
+                                <div class="space-y-4 rounded-xl border border-zinc-200 bg-zinc-50/50 p-4 dark:border-zinc-600 dark:bg-zinc-800/30">
+                                    <Toggle v-model="configForm.member_area_config.theme.custom_enabled" label="Usar as cores da minha marca" />
+                                    <div v-if="configForm.member_area_config.theme.custom_enabled" class="grid grid-cols-2 gap-4">
+                                        <div v-for="field in themeColorFields" :key="field.key">
+                                            <label :for="`theme-${field.key}`" class="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">{{ field.label }}</label>
+                                            <input :id="`theme-${field.key}`" v-model="configForm.member_area_config.theme[field.key]" type="color" class="h-10 w-full cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600" />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <Button type="button" class="w-full" @click="saveConfig" :disabled="processing">Salvar alterações</Button>
+                        </div>
                     </template>
 
                     <template v-else-if="activeTab === 'oferta'">

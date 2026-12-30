@@ -1,5 +1,5 @@
 <script setup>
-import { PN_PRIMARY } from '@/lib/paynextBrand';
+import { useMemberAreaTheme } from '@/composables/useMemberAreaTheme';
 import { ref, computed } from 'vue';
 import { useForm, Head } from '@inertiajs/vue3';
 import { Eye, EyeOff, Smartphone } from 'lucide-vue-next';
@@ -10,6 +10,8 @@ const props = defineProps({
     slug: { type: String, required: true },
     product: { type: Object, required: true },
 });
+
+const { customVars, primaryColor } = useMemberAreaTheme(() => props.product.theme);
 
 const { canShowInstallButton, triggerInstall } = usePwaInstall(props.slug);
 
@@ -52,7 +54,7 @@ const backgroundStyle = () => {
     if (props.product.background_image) {
         return { backgroundImage: `url(${props.product.background_image})` };
     }
-    return { backgroundColor: 'transparent' };
+    return { backgroundColor: customVars.value ? 'var(--ma-bg)' : 'transparent' };
 };
 </script>
 
@@ -60,13 +62,13 @@ const backgroundStyle = () => {
     <Head>
         <title>{{ product.title || product.name || 'Área de Membros' }}</title>
         <link v-if="manifestUrl" rel="manifest" :href="manifestUrl" />
-        <meta name="theme-color" :content="PN_PRIMARY" />
+        <meta name="theme-color" :content="primaryColor" />
         <meta name="mobile-web-app-capable" content="yes" />
     </Head>
     <div
         class="flex min-h-screen flex-col items-center justify-center bg-cover bg-center px-4 py-12 transition-colors"
         :style="{
-            '--ma-primary': PN_PRIMARY,
+            '--ma-primary': primaryColor,
             ...backgroundStyle(),
         }"
     >
@@ -79,7 +81,8 @@ const backgroundStyle = () => {
                     v-if="product.logo_light"
                     :src="product.logo_light"
                     :alt="product.title || product.name"
-                    class="mb-6 h-12 w-auto max-w-[200px] object-contain object-center"
+                    class="mb-6 w-auto object-contain object-center"
+                    :class="customVars ? 'h-28 max-w-[240px]' : 'h-12 max-w-[200px]'"
                 />
                 <h1 class="text-2xl font-bold tracking-tight text-white">
                     {{ product.title || product.name || 'Área de Membros' }}
@@ -118,7 +121,7 @@ const backgroundStyle = () => {
                         <a
                             :href="forgotPasswordHref"
                             class="text-sm font-medium transition hover:underline"
-                            :style="{ color: PN_PRIMARY }"
+                            :style="{ color: primaryColor }"
                         >
                             Esqueci minha senha
                         </a>
@@ -156,7 +159,7 @@ const backgroundStyle = () => {
                 <button
                     type="submit"
                     class="w-full rounded-xl px-4 py-3.5 font-semibold text-white shadow-lg transition hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-zinc-900 disabled:opacity-50"
-                    :style="{ backgroundColor: PN_PRIMARY }"
+                    :style="{ backgroundColor: customVars ? 'var(--ma-primary)' : primaryColor }"
                     :disabled="form.processing"
                 >
                     {{ form.processing ? 'Entrando…' : 'Entrar' }}

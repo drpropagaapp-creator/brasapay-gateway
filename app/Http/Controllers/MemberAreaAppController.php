@@ -26,6 +26,7 @@ use App\Services\MemberLessonPdfSource;
 use App\Services\MemberLessonPdfWatermarker;
 use App\Services\MemberModuleAccessService;
 use App\Services\MemberProgressService;
+use App\Services\MemberShowcaseService;
 use App\Services\MemberStudentActivityLogService;
 use App\Services\StorageService;
 use App\Support\HtmlSanitizer;
@@ -46,6 +47,7 @@ class MemberAreaAppController extends Controller
         protected GamificationService $gamificationService,
         protected MemberModuleAccessService $moduleAccess,
         protected MemberStudentActivityLogService $studentActivity,
+        protected MemberShowcaseService $showcase,
     ) {}
 
     public function show(Request $request, string $slug): Response
@@ -91,6 +93,7 @@ class MemberAreaAppController extends Controller
                     'has_access' => $hasAccess,
                 ];
             })->values()->all(),
+            'showcase' => $this->showcasePayload($product, $user, $userProductIds),
             'community_enabled' => (bool) ($config['community_enabled'] ?? false),
             'base_url' => $baseUrl,
             'slug' => $slug,
@@ -1283,6 +1286,34 @@ class MemberAreaAppController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Vitrine da área: primeiro o que o aluno já tem, depois o que ainda pode comprar.
+     *
+     * @param  array<string, int>  $userProductIds
+     * @return array{title: string, items: list<array<string, mixed>>}|null
+     */
+    private function showcasePayload(Product $product, User $user, array $userProductIds): ?array
+    {
+        $settings = $this->showcase->settings($product);
+        if (! $settings['enabled']) {
+            return null;
+        }
+
+        $owned = [];
+        $locked = [];
+        foreach ($this->showcase->otherProducts($product) as $other) {
+            if ($this->userCanAccessRelatedProduct($other, $user, $userProductIds)) {
+                $owned[] = $this->showcase->card($other, true, $this->relatedProductAccessUrl($other, $user, true));
+            } elseif ($this->showcase->canBeSold($other)) {
+                $locked[] = $this->showcase->card($other, false);
+            }
+        }
+
+        $items = array_merge($owned, $locked);
+
+        return $items === [] ? null : ['title' => $settings['title'], 'items' => $items];
     }
 
     /** @return array{push_enabled: bool, vapid_public: string|null} */

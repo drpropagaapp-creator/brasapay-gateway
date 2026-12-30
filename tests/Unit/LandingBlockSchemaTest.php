@@ -43,6 +43,17 @@ class LandingBlockSchemaTest extends TestCase
         $this->assertSame('', $blocks[0]['props']['target']);
     }
 
+    public function test_largura_de_ponta_a_ponta_e_aceita_e_valor_desconhecido_volta_ao_normal(): void
+    {
+        $blocks = LandingBlockSchema::sanitize([
+            ['type' => 'html', 'props' => ['html' => '<p>a</p>'], 'style' => ['width' => 'screen']],
+            ['type' => 'html', 'props' => ['html' => '<p>b</p>'], 'style' => ['width' => '100vw']],
+        ]);
+
+        $this->assertSame('screen', $blocks[0]['style']['width']);
+        $this->assertSame('normal', $blocks[1]['style']['width']);
+    }
+
     public function test_apenas_um_bloco_de_checkout(): void
     {
         $blocks = LandingBlockSchema::sanitize([['type' => 'checkout'], ['type' => 'checkout']]);

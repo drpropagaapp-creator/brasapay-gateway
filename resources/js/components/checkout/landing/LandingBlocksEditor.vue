@@ -311,7 +311,7 @@ const inputClass = 'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 
                     </label>
                     <label>Largura
                         <select :value="selected.style?.width || 'normal'" :class="inputClass" @change="setStyle('width', $event.target.value)">
-                            <option value="narrow">Estreita</option><option value="normal">Normal</option><option value="wide">Larga</option><option value="full">Tela toda</option>
+                            <option value="narrow">Estreita</option><option value="normal">Normal</option><option value="wide">Larga</option><option value="full">Tela toda</option><option value="screen">De ponta a ponta</option>
                         </select>
                     </label>
                     <label>Espaço vertical (desktop)

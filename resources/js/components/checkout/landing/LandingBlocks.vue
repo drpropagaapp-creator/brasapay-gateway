@@ -1,7 +1,8 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import CheckoutYoutube from '@/components/checkout/CheckoutYoutube.vue';
 import CheckoutVturb from '@/components/checkout/CheckoutVturb.vue';
+import { loadLandingFonts } from '@/lib/landingFonts';
 
 /**
  * Renderiza os blocos da landing do checkout. Conteúdo vindo do servidor já é
@@ -29,6 +30,7 @@ onMounted(() => {
         ticker = setInterval(() => (now.value = Date.now()), 1000);
     }
 });
+onMounted(() => watch(() => props.blocks, (blocks) => loadLandingFonts(blocks), { immediate: true }));
 onBeforeUnmount(() => clearInterval(ticker));
 
 function blockStyle(block) {
@@ -93,6 +95,17 @@ function onCta(event, action, target) {
     event.preventDefault();
     const el = document.getElementById(action === 'scroll_block' && target ? `lpb-${target}` : 'checkout-purchase-area');
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/** Links internos do bloco de HTML: rolagem suave até o pagamento ou até outro bloco da página. */
+function onHtmlClick(event) {
+    const id = event.target.closest?.('a[href^="#"]')?.getAttribute('href').slice(1);
+    if (id !== 'checkout-purchase-area' && !/^lpb-[a-z0-9-]{4,40}$/.test(id || '')) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    event.preventDefault();
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
 }
 
 function lines(text) {
@@ -276,7 +289,7 @@ const visibleBlocks = computed(() => props.blocks.filter((b) => b && b.type !== 
                 <template v-else-if="block.type === 'html'">
                     <component :is="'style'" v-if="previewScopedCss(block)">{{ previewScopedCss(block) }}</component>
                     <!-- eslint-disable-next-line vue/no-v-html -->
-                    <div class="lpb-rich" v-html="block.props.html" />
+                    <div class="lpb-rich" @click="onHtmlClick" v-html="block.props.html" />
                 </template>
             </div>
         </section>
@@ -297,7 +310,9 @@ const visibleBlocks = computed(() => props.blocks.filter((b) => b && b.type !== 
 .lpb-inner { margin-inline: auto; max-width: 48rem; }
 .lpb-w-narrow .lpb-inner { max-width: 36rem; }
 .lpb-w-wide .lpb-inner { max-width: 64rem; }
-.lpb-w-full .lpb-inner { max-width: none; }
+.lpb-w-full .lpb-inner, .lpb-w-screen .lpb-inner { max-width: none; }
+/* De ponta a ponta: sai da coluna do checkout e ocupa a largura da tela. */
+.lpb-w-screen { width: 100vw; margin-inline: calc(50% - 50vw); }
 @media (max-width: 640px) {
     .lpb { padding-block: var(--lpb-pad-m, 24px); font-size: calc(1rem * var(--lpb-scale-m, 1)); }
     .lpb-hide-m { display: none !important; }
